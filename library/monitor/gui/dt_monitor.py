@@ -4,6 +4,8 @@
 
 Starts the simulator (dt_board_sim --monitor ...) as its own process, reads its shared memory
 from this separate process (other CPU cores) and serves the monitor windows to the browser:
+  /       single page (default): processor left, board top right, units bottom right
+  /windows the three views as separate windows
   /board  board view (buttons and reset work, LEDs light)
   /cpu    processor view: package pins + the CPU model's monitor tool
   /units  every unit in its own tab (registers, signals, values, serial console, events)
@@ -331,7 +333,7 @@ class SimProcess:
 
 
 # ---------------------------------------------------------------------------------------------
-PAGES = {"/": "index.html", "/board": "board.html", "/cpu": "cpu.html", "/units": "units.html"}
+PAGES = {"/": "all.html", "/windows": "index.html", "/board": "board.html", "/cpu": "cpu.html", "/units": "units.html"}
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".svg": "image/svg+xml", ".json": "application/json"}
 
@@ -508,7 +510,7 @@ def main():
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(hub))
     srv.daemon_threads = True
     url = "http://%s:%d/" % ("localhost" if a.host in ("127.0.0.1", "0.0.0.0") else a.host, a.port)
-    print("[dt_monitor] monitor windows:", url, " (board:", url + "board", " cpu:", url + "cpu", " units:", url + "units)")
+    print("[dt_monitor] monitor (single page):", url, " separate windows: board:", url + "board", " cpu:", url + "cpu", " units:", url + "units")
     if sim_cores:
         print("[dt_monitor] cores: simulator", sorted(sim_cores), "monitor", sorted(mon_cores))
     if not a.no_browser:

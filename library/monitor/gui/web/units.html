@@ -2,11 +2,15 @@
 <html lang="tr"><head><meta charset="utf-8"><title>Birimler</title>
 <link rel="stylesheet" href="/static/style.css">
 <style>
-  #nav { width:200px; flex:0 0 200px; max-height:calc(100vh - 70px); overflow:auto; }
-  #nav .grp { color:var(--muted); font-size:11px; text-transform:uppercase; margin:8px 0 2px; }
-  #nav button { display:block; width:100%; text-align:left; margin:1px 0; border:0; background:transparent; }
-  #nav button.on { background:#24496e; }
-  #nav button .dot { float:right; color:var(--muted); font-size:11px; }
+  .wrap { flex-direction:column; align-items:stretch; }
+  #nav { padding:6px 8px; }
+  .tabs { display:flex; flex-wrap:wrap; gap:2px; }
+  .tabs button { border:1px solid transparent; border-radius:5px 5px 0 0; background:transparent; padding:3px 9px; }
+  .tabs button.on { background:#24496e; border-color:var(--acc); }
+  #gtabs { border-bottom:1px solid var(--line); margin-bottom:4px; }
+  #gtabs button { font-weight:600; color:var(--muted); }
+  #gtabs button.on { color:var(--text); }
+  #utabs button .dot { color:var(--muted); font-size:11px; margin-left:4px; }
   #main { flex:1; min-width:0; }
   .sec { margin-bottom:12px; }
   td.n { white-space:nowrap; }
@@ -14,7 +18,7 @@
 </style></head>
 <body>
 <div class="wrap">
-  <div class="panel" id="nav"></div>
+  <div class="panel" id="nav"><div class="tabs" id="gtabs"></div><div class="tabs" id="utabs"></div></div>
   <div class="panel" id="main"><div class="muted">Simülatör bekleniyor…</div></div>
 </div>
 <script src="/static/common.js"></script>
@@ -37,22 +41,40 @@ function groups() {
   out.push({ title: "Simülasyon", comps: ["#events"] });
   return out;
 }
+// Two rows of tabs: the group (units_view.groups of the monitor file), then its units.
+// Only the selected unit is shown below.
+const gtabs = document.getElementById("gtabs"), utabs = document.getElementById("utabs");
+function groupOf(c) { const gs = groups(); return gs.find((g) => g.comps.includes(c)) || gs[0]; }
 function buildNav() {
-  nav.innerHTML = "";
-  for (const g of groups()) {
-    const d = document.createElement("div"); d.className = "grp"; d.textContent = g.title; nav.appendChild(d);
-    for (const c of g.comps) {
-      const b = document.createElement("button");
-      const t = c === "#events" ? "Olaylar" : c;
-      const ty = DT.comps[c] ? DT.comps[c].type.replace("tm4c123_", "") : "";
-      b.innerHTML = `${t}<span class="dot">${ty}</span>`; b.dataset.c = c;
-      b.onclick = () => { cur = c; localStorage.setItem("dt_unit", c); buildMain(); markNav(); };
-      nav.appendChild(b);
-    }
+  const gs = groups(), cg = groupOf(cur);
+  gtabs.innerHTML = "";
+  for (const g of gs) {
+    const b = document.createElement("button");
+    b.textContent = g.title; b.title = g.comps.length + " birim"; b.classList.toggle("on", g.title === cg.title);
+    b.onclick = () => {
+      if (g.title === groupOf(cur).title) return;
+      const last = localStorage.getItem("dt_unit_g_" + g.title);
+      select(g.comps.includes(last) ? last : g.comps[0]);
+    };
+    gtabs.appendChild(b);
   }
-  markNav();
+  utabs.innerHTML = "";
+  for (const c of cg.comps) {
+    const b = document.createElement("button");
+    const t = c === "#events" ? "Olaylar" : c;
+    const ty = DT.comps[c] ? DT.comps[c].type.replace("tm4c123_", "") : "";
+    b.innerHTML = `${DT.esc(t)}${ty && ty !== t ? `<span class="dot">${DT.esc(ty)}</span>` : ""}`; b.dataset.c = c;
+    b.classList.toggle("on", c === cur);
+    b.onclick = () => select(c);
+    utabs.appendChild(b);
+  }
 }
-function markNav() { nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.c === cur)); }
+function select(c) {
+  cur = c; localStorage.setItem("dt_unit", c);
+  localStorage.setItem("dt_unit_g_" + groupOf(c).title, c);
+  buildMain(); buildNav();
+}
+function markNav() { buildNav(); }
 
 function consoleFor(c) {
   const uv = DT.view().units_view || {};
@@ -65,7 +87,7 @@ function buildMain() {
   if (!cur || (cur !== "#events" && !DT.layout.channels.some((ch) => ch.c === cur) && !consoleFor(cur))) cur = groups()[0].comps[0];
   if (cur === "#events") {
     main.innerHTML = `<h3>Olaylar</h3><div class="muted">Bileşenlerin yayınladığı olaylar (seviyeler izleme dosyasının monitor.levels bölümünde).</div>
-      <div id="ev" class="term" style="height:calc(100vh - 160px)"></div>`;
+      <div id="ev" class="term" style="height:calc(100vh - 190px);min-height:120px"></div>`;
     const ev = document.getElementById("ev"); ev.textContent = DT.rings[DT.ring("events")] || ""; ev.scrollTop = ev.scrollHeight;
     return;
   }
@@ -147,5 +169,5 @@ function update(first) {
     if (t && el) { const end = el.scrollTop + el.clientHeight >= el.scrollHeight - 20; el.textContent = (el.textContent + t).slice(-40000); if (end) el.scrollTop = el.scrollHeight; }
   }
 }
-DT.connect(() => { if (!DT.layout) return; buildNav(); buildMain(); }, () => update(false));
+DT.connect(() => { if (!DT.layout) return; buildMain(); buildNav(); }, () => update(false));
 </script></body></html>

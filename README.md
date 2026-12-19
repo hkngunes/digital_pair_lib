@@ -61,8 +61,19 @@ açılır. Ayrıntı: `library/monitor/README.md`.
 python3 library/monitor/gui/dt_monitor.py boards/ek_tm4c123gxl.yaml --flash boards/ek_tm4c123gxl/flash_demo
 ```
 
-Tarayıcı `http://localhost:8765` ile açılır; "Üçünü de aç" düğmesi Kart, İşlemci ve Birimler
-pencerelerini açar. Kapatmak için terminalde Ctrl+C.
+Tarayıcı `http://localhost:8765` ile açılır ve üç görünüm **tek sayfada** gelir:
+
+| Yer | Görünüm |
+|---|---|
+| Sol yarı | İşlemci: paket bacakları + CPU monitör aracı |
+| Sağ üst çeyrek | Kart: kartın görseli, düğmeler, LED'ler, seri konsol |
+| Sağ alt çeyrek | Birimler: üstte grup sekmeleri (Sistem, GPIO, UART ...), altında o grubun birim sekmeleri; yalnız seçilen birim gösterilir |
+
+Her bölmenin başlığında **Büyüt** (bölmeyi sayfayı kaplayacak kadar büyütür, tekrar basınca eski
+yerine döner) ve **Ayrı pencere ↗** (o görünümü kendi penceresinde açar) düğmeleri var. Üç görünümü
+ayrı pencerelerde açmak için `http://localhost:8765/windows` ("Üçünü de aç") ya da doğrudan
+`/cpu`, `/board`, `/units`. Üst çubuktaki hız, duraklatma ve güç düğmeleri tek sayfada üç görünüm için
+ortaktır. Kapatmak için terminalde Ctrl+C.
 
 **Windows (WSL2 ile; WSL2'nin kendisi bu ortamda denenmedi, içindeki Ubuntu adımları Linux ile aynı)**
 
@@ -71,7 +82,7 @@ pencerelerini açar. Kapatmak için terminalde Ctrl+C.
 3. `dijital-ikiz` klasörünü WSL içine kopyalayın (ör. `cp -r /mnt/c/Users/<siz>/dijital-ikiz ~/`;
    `/mnt/c` üzerinden derlemek yavaştır), bölüm 1'deki iki `cmake` satırını çalıştırın.
 4. `python3 library/monitor/gui/dt_monitor.py boards/ek_tm4c123gxl.yaml --flash boards/ek_tm4c123gxl/flash_demo --no-browser`
-5. Windows'taki tarayıcıda `http://localhost:8765` açın.
+5. Windows'taki tarayıcıda `http://localhost:8765` açın (tek sayfa; ayrı pencereler `/windows`).
 
 Doğrudan Windows (WSL'siz) derleme bugün desteklenmiyor: ICDI'nin TCP/pty köprüsü POSIX soketleri
 kullanıyor. macOS (`brew install systemc yaml-cpp cmake`) denenmedi.

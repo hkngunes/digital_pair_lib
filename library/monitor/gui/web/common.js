@@ -4,36 +4,67 @@ const DT = {
   layout: null, v: {}, h: {}, rings: {}, ringIdx: {}, symbols: [], chan: {}, status: "waiting", sim: null,
   _full: [], _upd: [], prev: {}, prevT: 0,
 };
+window.DT = DT;   // a top-level const is not a window property; embedded panes reach it as parent.DT
+
+// Embedded pane (iframe of the single page, URL ?embed): no own top bar and no own data stream;
+// the page that holds the panes runs one stream and passes every message on (DT.subscribe).
+DT.embedded = window.parent !== window && new URLSearchParams(location.search).has("embed");
+if (DT.embedded) document.documentElement.classList.add("embed");
 
 DT.connect = function (onFull, onUpdate) {
   if (onFull) DT._full.push(onFull);
   if (onUpdate) DT._upd.push(onUpdate);
-  if (DT._es) return;
+  if (DT._started) return;
+  DT._started = true;
+  const host = DT._host();
+  if (host) {                               // share the holding page's stream
+    const f = (m) => DT._onmsg(m);
+    host.subscribe(f);
+    addEventListener("pagehide", () => host.unsubscribe(f));
+    return;
+  }
   const es = new EventSource("/api/stream");
   DT._es = es;
-  es.onmessage = (e) => {
-    const m = JSON.parse(e.data);
-    if (m.type === "full") {
-      DT.layout = m.layout; DT.v = m.v || {}; DT.h = m.h || {}; DT.status = m.status; DT.sim = m.sim;
-      DT.symbols = m.symbols || []; DT.chan = {}; DT.ringIdx = {}; DT.rings = {};
-      if (DT.layout) {
-        for (const c of DT.layout.channels) DT.chan[c.c + "." + c.n] = c;
-        DT.layout.rings.forEach((r, i) => { DT.ringIdx[(r.c ? r.c + "." : "") + r.n] = i; });
-        for (const [k, t] of Object.entries(m.rings || {})) DT.rings[k] = t;
-        DT.comps = {}; for (const c of DT.layout.components) DT.comps[c.id] = c;
-      }
-      DT._full.forEach((f) => f());
-      DT._bar();
-    } else if (m.type === "update") {
-      DT.prev = Object.assign({}, DT.v); DT.prevH = DT.h;
-      Object.assign(DT.v, m.v); DT.h = m.h; DT.status = m.h.status;
-      DT.newText = {};
-      for (const [k, t] of Object.entries(m.r || {})) { DT.rings[k] = ((DT.rings[k] || "") + t).slice(-65536); DT.newText[k] = t; }
-      DT._upd.forEach((f) => f(m));
-      DT._bar();
+  es.onmessage = (e) => DT._onmsg(JSON.parse(e.data));
+  es.onerror = () => DT._onmsg({ type: "error" });
+};
+DT._host = function () {
+  if (!DT.embedded) return null;
+  try { const p = window.parent.DT; return p && p.subscribe ? p : null; } catch (e) { return null; }
+};
+DT._subs = [];
+DT.subscribe = function (f) {             // f gets every message; a late subscriber first gets the current state
+  DT._subs.push(f);
+  if (DT._gotFull) f({ type: "full", layout: DT.layout, v: Object.assign({}, DT.v), h: DT.h, status: DT.status, sim: DT.sim,
+                        symbols: DT.symbols, rings: Object.assign({}, DT.rings) });
+  if (!DT._started) DT.connect();
+};
+DT.unsubscribe = (f) => { DT._subs = DT._subs.filter((x) => x !== f); };
+DT._onmsg = function (m) {
+  if (m.type === "full") {
+    DT._gotFull = true;
+    DT.layout = m.layout; DT.v = Object.assign({}, m.v || {}); DT.h = m.h || {}; DT.status = m.status; DT.sim = m.sim;
+    DT.symbols = m.symbols || []; DT.chan = {}; DT.ringIdx = {}; DT.rings = {};
+    if (DT.layout) {
+      for (const c of DT.layout.channels) DT.chan[c.c + "." + c.n] = c;
+      DT.layout.rings.forEach((r, i) => { DT.ringIdx[(r.c ? r.c + "." : "") + r.n] = i; });
+      for (const [k, t] of Object.entries(m.rings || {})) DT.rings[k] = t;
+      DT.comps = {}; for (const c of DT.layout.components) DT.comps[c.id] = c;
     }
-  };
-  es.onerror = () => { DT.status = "bağlantı yok"; DT._bar(); };
+    DT._full.forEach((f) => f());
+  } else if (m.type === "update") {
+    DT.prev = Object.assign({}, DT.v); DT.prevH = DT.h;
+    Object.assign(DT.v, m.v); DT.h = m.h; DT.status = m.h.status;
+    DT.newText = {};
+    for (const [k, t] of Object.entries(m.r || {})) { DT.rings[k] = ((DT.rings[k] || "") + t).slice(-65536); DT.newText[k] = t; }
+    DT._upd.forEach((f) => f(m));
+  } else if (m.type === "error") {
+    DT.status = "bağlantı yok";
+  }
+  DT._bar();
+  for (const f of DT._subs.slice()) {
+    try { f(m); } catch (e) { DT.unsubscribe(f); }   // pane closed or reloaded
+  }
 };
 
 DT.get = (comp, name) => DT.v[comp + "." + name];
@@ -107,10 +138,11 @@ DT.partners = function (endpoint) {   // everything sharing a connection with en
 
 // ---- top bar -----------------------------------------------------------------------------
 DT.bar = function (title) {
+  if (DT.embedded) return;
   const b = document.createElement("div");
   b.id = "bar";
   b.innerHTML = `<span class="title">${title}</span>
-    <span class="nav"><a href="/board" target="dt_board">Kart</a><a href="/cpu" target="dt_cpu">İşlemci</a><a href="/units" target="dt_units">Birimler</a></span>
+    <span class="nav"><a href="/" title="Üç görünüm tek sayfada">Tek sayfa</a><a href="/board" target="dt_board">Kart</a><a href="/cpu" target="dt_cpu">İşlemci</a><a href="/units" target="dt_units">Birimler</a></span>
     <span id="b-st" class="st">bekleniyor</span>
     <span class="mono" id="b-t"></span><span class="muted mono" id="b-rt"></span>
     <span class="grow"></span>

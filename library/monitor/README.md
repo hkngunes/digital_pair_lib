@@ -2,11 +2,16 @@
 
 Çalışan dijital ikizi, emülatörü yavaşlatmadan **ayrı bir süreçte** (başka çekirdeklerde) izler:
 
-| Pencere | Adres | İçerik |
+Varsayılan adres `/` üç görünümü **tek sayfada** gösterir: solda yarım ekran İşlemci, sağ üstte
+çeyrek Kart, sağ altta çeyrek Birimler. Her bölme aynı sayfanın `?embed` ile açılmış halidir
+(`gui/web/all.html`), yani görünümlerin kodu tektir; bölme başlığındaki "Ayrı pencere ↗" aynı
+görünümü kendi penceresinde açar, `/windows` üçünü birden ayrı pencerelerde açar.
+
+| Görünüm | Adres | İçerik |
 |---|---|---|
 | Kart | `/board` | Kartın üstten görünümü. SW1, SW2 ve RESET basılı tutuldukça basılıdır (RESET gerçekten resetler), RGB LED gerçekten yanar/söner (PWM ile kısılmış parlaklık dahil), başlık pinleri canlı seviye, seri konsol (yazılabilir) |
 | İşlemci | `/cpu` | Paket bacakları (64 bacak; seviye, yön, o anki fonksiyon) + işlemci modeline özel **CPU monitör aracı** (Cortex-M4F: R0-R15, xPSR, yığınlar, NVIC aktif/bekleyen, hata registerları, SysTick, FPU; PC ve registerlar ELF sembolüyle) |
-| Birimler | `/units` | Her birim ayrı sekmede: register'lar (alan alan çözülmüş), port sinyalleri, birimin kendi değerleri, UART konsolu, olaylar |
+| Birimler | `/units` | Grup sekmeleri ve altında birim sekmeleri; yalnız seçilen birim gösterilir: register'lar (alan alan çözülmüş), port sinyalleri, birimin kendi değerleri, UART konsolu, olaylar |
 
 Kurulum ve çalıştırma: `dijital-ikiz/README.md` bölüm 5.
 
@@ -29,7 +34,9 @@ Kurulum ve çalıştırma: `dijital-ikiz/README.md` bölüm 5.
 * **İzleme süreci** (`gui/dt_monitor.py`): yalnız Python standart kütüphanesi. Simülatörü başlatır
   (Linux'ta çekirdek 0'a sabitler, kendini diğer çekirdeklere), belleği okur, pencereleri sunar.
   "Güç: yeniden başlat" simülatörü kapatıp açar.
-* **Tarayıcı**: düz HTML/SVG/JS (`gui/web/`), kurulum yok. WSL2'de çalışan simülatöre Windows
+* **Tarayıcı**: düz HTML/SVG/JS (`gui/web/`), kurulum yok. Tek sayfada veri akışı (SSE) bir tanedir:
+  sayfa akışı açar, bölmeler `DT.subscribe` ile ona bağlanır (sonradan açılan bölme o anki durumu
+  hemen alır). Ayrı pencerelerin her biri kendi akışını açar. WSL2'de çalışan simülatöre Windows
   tarayıcısından `http://localhost:8765` ile bağlanılır.
 
 Neden paylaşımlı bellek: emülatörün izleme için yaptığı tek iş bir bellek kopyası (~0.4 ms / örnek,
@@ -127,5 +134,5 @@ seviyeyi önbelleğe alıyor; izleme olmadan da daha hızlı.
 | `include/dt/mon/probe.hpp`, `src/probes.cpp` | Probe API, sözleşme denetimi, genel register/sinyal probe'ları |
 | `include/dt/mon/monitor.hpp`, `src/monitor.cpp` | Emülatör tarafı SystemC modülü |
 | `gui/dt_monitor.py` | İzleme süreci (başlatıcı + HTTP sunucu) |
-| `gui/web/` | Pencereler: `board.html`, `cpu.html`, `units.html`, `common.js`, `style.css` |
+| `gui/web/` | Görünümler: `all.html` (tek sayfa), `index.html` (`/windows`), `board.html`, `cpu.html`, `units.html`, `common.js`, `style.css` |
 | `tests/test_monitor.py` | Tümleşik test (ctest `monitor`): değerler, düğme, RESET, PWM, UART, duraklatma, HardFault |

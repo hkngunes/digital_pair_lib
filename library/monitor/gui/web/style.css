@@ -36,3 +36,10 @@ svg text { font-family: system-ui, sans-serif; }
 .btn-hw { cursor:pointer; }
 .badge { padding:1px 6px; border-radius:8px; font-size:11px; background:var(--panel2); }
 .badge.ok { background:#1e4d2e; } .badge.warn { background:#5a4a12; } .badge.bad { background:#5a1f1f; }
+/* Pane of the single page (all.html loads each view with ?embed): fit the pane, no top bar. */
+html.embed .wrap { flex-wrap:wrap; padding:6px; gap:6px; }
+html.embed .panel { padding:8px; }
+html.embed #chip { width:100%; height:auto; max-width:640px; max-height:calc(100vh - 70px); }
+html.embed #pcb { width:100%; height:auto; max-width:600px; max-height:calc(100vh - 60px); }
+html.embed #board-svg-panel { flex:1 1 300px !important; min-width:0; }
+html.embed .board-term { height:calc(100vh - 110px) !important; min-height:140px; }

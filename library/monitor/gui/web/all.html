@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>Dijital ikiz izleme</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/common.js"></script>  <!-- before the panes: they use this page's DT -->
+<style>
+  html, body { height:100%; overflow:hidden; }
+  body { display:flex; flex-direction:column; }
+  #grid { flex:1; min-height:0; display:grid; gap:6px; padding:6px;
+          grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+          grid-template-areas: "cpu board" "cpu units"; }
+  .pane { display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--panel);
+          border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .pane.max { grid-area: 1 / 1 / 3 / 3 !important; z-index:2; }
+  .pane > header { display:flex; gap:8px; align-items:center; padding:3px 8px; border-bottom:1px solid var(--line); background:var(--panel2); }
+  .pane > header b { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .pane > header .grow { flex:1; }
+  .pane > header button { padding:1px 7px; font-size:12px; }
+  .pane iframe { flex:1; width:100%; border:0; background:var(--bg); }
+  #p-cpu { grid-area: cpu; } #p-board { grid-area: board; } #p-units { grid-area: units; }
+</style></head>
+<body>
+<div id="grid">
+  <section class="pane" id="p-cpu" data-src="/cpu"><header><b>İşlemci</b><span class="grow"></span>
+    <button class="max-b" title="Bu sayfada büyüt / eski boyutuna getir">Büyüt</button>
+    <button class="win-b" title="Bu görünümü ayrı bir pencerede açar">Ayrı pencere ↗</button></header>
+    <iframe src="/cpu?embed=1" title="İşlemci"></iframe></section>
+  <section class="pane" id="p-board" data-src="/board"><header><b>Kart</b><span class="grow"></span>
+    <button class="max-b" title="Bu sayfada büyüt / eski boyutuna getir">Büyüt</button>
+    <button class="win-b" title="Bu görünümü ayrı bir pencerede açar">Ayrı pencere ↗</button></header>
+    <iframe src="/board?embed=1" title="Kart"></iframe></section>
+  <section class="pane" id="p-units" data-src="/units"><header><b>Birimler</b><span class="grow"></span>
+    <button class="max-b" title="Bu sayfada büyüt / eski boyutuna getir">Büyüt</button>
+    <button class="win-b" title="Bu görünümü ayrı bir pencerede açar">Ayrı pencere ↗</button></header>
+    <iframe src="/units?embed=1" title="Birimler"></iframe></section>
+</div>
+<script>
+// One page, three panes. The panes are the same pages as the separate windows (/cpu, /board,
+// /units) opened with ?embed: they share this page's data stream (DT.subscribe in common.js).
+DT.bar("Dijital ikiz");
+const WIN = { "/cpu": ["dt_cpu", "width=1250,height=900"], "/board": ["dt_board", "width=760,height=900"],
+              "/units": ["dt_units", "width=1100,height=900"] };
+document.querySelectorAll(".pane").forEach((p) => {
+  const src = p.dataset.src;
+  p.querySelector(".win-b").onclick = () => window.open(src, WIN[src][0], WIN[src][1]);
+  p.querySelector(".max-b").onclick = (e) => {
+    const on = !p.classList.contains("max");
+    document.querySelectorAll(".pane").forEach((q) => q.classList.remove("max"));
+    p.classList.toggle("max", on);
+    document.querySelectorAll(".max-b").forEach((b) => { b.textContent = "Büyüt"; });
+    e.target.textContent = on ? "Küçült" : "Büyüt";
+  };
+});
+DT.connect();
+</script></body></html>
