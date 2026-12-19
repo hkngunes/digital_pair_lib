@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: Apache-2.0
+// C28x FPU32 + TMU0 opcode table (TMS320F2837xD). Same format as opcodes.def.
+// FPU pattern letters: a b c d e f = FPU register fields (RaH..RfH), K = CNDF condition,
+// C = immediate, L = loc16/loc32. For the 0xBD/0xBF MOV32 forms the 4-bit field `a`
+// holds register + 4 (R0H = 4 .. R7H = 11).
+// Sources: TI SPRUEO2 (FPU) and SPRUHS1 (TMU) via the Apache-2.0 SLEIGH modules
+// mwdmwd/ghidra-c28x (tms320c28_fpu.sinc) and outlandnish/ghidra-tms320c28x; the 111
+// FPU words in C2000Ware driverlib_eabi.lib (cl2000 output) all decode with this table.
+
+// ---- loads/stores and moves
+X(F_MOV32_LOC_STF,    "1110 0010 0000 0000", "0000 0000 LLLL LLLL", "MOV32 {L32},STF", 0)
+X(F_MOV32_LOC_RA,     "1110 0010 0000 0011", "0000 0aaa LLLL LLLL", "MOV32 {L32},R{a}H", 0)
+X(F_MOV16_LOC_RA,     "1110 0010 0001 0011", "0000 0aaa LLLL LLLL", "MOV16 {L16},R{a}H", 0)
+X(F_MOVD32_RA_LOC,    "1110 0010 0010 0011", "0000 0aaa LLLL LLLL", "MOVD32 R{a}H,{L32}", 0)
+X(F_MACF32_R7_R3_LOC, "1110 0010 0101 0000", "0001 1111 LLLL LLLL", "MACF32 R7H,R3H,{L32},*XAR7++", 'R')
+X(F_MPY2PIF32,        "1110 0010 0111 0000", "0000 0000 00bb baaa", "MPY2PIF32 R{a}H,R{b}H", 0)
+X(F_DIV2PIF32,        "1110 0010 0111 0001", "0000 0000 00bb baaa", "DIV2PIF32 R{a}H,R{b}H", 0)
+X(F_DIVF32,           "1110 0010 0111 0100", "0000 000c ccbb baaa", "DIVF32 R{a}H,R{b}H,R{c}H", 0)
+X(F_SQRTF32,          "1110 0010 0111 0111", "0000 0000 00bb baaa", "SQRTF32 R{a}H,R{b}H", 0)
+X(F_SINPUF32,         "1110 0010 0111 1000", "0000 0000 00bb baaa", "SINPUF32 R{a}H,R{b}H", 0)
+X(F_COSPUF32,         "1110 0010 0111 1001", "0000 0000 00bb baaa", "COSPUF32 R{a}H,R{b}H", 0)
+X(F_ATANPUF32,        "1110 0010 0111 1010", "0000 0000 00bb baaa", "ATANPUF32 R{a}H,R{b}H", 0)
+X(F_QUADF32,          "1110 0010 0111 1100", "xxxx dddc ccbb baaa", "QUADF32 R{a}H,R{b}H,R{c}H,R{d}H", 0)
+X(F_MOV32_STF_LOC,    "1110 0010 1000 0000", "0000 0000 LLLL LLLL", "MOV32 STF,{L32}", 0)
+X(F_UI32TOF32_LOC,    "1110 0010 1000 0100", "0000 0aaa LLLL LLLL", "UI32TOF32 R{a}H,{L32}", 0)
+X(F_I32TOF32_LOC,     "1110 0010 1000 1000", "0000 0aaa LLLL LLLL", "I32TOF32 R{a}H,{L32}", 0)
+X(F_MOV32_RA_LOC,     "1110 0010 1010 KKKK", "0000 0aaa LLLL LLLL", "MOV32 R{a}H,{L32}{CNDF}", 0)
+X(F_UI16TOF32_LOC,    "1110 0010 1100 0100", "0000 0aaa LLLL LLLL", "UI16TOF32 R{a}H,{L16}", 0)
+X(F_I16TOF32_LOC,     "1110 0010 1100 1000", "0000 0aaa LLLL LLLL", "I16TOF32 R{a}H,{L16}", 0)
+X(F_MOV32_RA_XLOC,    "1011 1101 LLLL LLLL", "0000 1111 00aa aa10", "MOV32 R{a4}H,{L32}", 0)
+X(F_MOV32_XLOC_RA,    "1011 1111 LLLL LLLL", "0000 1111 00aa aa10", "MOV32 {L32},R{a4}H", 0)
+
+// ---- single word
+X(F_RESTORE,          "1110 0101 0110 0010", nullptr, "RESTORE", 0)
+X(F_ZEROA,            "1110 0101 0110 0011", nullptr, "ZEROA", 0)
+X(F_TESTTF,           "1110 0101 1000 KKKK", nullptr, "TESTTF {CNDF0}", 0)
+X(F_ZERO,             "1110 0101 1001 0aaa", nullptr, "ZERO R{a}H", 0)
+X(F_CMPF32_ZERO,      "1110 0101 1010 0aaa", nullptr, "CMPF32 R{a}H,#0.0", 0)
+X(F_MOVST0,           "1010 1101 CCCC CCCC", nullptr, "MOVST0 {STF0}", 0)
+X(F_PUSH_RB,          "1111 1111 1111 0000", nullptr, "PUSH RB", 0)
+X(F_POP_RB,           "1111 1111 1111 0001", nullptr, "POP RB", 0)
+
+// ---- status / context
+X(F_SETFLG,           "1110 0110 00CC CCCC", "CCCC CCCC CCCC CCCC", "SETFLG {FLG}", 0)
+X(F_SAVE,             "1110 0110 01CC CCCC", "CCCC CCCC CCCC CCCC", "SAVE {FLG}", 0)
+
+// ---- two registers (second word 0000 0000 00bb baaa)
+X(F_F32TOI32,         "1110 0110 1000 1000", "0000 0000 00bb baaa", "F32TOI32 R{a}H,R{b}H", 0)
+X(F_I32TOF32,         "1110 0110 1000 1001", "0000 0000 00bb baaa", "I32TOF32 R{a}H,R{b}H", 0)
+X(F_F32TOUI32,        "1110 0110 1000 1010", "0000 0000 00bb baaa", "F32TOUI32 R{a}H,R{b}H", 0)
+X(F_UI32TOF32,        "1110 0110 1000 1011", "0000 0000 00bb baaa", "UI32TOF32 R{a}H,R{b}H", 0)
+X(F_F32TOI16,         "1110 0110 1000 1100", "0000 0000 00bb baaa", "F32TOI16 R{a}H,R{b}H", 0)
+X(F_F32TOI16R,        "1110 0110 1000 1100", "0000 0010 00bb baaa", "F32TOI16R R{a}H,R{b}H", 0)
+X(F_I16TOF32,         "1110 0110 1000 1101", "0000 0000 00bb baaa", "I16TOF32 R{a}H,R{b}H", 0)
+X(F_F32TOUI16,        "1110 0110 1000 1110", "0000 0000 00bb baaa", "F32TOUI16 R{a}H,R{b}H", 0)
+X(F_F32TOUI16R,       "1110 0110 1000 1110", "0000 0010 00bb baaa", "F32TOUI16R R{a}H,R{b}H", 0)
+X(F_UI16TOF32,        "1110 0110 1000 1111", "0000 0000 00bb baaa", "UI16TOF32 R{a}H,R{b}H", 0)
+X(F_EISQRTF32,        "1110 0110 1001 0010", "0000 0000 00bb baaa", "EISQRTF32 R{a}H,R{b}H", 0)
+X(F_EINVF32,          "1110 0110 1001 0011", "0000 0000 00bb baaa", "EINVF32 R{a}H,R{b}H", 0)
+X(F_CMPF32,           "1110 0110 1001 0100", "0000 0000 00bb baaa", "CMPF32 R{a}H,R{b}H", 0)
+X(F_ABSF32,           "1110 0110 1001 0101", "0000 0000 00bb baaa", "ABSF32 R{a}H,R{b}H", 0)
+X(F_MAXF32,           "1110 0110 1001 0110", "0000 0000 00bb baaa", "MAXF32 R{a}H,R{b}H", 0)
+X(F_MINF32,           "1110 0110 1001 0111", "0000 0000 00bb baaa", "MINF32 R{a}H,R{b}H", 0)
+X(F_MAXF32_MOV,       "1110 0110 1001 1100", "0000 dddc ccbb baaa", "MAXF32 R{a}H,R{b}H || MOV32 R{c}H,R{d}H", 0)
+X(F_MINF32_MOV,       "1110 0110 1001 1101", "0000 dddc ccbb baaa", "MINF32 R{a}H,R{b}H || MOV32 R{c}H,R{d}H", 0)
+X(F_NEGF32,           "1110 0110 1010 KKKK", "0000 0000 00bb baaa", "NEGF32 R{a}H,R{b}H{CNDF}", 0)
+X(F_MOV32_RA_RB,      "1110 0110 1100 KKKK", "0000 0000 00bb baaa", "MOV32 R{a}H,R{b}H{CNDF}", 0)
+X(F_SWAPF,            "1110 0110 1110 KKKK", "0000 0000 00bb baaa", "SWAPF R{a}H,R{b}H{CNDF}", 0)
+X(F_FRACF32,          "1110 0110 1111 0001", "0000 0000 00bb baaa", "FRACF32 R{a}H,R{b}H", 0)
+
+// ---- three registers
+X(F_MPYF32,           "1110 0111 0000 0000", "0000 000c ccbb baaa", "MPYF32 R{a}H,R{b}H,R{c}H", 0)
+X(F_ADDF32,           "1110 0111 0001 0000", "0000 000c ccbb baaa", "ADDF32 R{a}H,R{b}H,R{c}H", 0)
+X(F_SUBF32,           "1110 0111 0010 0000", "0000 000c ccbb baaa", "SUBF32 R{a}H,R{b}H,R{c}H", 0)
+X(F_MPY_ADD,          "1110 0111 0100 0xff", "feee dddc ccbb baaa", "MPYF32 R{a}H,R{b}H,R{c}H || ADDF32 R{d}H,R{e}H,R{f}H", 0)
+X(F_MPY_SUB,          "1110 0111 0101 0xff", "feee dddc ccbb baaa", "MPYF32 R{a}H,R{b}H,R{c}H || SUBF32 R{d}H,R{e}H,R{f}H", 0)
+
+// ---- 16-bit float immediates (upper half of the IEEE single)
+X(F_MOVIZ,            "1110 1000 0000 0CCC", "CCCC CCCC CCCC Caaa", "MOVIZ R{a}H,#{I16}", 0)
+X(F_MOVXI,            "1110 1000 0000 1CCC", "CCCC CCCC CCCC Caaa", "MOVXI R{a}H,#{I16}", 0)
+X(F_CMPF32_IMM,       "1110 1000 0001 0CCC", "CCCC CCCC CCCC Caaa", "CMPF32 R{a}H,#{F16}", 0)
+X(F_MAXF32_IMM,       "1110 1000 0010 0CCC", "CCCC CCCC CCCC Caaa", "MAXF32 R{a}H,#{F16}", 0)
+X(F_MINF32_IMM,       "1110 1000 0011 0CCC", "CCCC CCCC CCCC Caaa", "MINF32 R{a}H,#{F16}", 0)
+X(F_MPYF32_IMM,       "1110 1000 01CC CCCC", "CCCC CCCC CCbb baaa", "MPYF32 R{a}H,#{F16},R{b}H", 0)
+X(F_ADDF32_IMM,       "1110 1000 10CC CCCC", "CCCC CCCC CCbb baaa", "ADDF32 R{a}H,#{F16},R{b}H", 0)
+X(F_SUBF32_IMM,       "1110 1000 11CC CCCC", "CCCC CCCC CCbb baaa", "SUBF32 R{a}H,#{F16},R{b}H", 0)
+
+// ---- parallel MOV32 (1110 00LL OOOO fffe ; eedd daaa LLLL LLLL), LL 00 = store, 11 = load
+X(F_PMPY_ST,          "1110 0000 0000 fffe", "eedd daaa LLLL LLLL", "MPYF32 R{d}H,R{e}H,R{f}H || MOV32 {L32},R{a}H", 0)
+X(F_PADD_ST,          "1110 0000 0001 fffe", "eedd daaa LLLL LLLL", "ADDF32 R{d}H,R{e}H,R{f}H || MOV32 {L32},R{a}H", 0)
+X(F_PSUB_ST,          "1110 0000 0010 fffe", "eedd daaa LLLL LLLL", "SUBF32 R{d}H,R{e}H,R{f}H || MOV32 {L32},R{a}H", 0)
+X(F_PMPY_LD,          "1110 0011 0000 fffe", "eedd daaa LLLL LLLL", "MPYF32 R{d}H,R{e}H,R{f}H || MOV32 R{a}H,{L32}", 0)
+X(F_PADD_LD,          "1110 0011 0001 fffe", "eedd daaa LLLL LLLL", "ADDF32 R{d}H,R{e}H,R{f}H || MOV32 R{a}H,{L32}", 0)
+X(F_PSUB_LD,          "1110 0011 0010 fffe", "eedd daaa LLLL LLLL", "SUBF32 R{d}H,R{e}H,R{f}H || MOV32 R{a}H,{L32}", 0)
+X(F_PMAC32_LD,        "1110 0011 0011 fffe", "eedd daaa LLLL LLLL", "MACF32 R3H,R2H,R{d}H,R{e}H,R{f}H || MOV32 R{a}H,{L32}", 0)
+X(F_PMAC76_LD,        "1110 0011 1100 fffe", "eedd daaa LLLL LLLL", "MACF32 R7H,R6H,R{d}H,R{e}H,R{f}H || MOV32 R{a}H,{L32}", 0)
+
+// ---- repeat block
+X(F_RPTB_LOC,         "1011 0101 0CCC CCCC", "0000 0000 LLLL LLLL", "RPTB {RPTB},{L16}", 0)
+X(F_RPTB_IMM,         "1011 0101 1CCC CCCC", "CCCC CCCC CCCC CCCC", "RPTB {RPTB}", 0)

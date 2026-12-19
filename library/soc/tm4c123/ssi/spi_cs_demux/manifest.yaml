@@ -1,0 +1,25 @@
+# SPI chip-select çoklayıcı (çerçeve seviyesi). Kaynak: ssi/include/dt/spi/spi_cs_demux.hpp
+name: spi_cs_demux
+kind: interconnect
+description: >
+  Bir SPI master'ı (spi_frame) birden çok slave'e bağlar; her kelime cs_n[i] pini düşük olan
+  slave'e gider (GPIO ile seçilen çip seçimi). Hiçbiri seçili değilse MISO 1 okunur, birden
+  çoğu seçiliyse yanıtlar AND'lenir ve uyarı verilir. Ortak katmana öneri (PROPOSALS_ssi_i2c.md P-2).
+model_level: behavioral
+implementation:
+  cpp_class: dt::spi::SpiCsDemux
+  header: dt/spi/spi_cs_demux.hpp
+  cmake_target: dt_tm4c123_ssi_sc
+params:
+  slaves:     { type: integer, default: 1, min: 1, max: 32, source: MODEL, doc: "Slave sayısı (spi_out ve cs_n dizi boyu)" }
+  end_marker: { type: array, items: { type: boolean }, source: MODEL,
+                doc: "Slave başına: cs_n yükselince 0 bitlik çerçeve sonu çağrısı gönder (SP6). AS5048A gibi eski slave'lerde false bırakın" }
+ports:
+  spi_in:  { iface: bus, dir: target, protocol: spi_frame, doc: "Master'dan (ör. ssi0.spi_out)" }
+  spi_out: { iface: bus, dir: initiator, protocol: spi_frame, count: 32, optional: true, doc: "Slave'lere, bağlama sırası = indeks" }
+  cs_n:    { iface: signal, dir: in, count: 32, optional: true, doc: "Aktif düşük çip seçimi (GPIO pini). Bağlı değilse o slave master'ın kendi Fss'iyle seçilir" }
+events: [no_slave_selected, cs_conflict]
+example: |
+  - { id: spimux, type: spi_cs_demux, params: { slaves: 2 } }
+  # ssi0.spi_out -> spimux.spi_in; spimux.spi_out[0] -> enc_a.spi; spimux.spi_out[1] -> enc_b.spi
+  # gpioe.din[1] -> spimux.cs_n[0]; gpioe.din[2] -> spimux.cs_n[1]   (yazılım PE1/PE2'yi çıkış yapıp sürer)

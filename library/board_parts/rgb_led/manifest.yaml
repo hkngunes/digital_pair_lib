@@ -1,0 +1,28 @@
+# library/board_parts/rgb_led/manifest.yaml
+name: rgb_led
+kind: board_part
+description: >
+  Üç kanallı RGB LED. Her kanal bir pin teline bağlanır; birleşik renk (off, red, green, blue,
+  yellow, cyan, magenta, white) tek bir "rgb" olayıyla yayınlanır. EK-TM4C123GXL'deki D1 (ortak
+  anot, her kanal bir NPN transistörle sürülür) active_high: true ile modellenir (S-5).
+model_level: behavioral
+implementation:
+  cpp_class: dt::board_parts::RgbLed
+  header: dt/board_parts/led.hpp
+  cmake_target: dt_board_parts
+params:
+  active_high: { type: boolean, default: true, source: "S-5 (şemadan çıkarım)",
+                 doc: "true: kanal teli High iken yanar" }
+ports:
+  r: { iface: net, dir: in, doc: "Kırmızı kanal (LaunchPad: PF1)" }
+  g: { iface: net, dir: in, doc: "Yeşil kanal (LaunchPad: PF3)" }
+  b: { iface: net, dir: in, doc: "Mavi kanal (LaunchPad: PF2)" }
+test_hooks:
+  - "color() -> string; red() / green() / blue() -> bool"
+  - "on_time_s(kanal)   # 0 = r, 1 = g, 2 = b"
+events:
+  - "rgb (Info): color, r, g, b"
+example: |
+  - id: led_rgb
+    type: rgb_led
+    params: { active_high: true }

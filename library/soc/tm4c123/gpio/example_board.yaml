@@ -1,0 +1,48 @@
+# EK-TM4C123GXL LaunchPad: GPIO, RGB LED ve butonlar (kart dosyasının GPIO kısmı).
+# Kaynak: EK-TM4C123GXL kullanıcı kılavuzu (SPMU296) Tablo 2-2, 2-4, 2-6 ve ek A şeması (S-5).
+# Net kuralı (dt::common::Net): aynı pad'e bağlanan her uç aynı teldir.
+# DİKKAT: sysctl/nvic/uart port adları ilgili manifestlerden doğrulanmalı; buradakiler
+# 2026-12-18'de kaynak kodda görülen adlardır (sysctl: gpio_clk_en[i], gpiohbctl).
+components:
+  - { id: gpioa, type: tm4c123_gpio_port, params: { port: A } }
+  - { id: gpiob, type: tm4c123_gpio_port, params: { port: B } }
+  - { id: gpioc, type: tm4c123_gpio_port, params: { port: C } }
+  - { id: gpiod, type: tm4c123_gpio_port, params: { port: D } }
+  - { id: gpioe, type: tm4c123_gpio_port, params: { port: E } }
+  - { id: gpiof, type: tm4c123_gpio_port, params: { port: F } }
+  - { id: led_rgb, type: rgb_led, params: { active_high: true } }        # D1, Q1..Q3 NPN
+  - { id: sw1, type: push_button, params: { active_low: true } }         # USR_SW1
+  - { id: sw2, type: push_button, params: { active_low: true } }         # USR_SW2 / WAKE
+
+connections:
+  # Bus pencereleri (APB ve AHB; GPIOHBCTL hangisinin yanıt vereceğini seçer)
+  - { from: bus.gpiof_apb, to: gpiof.apb }    # 0x40025000, 4 KB
+  - { from: bus.gpiof_ahb, to: gpiof.ahb }    # 0x4005D000, 4 KB
+  # (A..E aynı şekilde: A 0x40004000/0x40058000, B 0x40005000/0x40059000,
+  #  C 0x40006000/0x4005A000, D 0x40007000/0x4005B000, E 0x40024000/0x4005C000)
+  # Saat kapısı ve açıklık seçimi
+  - { from: "sysctl.gpio_clk_en[5]", to: gpiof.clk_en }
+  - { from: sysctl.gpiohbctl, to: gpiof.hbctl }
+  # Kesmeler (NVIC giriş = IRQ numarası)
+  - { from: gpioa.irq, to: "nvic.irq[0]" }
+  - { from: gpiob.irq, to: "nvic.irq[1]" }
+  - { from: gpioc.irq, to: "nvic.irq[2]" }
+  - { from: gpiod.irq, to: "nvic.irq[3]" }
+  - { from: gpioe.irq, to: "nvic.irq[4]" }
+  - { from: gpiof.irq, to: "nvic.irq[30]" }
+  # RGB LED: PF1 kırmızı, PF2 mavi, PF3 yeşil
+  - { from: "gpiof.pad[1]", to: led_rgb.r }
+  - { from: "gpiof.pad[2]", to: led_rgb.b }
+  - { from: "gpiof.pad[3]", to: led_rgb.g }
+  # Butonlar: PF4 = SW1 (R13), PF0 = SW2 (R1, aynı tel WAKE pinine gider)
+  - { from: sw1.out, to: "gpiof.pad[4]" }
+  - { from: sw2.out, to: "gpiof.pad[0]" }
+  - { from: sw2.out, to: hib.wake }            # hibernasyon modeli varsa
+  # MSP430 BoosterPack uyumluluk köprüleri: R9 = PB6-PD0, R10 = PB7-PD1 (0 ohm)
+  - { from: "gpiob.pad[6]", to: "gpiod.pad[0]" }
+  - { from: "gpiob.pad[7]", to: "gpiod.pad[1]" }
+  # UART0 sanal COM portu: PA0 = U0RX, PA1 = U0TX (PCTL kodu 1)
+  - { from: "gpioa.din[0]", to: uart0.rx }
+  - { from: uart0.tx, to: "gpioa.alt[1]", pmc: 1 }   # C++: gpioa.bind_alt(1, 1, uart0_tx)
+  - { from: "gpioa.pad[0]", to: icdi.vcp_txd }
+  - { from: "gpioa.pad[1]", to: icdi.vcp_rxd }

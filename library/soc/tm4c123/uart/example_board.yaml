@@ -1,0 +1,34 @@
+# EK-TM4C123GXL LaunchPad: UART0 ve hata ayıklayıcının sanal COM portu (kart dosyasının UART kısmı).
+# İki bağlama seçeneği vardır; bir kartta yalnız birini kullanın.
+#  A) Çerçeve seviyesi (hızlı, varsayılan önerisi): uart0 <-> icdi doğrudan. Yazılımın PA0/PA1
+#     pin ayarını (AFSEL/PCTL) yapıp yapmadığı denetlenmez.
+#  B) Sinyal seviyesi (gerçeğe en yakın): GPIO pad mux üzerinden; pin ayarı unutulursa gerçek
+#     kartta olduğu gibi PC'ye hiçbir şey gitmez. Karakter başına ~10 olay, daha yavaş.
+# sysctl/nvic port adları ilgili manifestlerden alındı (2026-12-18): sysctl.sysclk_hz,
+# sysctl.piosc_hz, sysctl.uart_clk_en[n], sysctl.uart_rst[n], nvic.irq[n].
+components:
+  - { id: uart0, type: tm4c123_uart, params: { index: 0 } }
+  - { id: icdi,  type: icdi_vcp, params: { mode: pty, pty_link: /tmp/tm4c_uart0, realtime: true } }
+  # Diğer UART'lar gerekiyorsa: { id: uart1, type: tm4c123_uart, params: { index: 1 } } ...
+
+connections:
+  - { from: bus.uart0, to: uart0.bus }              # 0x4000C000, 4 KB
+  - { from: uart0.irq, to: "nvic.irq[5]" }            # UART0 = IRQ 5 (vektör 21)
+  - { from: sysctl.sysclk_hz, to: uart0.sysclk_hz }
+  - { from: sysctl.piosc_hz, to: uart0.piosc_hz }
+  - { from: "sysctl.uart_clk_en[0]", to: uart0.clk_en }
+  - { from: "sysctl.uart_rst[0]", to: uart0.reset }
+  # A) çerçeve seviyesi
+  - { from: uart0.tx_frame, to: icdi.rx_frame }
+  - { from: icdi.tx_frame, to: uart0.rx_frame }
+  # B) sinyal seviyesi (A yerine; gpio/example_board.yaml ile aynı teller)
+  # - { from: gpioa.din[0], to: uart0.rx }                   # PA0 = U0RX
+  # - { from: uart0.tx, to: gpioa.alt[1], pmc: 1 }           # PA1 = U0TX, PCTL kodu 1
+  # - { from: icdi.vcp_txd, to: gpioa.pad[0] }
+  # - { from: gpioa.pad[1], to: icdi.vcp_rxd }
+
+# Test sisteminden kullanım (C++ kancaları, aynı simülasyon saati):
+#   icdi.send("ping\r");  icdi.wait_for("pong", sc_time(10, SC_MS));
+#   icdi.send_frame(dt::serial::make_frame('x', 9600));   // yanlış baud enjeksiyonu
+# Hosttan kullanım (mode: pty):  screen /tmp/tm4c_uart0 115200   ya da   python -m serial.tools.miniterm /tmp/tm4c_uart0
+# Hosttan kullanım (mode: tcp):  nc 127.0.0.1 5000

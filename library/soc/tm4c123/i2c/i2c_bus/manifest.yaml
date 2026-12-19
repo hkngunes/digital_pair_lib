@@ -1,0 +1,21 @@
+# İşlem seviyesi I2C hattı. Kaynak: i2c/include/dt/i2c/i2c_bus.hpp
+name: i2c_bus
+kind: interconnect
+description: >
+  Bir I2C hattı (i2c_link kuralı I2C1..I2C7): birden çok master ve slave. START her slave'e
+  gider, ACK veren slave(lar) STOP'a kadar seçili kalır; hat meşgulken başka master START
+  verirse arbitrasyon kaybeder. Ortak katmana öneri (PROPOSALS_ssi_i2c.md P-3).
+model_level: behavioral
+implementation:
+  cpp_class: dt::i2c::I2cBus
+  header: dt/i2c/i2c_bus.hpp
+  cmake_target: dt_tm4c123_i2c_sc
+params: {}
+ports:
+  masters: { iface: bus, dir: target, protocol: i2c_link, count: 32, doc: "Master'ların i2c soketleri" }
+  slaves:  { iface: bus, dir: initiator, protocol: i2c_link, count: 32, doc: "Slave'lerin i2c hedef soketleri" }
+  busy:    { iface: signal, dir: out, doc: "START'tan STOP'a kadar true (master'ların bus_busy girişine)" }
+events: [start, stop, write, read, arbitration_lost, address_conflict, protocol_error]
+example: |
+  - { id: i2cbus0, type: i2c_bus }
+  # i2c0.i2c -> i2cbus0.masters; i2cbus0.slaves -> sensor.i2c; i2cbus0.busy -> i2c0.bus_busy

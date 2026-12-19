@@ -1,0 +1,103 @@
+# Aynı yapılandırma (f28379d_emif_10m50.yaml) 10M16 üzerinde: denetleyici reddetmeli
+# (ctest max10_check_10m50_on_10m16). Beklenen hatalar: LE 21600 > 15840, M9K 146 > 61, çarpıcı 64 > 45,
+# ADC 1 yok (10M16'da tek ADC). Dosya f28379d_emif_10m50.yaml'dan üretildi; elle eşitleyin.
+board:
+  name: f28379d_max10_10m50_ornek
+components:
+- id: mcu
+  type: ti_f28379d
+- id: osc50
+  type: oscillator
+  params:
+    frequency_hz: 50000000
+- id: fpga
+  type: intel_max10_10m16
+  params:
+    part: 10M16DAF484C7G
+    config_mode: single_compressed
+    clock_hz: 50000000
+    fabric_clock: pll1.c0
+    irq_count: 4
+    addr_space: 2097152
+  plls:
+  - id: pll1
+    out_hz:
+    - 100000000
+  blocks:
+  - id: regs
+    type: ip_regbank
+    base: 0
+    irq: 0
+    params:
+      id_value: 23120
+  - id: uart0
+    type: ip_avalon_uart
+    base: 256
+    irq: 1
+    params:
+      baud: 115200
+  - id: seq1
+    type: ip_max10_adc_sequencer
+    base: 512
+    params:
+      adc: 0
+      slots: 0,1,17
+      sample_store: st1
+  - id: st1
+    type: ip_max10_adc_sample_store
+    base: 1024
+    irq: 2
+  - id: seq2
+    type: ip_max10_adc_sequencer
+    base: 768
+    params:
+      adc: 1
+      slots: 0,8
+      sample_store: st2
+  - id: st2
+    type: ip_max10_adc_sample_store
+    base: 1536
+    irq: 3
+  - id: ucsr
+    type: ip_max10_onchip_flash_csr
+    base: 2048
+  - id: fft
+    type: ip_fft
+    base: 65536
+    params:
+      points: 2048
+      res_le: 20000
+      res_m9k: 80
+      res_mult: 64
+  - id: buf
+    type: ip_scratch_ram
+    base: 131072
+    params:
+      size_bytes: 65536
+  - id: ufm
+    type: ip_max10_onchip_flash
+    base: 1048576
+  pins:
+  - pin: PIN_W18
+    block: uart0
+    signal: txd
+  - pin: PIN_Y18
+    block: uart0
+    signal: rxd
+connections:
+- from: mcu.emif1
+  to: fpga.bridge
+  via: emif_bridge
+  params:
+    base: 1048576
+    width: 16
+- from: osc50.out
+  to: fpga.clk_in
+- from: fpga.irq0
+  to: mcu.xint1
+- from: fpga.irq2
+  to: mcu.xint2
+- from: fpga.adc_in[0]
+  to: sensor_a.out
+- from: fpga.adc_in[17]
+  to: sensor_b.out

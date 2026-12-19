@@ -1,0 +1,106 @@
+# library/soc/tm4c123/gpio/manifest.yaml  (şema: library/common/manifest.schema.json)
+# source: DS = TM4C123GH6PM veri sayfası (SPMS376E) bölüm 10; S-n / G-n = VERI_SAYFASI_NOTLARI.md
+name: tm4c123_gpio_port
+kind: peripheral
+description: >
+  TI TM4C123GH6PM GPIO portu (A..F, her biri ayrı örnek). APB ve AHB adres pencereleri,
+  maskeli GPIODATA, DIR/DEN/AFSEL/PCTL/PUR/PDR/ODR, sürüş gücü registerları, GPIOLOCK/GPIOCR
+  ile korunan pinler (PC0-3, PD7, PF0), kenar/seviye kesmeleri ve NVIC hattı, ADC/µDMA tetiği.
+  Pinler dt::common::Net teline bağlanır; buton, LED ve başka portlar aynı teli sürebilir.
+part_numbers: [TM4C123GH6PM]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::gpio::GpioPort
+  core_class: dt::soc::tm4c123::gpio::Port
+  header: dt/soc/tm4c123/gpio/gpio_sc.hpp
+  cmake_target: dt_tm4c123_gpio
+
+params:
+  port:                   { type: string, enum: [A, B, C, D, E, F], default: A, source: "DS 10.1 (S-1)",
+                            doc: "Port harfi. Pin sayısı, kilitli pinler, sıfırlama değerleri, taban adresleri ve IRQ numarası bundan gelir: A..D 8 pin, E 6 pin, F 5 pin. IRQ A0 B1 C2 D3 E4 F30." }
+  floating_reads_high:    { type: boolean, default: false, source: G-7,
+                            doc: "Hiçbir sürücü ve pull yokken (Floating) dijital giriş 1 okunsun mu" }
+  reserved_access_faults: { type: boolean, default: false, source: G-10,
+                            doc: "Ayrılmış ofsetlere erişim: false = 0 oku / yazmayı yok say (+uyarı olayı), true = bus fault (ADDRESS_ERROR)" }
+  access_latency_ns:      { type: number, unit: ns, default: 0, min: 0, source: MODEL,
+                            doc: "Her erişimde TLM gecikmesine eklenir (bus B6)" }
+  commit_locked:          { type: integer, min: 0, max: 255, source: "DS 10.2.4 (S-1)",
+                            doc: "Varsayılanı port'tan gelir (C: 0x0F, D: 0x80, F: 0x01, diğerleri 0). GPIOCR'nin sıfırlamada 0 olduğu pinler." }
+  pctl_reset:             { type: integer, min: 0, source: G-1,
+                            doc: "Varsayılanı port'tan gelir (A: 0x00222211, B: 0x00003300, C: 0x00001111, diğerleri 0)" }
+
+ports:
+  apb:         { iface: bus, dir: target, protocol: tlm_lt, window_size: 4096,
+                 doc: "APB penceresi. Taban: A 0x40004000, B 0x40005000, C 0x40006000, D 0x40007000, E 0x40024000, F 0x40025000 (S-1)" }
+  ahb:         { iface: bus, dir: target, protocol: tlm_lt, window_size: 4096,
+                 doc: "AHB penceresi. Taban: A 0x40058000 ... F 0x4005D000 (her port +0x1000). Yalnız GPIOHBCTL biti 1 iken yanıt verir (G-6)" }
+  pad:         { iface: net, dir: inout, count: 8, doc: "Pin telleri, pad[n] = Pxn. Uygulanmayan pinler (PE6-7, PF5-7) hiç sürülmez" }
+  din:         { iface: signal, dir: out, count: 8, doc: "DEN sonrası dijital giriş; çevre birimi girişleri için (ör. PA0 -> uart0.rx)" }
+  irq:         { iface: irq, dir: out, doc: "GPIOMIS != 0 iken yüksek (I1). NVIC girişi = port IRQ numarası" }
+  adc_trigger: { iface: signal, dir: out, doc: "GPIORIS & GPIOADCCTL != 0 (G-9)" }
+  dma_req:     { iface: signal, dir: out, doc: "GPIORIS & GPIODMACTL != 0 (G-9)" }
+  clk_en:      { iface: signal, dir: in, doc: "RCGCGPIO biti (C2). Bağlı değilse saat açık sayılır. Kapalıyken erişim GENERIC_ERROR (G-5)" }
+  ahb_sel:     { iface: signal, dir: in, doc: "Bu portun GPIOHBCTL biti. hbctl ile birlikte bağlanmaz" }
+  hbctl:       { iface: signal, dir: in, width: 32, doc: "sysctl.gpiohbctl vektörü; bit (port - A) kullanılır" }
+  reset:       { iface: reset, dir: in, doc: "sysctl gpio_rst[n] (C3). Yükselen kenarda tüm register'lar reset değerine döner (gerçek çipte sistem/harici resetten sonra olduğu gibi). Bağlı değilse hiç resetlenmez. 2026-12-19 eklendi (kart keşfi S-09)" }
+  alt:         { iface: signal, dir: in, count: 8,
+                 doc: "Alternatif fonksiyon çıkışları. C++: bind_alt(pin, pctl_kodu, sinyal[, cikis_izni]). AFSEL=1 ve PCTL=kod iken pini sürer (G-3)" }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: GPIODATA,   offset: 0x000, access: rw, doc: "0x000..0x3FC; adres bit 9:2 = maske (S-1)" }
+    - { name: GPIODIR,    offset: 0x400, reset: 0, access: rw }
+    - { name: GPIOIS,     offset: 0x404, reset: 0, access: rw, doc: "1 = seviye" }
+    - { name: GPIOIBE,    offset: 0x408, reset: 0, access: rw, doc: "1 = iki kenar" }
+    - { name: GPIOIEV,    offset: 0x40C, reset: 0, access: rw, doc: "1 = yükselen kenar / yüksek seviye" }
+    - { name: GPIOIM,     offset: 0x410, reset: 0, access: rw }
+    - { name: GPIORIS,    offset: 0x414, reset: 0, access: ro }
+    - { name: GPIOMIS,    offset: 0x418, reset: 0, access: ro }
+    - { name: GPIOICR,    offset: 0x41C, access: wo, doc: "1 yazılan kenar biti temizlenir (W1C); seviye kesmesini etkilemez (G-12)" }
+    - { name: GPIOAFSEL,  offset: 0x420, access: rw, doc: "GPIOCR korumalı" }
+    - { name: GPIODR2R,   offset: 0x500, reset: 0xFF, access: rw, source: G-2 }
+    - { name: GPIODR4R,   offset: 0x504, reset: 0, access: rw }
+    - { name: GPIODR8R,   offset: 0x508, reset: 0, access: rw }
+    - { name: GPIOODR,    offset: 0x50C, reset: 0, access: rw }
+    - { name: GPIOPUR,    offset: 0x510, access: rw, doc: "GPIOCR korumalı; 1 yazmak PDR bitini temizler (G-2)" }
+    - { name: GPIOPDR,    offset: 0x514, access: rw, doc: "GPIOCR korumalı; 1 yazmak PUR bitini temizler (G-2)" }
+    - { name: GPIOSLR,    offset: 0x518, reset: 0, access: rw }
+    - { name: GPIODEN,    offset: 0x51C, access: rw, doc: "GPIOCR korumalı; dijital giriş ve çıkış için gerekli (G-4)" }
+    - { name: GPIOLOCK,   offset: 0x520, reset: 1, access: rw, doc: "0x4C4F434B açar (okuma 0), başka değer kilitler (okuma 1) (S-2)" }
+    - { name: GPIOCR,     offset: 0x524, access: rw, doc: "Yalnız kilit açıkken yazılır. Sıfırlama: pin maskesi & ~commit_locked" }
+    - { name: GPIOAMSEL,  offset: 0x528, reset: 0, access: rw }
+    - { name: GPIOPCTL,   offset: 0x52C, access: rw, doc: "Pin başına 4 bit fonksiyon kodu" }
+    - { name: GPIOADCCTL, offset: 0x530, reset: 0, access: rw }
+    - { name: GPIODMACTL, offset: 0x534, reset: 0, access: rw }
+    - { name: GPIOPeriphID4..PCellID3, offset: 0xFD0, access: ro, doc: "0xFD0..0xFFC: 00 00 00 00 61 00 18 01 0D F0 05 B1 (G-11)" }
+
+test_hooks:
+  - "core().set_pad(pin, PadState) / core().drive(pin) / core().digital_input()   # SystemC'siz kullanım"
+  - "core().peek(offset)   # yan etkisiz register okuma"
+  - "core().set_clock_enabled(bool), core().set_ahb_selected(bool)   # sysctl yokken"
+  - "bind_alt(pin, pmc, signal[, oe])   # çevre birimi çıkışını pine bağla"
+  - "set_event_sink(fn) veya dt::obs::Hub"
+
+events:
+  - "pin_drive (Info): pin, drive=hiz|pull_up|pull_down|low|high"
+  - "pin_input (Debug): pin, value"
+  - "irq_change (Info): irq, level, mis"
+  - "unlock / lock (Info)"
+  - "commit_blocked (Warn): register, pins   # kilitli pine AFSEL/PUR/PDR/DEN yazımı yok sayıldı"
+  - "cr_write_ignored (Warn)"
+  - "pin_conflict (Warn): pin, drive"
+  - "bus_error (Error): reason=clock_gated|wrong_aperture, offset"
+  - "reserved_access (Warn): offset, access"
+  - "register_write (Trace): offset, value, mask"
+
+verification:
+  sources: "VERI_SAYFASI_NOTLARI.md S-1..S-5"
+  verified: "Taban adresleri, pin sayıları, register ofsetleri, kilit anahtarı ve LOCK okuma değeri, kilitli pinler, IRQ numaraları (ikincil kaynaklar, TI hw_gpio.h)"
+  assumed: "G-1..G-12; veri sayfası PDF'i bu ortamdan okunamadı"
+  tests: "tests/test_core.cpp (17), tests/test_sc.cpp (LaunchPad senaryosu)"
+
+example: |
+  - id: gpiof
+    type: tm4c123_gpio_port
+    params: { port: F }

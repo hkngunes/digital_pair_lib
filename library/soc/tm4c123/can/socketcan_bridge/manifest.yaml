@@ -1,0 +1,34 @@
+# library/soc/tm4c123/can/socketcan_bridge/manifest.yaml
+name: socketcan_bridge
+kind: bridge
+description: >
+  Simüle CAN hattı ile Linux SocketCAN arayüzü (vcan0, USB CAN adaptörü) arasında köprü.
+  Hattaki geçerli her çerçeve sokete yazılır; soketten okunanlar hatta bir düğüm gibi
+  gönderilir. Soket açılamazsa olay yayınlar ve yalnız ACK veren düğüm olarak kalır.
+  Gerçek zamanlı değildir (simülasyon zamanında yoklama).
+model_level: behavioral
+implementation:
+  cpp_class: dt::can::SocketCanBridge
+  header: dt/can/socketcan_bridge.hpp
+  cmake_target: dt_tm4c123_can_sc
+params:
+  ifname:  { type: string, default: vcan0, source: MODEL, doc: "SocketCAN arayüz adı (sudo ip link add vcan0 type vcan)" }
+  bitrate: { type: number, unit: bit/s, default: 500000, min: 1, source: MODEL, doc: "Host tarafından gelen çerçevelerin hat bit hızı" }
+  poll_s:  { type: number, unit: s, default: 0.0001, min: 0.000001, source: MODEL, doc: "Soket yoklama aralığı (simülasyon zamanı)" }
+  ack:     { type: boolean, default: true, source: MODEL, doc: "Hattaki çerçeveleri host tarafındaki düğümler adına ACK'le" }
+ports:
+  can_tx: { iface: bus, dir: initiator, protocol: can_frame, doc: "can_bus.nodes'a" }
+  can_rx: { iface: bus, dir: target, protocol: can_frame, doc: "can_bus.to_nodes'tan" }
+test_hooks:
+  - "host_inject(CanFrame)   # soketten okunmuş gibi"
+  - "on_host_write = [](const CanFrame&){}; to_host(), from_host(), socket_open()"
+  - "to_linux / from_linux   # struct can_frame dönüşümü"
+events: [socket_open, socket_error, socket_write_error]
+verification:
+  not_verified: "Bu ortamda AF_CAN/vcan yok: soket yolu derlendi, canlı denenmedi. Dönüşüm ve test kancaları test_sc.cpp'de denendi"
+  not_modelled: "CAN FD, hata çerçevelerinin iletimi, gerçek zaman eşlemesi"
+example: |
+  - id: vcan
+    type: socketcan_bridge
+    params: { ifname: vcan0, bitrate: 500000 }
+  # vcan.can_tx -> canbus.nodes, canbus.to_nodes -> vcan.can_rx

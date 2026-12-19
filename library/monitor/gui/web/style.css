@@ -1,0 +1,38 @@
+/* dt_monitor windows (library/monitor/gui) */
+:root { --bg:#14171c; --panel:#1c2128; --panel2:#232a33; --line:#323b47; --text:#e6e9ee; --muted:#8b95a3;
+        --acc:#4aa3ff; --hi:#ffcc33; --lo:#3d6ea8; --flt:#6b7480; --bad:#ff5a5a; --ok:#3ecf6e; }
+* { box-sizing: border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+             font:13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+code, .mono, td.v, .reg { font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+a { color: var(--acc); }
+#bar { display:flex; gap:10px; align-items:center; padding:6px 10px; background:var(--panel); border-bottom:1px solid var(--line);
+       position:sticky; top:0; z-index:5; flex-wrap:wrap; }
+#bar .title { font-weight:600; margin-right:6px; }
+#bar .st { padding:2px 8px; border-radius:10px; background:var(--panel2); font-size:12px; }
+#bar .st.running { background:#1e4d2e; } #bar .st.paused { background:#5a4a12; } #bar .st.stopped, #bar .st.finished, #bar .st.waiting { background:#5a1f1f; }
+#bar .grow { flex:1; }
+button, select, input { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:5px; padding:3px 8px; font:inherit; }
+button:hover { border-color: var(--acc); cursor:pointer; }
+button.on { background:#24496e; border-color:var(--acc); }
+.nav a { margin-right:8px; text-decoration:none; }
+.muted { color: var(--muted); }
+.wrap { display:flex; gap:10px; padding:10px; align-items:flex-start; }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; }
+.panel h3 { margin:0 0 8px; font-size:13px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+table { border-collapse:collapse; width:100%; }
+td, th { padding:2px 6px; border-bottom:1px solid #262d36; text-align:left; vertical-align:top; }
+th { color:var(--muted); font-weight:500; }
+td.v { white-space:nowrap; }
+.flash { animation: fl .8s ease-out; }
+@keyframes fl { from { background:#5a4a12; } to { background:transparent; } }
+.chip { display:inline-block; padding:0 5px; margin:1px; border-radius:4px; background:var(--panel2); font-size:11px; }
+.chip.set { background:#24496e; }
+.term { background:#0b0d10; color:#cfe8cf; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:12px;
+        white-space:pre-wrap; overflow:auto; padding:6px; border-radius:6px; border:1px solid var(--line); }
+.tip { position:fixed; pointer-events:none; background:#000d; border:1px solid var(--line); padding:6px 8px; border-radius:6px;
+       font-size:12px; z-index:20; display:none; max-width:360px; }
+svg text { font-family: system-ui, sans-serif; }
+.btn-hw { cursor:pointer; }
+.badge { padding:1px 6px; border-radius:8px; font-size:11px; background:var(--panel2); }
+.badge.ok { background:#1e4d2e; } .badge.warn { background:#5a4a12; } .badge.bad { background:#5a1f1f; }

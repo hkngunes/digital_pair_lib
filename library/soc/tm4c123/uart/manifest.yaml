@@ -1,0 +1,104 @@
+# library/soc/tm4c123/uart/manifest.yaml
+# Şema: library/common/manifest.schema.json
+# "source" alanları: SVD = TI TM4C123GH6PM SVD (tm4c123x 0.9.2 crate), TRM = MSP432E4 TRM SLAU723A
+# (aynı TI UART IP'si), MEM = TM4C123GH6PM veri sayfası bölüm 14'ten hatırlanan, PDF ile henüz
+# doğrulanmadı, U-n = model varsayımı (VERI_SAYFASI_NOTLARI.md), MODEL = modelin kendi özelliği.
+name: tm4c123_uart
+kind: peripheral
+description: >
+  TM4C123GH6PM UART (UART0..UART7, ARM PL011 türevi). 16 girişli TX/RX FIFO, kesirli baud
+  bölücü (sistem saati ya da PIOSC), 5-8 bit, parite (tek/çift/sabit), 1-2 stop, break,
+  FIFO seviye/zaman aşımı/hata kesmeleri, 9 bit (çok düşümlü) mod, UART1'de CTS/RTS.
+  Hat hem çerçeve seviyesinde (uart_frame, hızlı) hem sinyal seviyesinde (tx/rx pinleri)
+  bağlanabilir. EK-TM4C123GXL'de UART0 = hata ayıklayıcının sanal COM portu (icdi_vcp).
+part_numbers: [TM4C123GH6PM, TM4C123GH6PMI]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::uart::Uart
+  core_class: dt::soc::tm4c123::uart::Core
+  header: dt/soc/tm4c123/uart/uart_sc.hpp
+  cmake_target: dt_tm4c123_uart_sc
+
+params:
+  index:           { type: integer, default: 0, min: 0, max: 7, source: SVD,
+                     doc: "UART numarası. Taban/IRQ: 0 0x4000C000/5, 1 0x4000D000/6, 2 0x4000E000/33, 3 0x4000F000/59, 4 0x40010000/60, 5 0x40011000/61, 6 0x40012000/62, 7 0x40013000/63" }
+  sysclk_hz:       { type: number, unit: Hz, default: 16000000, min: 0, source: MEM,
+                     doc: "sysclk_hz portu bağlı değilse kullanılır. Resetten sonra sistem saati PIOSC (16 MHz)" }
+  flow_control:    { type: integer, default: -1, enum: [-1, 0, 1], source: MEM,
+                     doc: "-1 = otomatik (yalnız UART1'de U1RTS/U1CTS pinleri var), 0 = yok, 1 = var" }
+  reserved_access: { type: string, enum: [raz, fault], default: raz, source: U-14,
+                     doc: "Ayrılmış ofset: raz = 0 okunur/yazma yok sayılır; fault = ADDRESS_ERROR (bus fault)" }
+  rx_timeout_bits: { type: integer, default: 32, min: 1, max: 1024, source: U-7,
+                     doc: "Alma zaman aşımı kesmesi: son karakterden sonra bu kadar bit süresi sessizlik" }
+
+ports:
+  bus:        { iface: bus, dir: target, protocol: tlm_lt, window_size: 4096, optional: false,
+                doc: "Register penceresi (bus kuralları B1..B8). 8/16/32 bit erişim; transport_dbg yalnız okur, FIFO'yu boşaltmaz" }
+  irq:        { iface: irq, dir: out, doc: "UARTMIS != 0 iken yüksek (I1). NVIC girişi: index tablosuna bakın (UART0 = 5)" }
+  sysclk_hz:  { iface: clock, dir: in, unit: Hz, doc: "sysctl.sysclk_hz (C1). Baud bölücüsü bu saatten (UARTCC = 0)" }
+  piosc_hz:   { iface: clock, dir: in, unit: Hz, doc: "sysctl.piosc_hz; UARTCC = 0x5 iken kullanılır. Bağlı değilse 16 MHz" }
+  clk_en:     { iface: signal, dir: in, doc: "sysctl.uart_clk_en[n] (RCGCUART, C2). false iken register erişimi GENERIC_ERROR. Bağlı değilse açık" }
+  reset:      { iface: reset, dir: in, doc: "sysctl.uart_rst[n] (SRUART, C3). Yükselen kenarda reset durumuna döner" }
+  tx_frame:   { iface: bus, dir: initiator, protocol: uart_frame,
+                doc: "Çerçeve seviyesi TX: her karakter (veya break) bitince bir b_transport (uart_frame U1..U4)" }
+  rx_frame:   { iface: bus, dir: target, protocol: uart_frame,
+                doc: "Çerçeve seviyesi RX. Alıcı, gönderenin dalga biçimini kendi baud'uyla bit ortasından örnekler (yanlış baud = bozuk veri/FE)" }
+  tx:         { iface: signal, dir: out, doc: "Sinyal seviyesi TX (UnTx). Boşta 1. GPIO alt fonksiyonuna bağlanır (ör. gpioa.alt[1], PCTL 1)" }
+  rx:         { iface: signal, dir: in,  doc: "Sinyal seviyesi RX (UnRx). Düşen kenarda başlar, bit ortasından örnekler. GPIO din'den gelir (ör. gpioa.din[0])" }
+  cts_n:      { iface: signal, dir: in,  doc: "Yalnız UART1: U1CTS pini, 0 = izin (FR.CTS = 1). Bağlı değilse izinli" }
+  rts_n:      { iface: signal, dir: out, doc: "Yalnız UART1: U1RTS pini, 0 = istek. RTSEN=1 iken RX FIFO seviyesine göre (U-10)" }
+  dma_rx_req: { iface: signal, dir: out, doc: "RXDMAE ve RX FIFO boş değil (basitleştirilmiş, tek istek; U-13)" }
+  dma_tx_req: { iface: signal, dir: out, doc: "TXDMAE ve TX FIFO dolu değil (basitleştirilmiş; U-13)" }
+  dma_rx_burst: { iface: signal, dir: out, protocol: dma_req, doc: "Burst isteği: RXDMAE ve RX FIFO >= IFLS RX seviyesi (FIFO kapalıyken 1 karakter). udma.req[]'e. 2026-12-18 eklendi (P-2)" }
+  dma_tx_burst: { iface: signal, dir: out, protocol: dma_req, doc: "Burst isteği: TXDMAE ve TX FIFO <= IFLS TX seviyesi (FIFO kapalıyken boş). udma.req[]'e. 2026-12-18 eklendi (P-2)" }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: UARTDR,        offset: 0x000, reset: 0,     access: rw,  source: SVD, doc: "Yazma: TX FIFO. Okuma: RX FIFO (bit 7:0 veri, 8 FE, 9 PE, 10 BE, 11 OE)" }
+    - { name: UARTRSR/ECR,   offset: 0x004, reset: 0,     access: rw,  source: SVD, doc: "Okuma: son okunan karakterin FE/PE/BE + OE. Herhangi bir yazma temizler" }
+    - { name: UARTFR,        offset: 0x018, reset: 0x90,  access: ro,  source: "SVD, MEM", doc: "TXFE 7, RXFF 6, TXFF 5, RXFE 4, BUSY 3, CTS 0" }
+    - { name: UARTILPR,      offset: 0x020, reset: 0,     access: rw,  source: SVD, doc: "IrDA düşük güç bölücü (yalnız saklanır)" }
+    - { name: UARTIBRD,      offset: 0x024, reset: 0,     access: rw,  source: SVD, doc: "Tamsayı bölücü 15:0. LCRH yazılınca etkin olur" }
+    - { name: UARTFBRD,      offset: 0x028, reset: 0,     access: rw,  source: SVD, doc: "Kesirli bölücü 5:0 (/64). LCRH yazılınca etkin olur" }
+    - { name: UARTLCRH,      offset: 0x02C, reset: 0,     access: rw,  source: SVD, doc: "SPS 7, WLEN 6:5, FEN 4, STP2 3, EPS 2, PEN 1, BRK 0" }
+    - { name: UARTCTL,       offset: 0x030, reset: 0x300, access: rw,  source: "SVD, TRM", doc: "CTSEN 15, RTSEN 14, RTS 11, RXE 9, TXE 8, LBE 7, HSE 5, EOT 4, SMART 3, SIRLP 2, SIREN 1, UARTEN 0" }
+    - { name: UARTIFLS,      offset: 0x034, reset: 0x12,  access: rw,  source: "SVD, TRM", doc: "RXIFLSEL 5:3, TXIFLSEL 2:0 (0..4 = 1/8, 1/4, 1/2, 3/4, 7/8)" }
+    - { name: UARTIM,        offset: 0x038, reset: 0,     access: rw,  source: SVD, doc: "9BIT 12, OE 10, BE 9, PE 8, FE 7, RT 6, TX 5, RX 4, CTS 1" }
+    - { name: UARTRIS,       offset: 0x03C, reset: 0,     access: ro,  source: SVD }
+    - { name: UARTMIS,       offset: 0x040, reset: 0,     access: ro,  source: SVD, doc: "RIS & IM" }
+    - { name: UARTICR,       offset: 0x044, access: w1c,  source: SVD }
+    - { name: UARTDMACTL,    offset: 0x048, reset: 0,     access: rw,  source: SVD, doc: "DMAERR 2, TXDMAE 1, RXDMAE 0" }
+    - { name: UART9BITADDR,  offset: 0x0A4, reset: 0,     access: rw,  source: SVD, doc: "9BITEN 15, ADDR 7:0" }
+    - { name: UART9BITAMASK, offset: 0x0A8, reset: 0xFF,  access: rw,  source: "SVD, MEM" }
+    - { name: UARTPP,        offset: 0xFC0, reset: 0x3,   access: ro,  source: "SVD, MEM", doc: "NB 1 (9 bit), SC 0 (akıllı kart)" }
+    - { name: UARTCC,        offset: 0xFC8, reset: 0,     access: rw,  source: "SVD, MEM", doc: "CS 3:0: 0x0 sistem saati, 0x5 PIOSC" }
+    - { name: UARTPeriphID4..7, offset: 0xFD0, reset: 0,  access: ro,  source: MEM, doc: "0xFD0..0xFDC hepsi 0" }
+    - { name: UARTPeriphID0..3, offset: 0xFE0, access: ro, source: MEM, doc: "0x60, 0x00, 0x18, 0x01" }
+    - { name: UARTPCellID0..3,  offset: 0xFF0, access: ro, source: MEM, doc: "0x0D, 0xF0, 0x05, 0xB1" }
+
+test_hooks:
+  - "core().read(off, t_ps) / write(off, v, t_ps) / peek(off)   # SystemC'siz çekirdek"
+  - "core().receive_frame(SerialFrame, t_ps)   # hata enjeksiyonu: yanlış baud, parite, stop, break"
+  - "core().baud(), bit_time_s(), tx_fifo_count(), rx_fifo_count(), raw_interrupts(), irq_level()"
+  - "set_event_sink(fn)   # yerel olay alıcısı (Hub'a ek olarak)"
+
+events: [tx_byte, rx_byte, rx_error, break_rx, rx_overrun, tx_overflow, rx_timeout, rx_false_start,
+         rx_ignored, rx_underflow, baud_mismatch, line_config, invalid_baud, enable, irq_change,
+         register_write, config_while_enabled, tx_fifo_flush, break_start, break_end, cts_change,
+         clock_change, unsupported_feature, no_flow_control_pins, reserved_value, disable_mid_char,
+         access_clock_gated, rx_9bit_address, rx_9bit_dropped, reset]
+
+verification:
+  sources: "SVD (ofset, bit, taban, IRQ), SLAU723A sayfa başlıkları (CTL 0x300, IFLS 0x12), Valvano ek tablo 4.1 (UART0 bitleri)"
+  not_verified: "TM4C123GH6PM veri sayfası PDF'i (SPMS376E) okunamadı; MEM ve U-n işaretli her şey PDF ile kontrol edilmeli"
+  not_modelled: "IrDA SIR darbe biçimi, ISO 7816 akıllı kart, uDMA burst istekleri, saat kapalıyken çalışmanın durması"
+  tests: "tests/test_core.cpp (19 test), tests/test_sc.cpp (SystemC senaryosu)"
+
+example: |
+  - id: uart0
+    type: tm4c123_uart
+    params: { index: 0 }
+  # bağlantılar: bus.uart0 (0x4000C000, 4 KB) -> uart0.bus, uart0.irq -> nvic.irq[5],
+  # sysctl.sysclk_hz -> uart0.sysclk_hz, sysctl.uart_clk_en[0] -> uart0.clk_en,
+  # uart0.tx_frame -> icdi.rx_frame, icdi.tx_frame -> uart0.rx_frame

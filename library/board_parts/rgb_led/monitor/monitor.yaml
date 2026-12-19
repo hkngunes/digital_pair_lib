@@ -1,0 +1,5 @@
+# İzleme sözleşmesi: rgb_led. Kod: library/board_parts/monitor/probes.cpp
+type: rgb_led
+values:
+  - { name: on,        type: bool, count: 3, group: state, doc: "Kanal yanıyor (0 = kırmızı, 1 = yeşil, 2 = mavi)" }
+  - { name: on_time_s, type: f64,  count: 3, group: state, unit: s, doc: "Kanalın toplam yanma süresi; PWM ile kısılmış parlaklık = Δon_time / Δt" }

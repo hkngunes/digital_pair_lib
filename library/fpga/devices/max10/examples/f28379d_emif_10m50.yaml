@@ -1,0 +1,48 @@
+# Örnek kart parçası: TI F28379D EMIF1 CS2 -> Intel MAX 10 10M50 (16 bit EMIF köprüsü), DE10-Lite'taki
+# 10M50DAF484C7G ile. 10M16 örneğinden farkı 10M50'nin fazladan kaynaklarını kullanması:
+#   - FFT proje bloğu (kaynak Quartus raporundan res_*: 20000 LE, 80 M9K, 64 çarpıcı) + 64 KiB örnek tamponu
+#   - iki ADC bloğunun ikisi de: ADC1 (ANAIN1, ADC1IN1, sıcaklık), ADC2 (ANAIN2, ADC2IN8)
+#   - 736 KiB kullanıcı flash'ı (single_compressed)
+# Bu yapılandırma 10M50'ye sığar, 10M16'ya sığmaz (f28379d_emif_10m50_on_10m16.yaml, ctest max10_check_10m50_*).
+# Denetim:  python3 tools/check_max10_config.py --checker build/max10_check examples/f28379d_emif_10m50.yaml
+# Pin adları (PIN_xx) örnektir; paket bacak listesine göre doğrulanmaz (MAX10_NOTLARI.md M-17).
+board:
+  name: f28379d_max10_10m50_ornek
+components:
+  - id: mcu
+    type: ti_f28379d            # CPU modeli henüz yok
+  - id: osc50
+    type: oscillator
+    params: { frequency_hz: 50000000 }
+  - id: fpga
+    type: intel_max10_10m50
+    params:
+      part: 10M50DAF484C7G      # 10M50, çift besleme, analog+flash, F484, ticari, hız 7
+      config_mode: single_compressed
+      clock_hz: 50000000
+      fabric_clock: pll1.c0
+      irq_count: 4
+      addr_space: 0x200000
+    plls:
+      - { id: pll1, out_hz: [100000000] }
+    blocks:
+      - { id: regs,  type: ip_regbank,                base: 0x00000, irq: 0, params: { id_value: 0x5A50 } }
+      - { id: uart0, type: ip_avalon_uart,            base: 0x00100, irq: 1, params: { baud: 115200 } }
+      - { id: seq1,  type: ip_max10_adc_sequencer,    base: 0x00200, params: { adc: 0, slots: "0,1,17", sample_store: st1 } }
+      - { id: st1,   type: ip_max10_adc_sample_store, base: 0x00400, irq: 2 }
+      - { id: seq2,  type: ip_max10_adc_sequencer,    base: 0x00300, params: { adc: 1, slots: "0,8", sample_store: st2 } }
+      - { id: st2,   type: ip_max10_adc_sample_store, base: 0x00600, irq: 3 }
+      - { id: ucsr,  type: ip_max10_onchip_flash_csr, base: 0x00800 }
+      - { id: fft,   type: ip_fft,                    base: 0x10000, params: { points: 2048, res_le: 20000, res_m9k: 80, res_mult: 64 } }
+      - { id: buf,   type: ip_scratch_ram,            base: 0x20000, params: { size_bytes: 0x10000 } }
+      - { id: ufm,   type: ip_max10_onchip_flash,     base: 0x100000 }
+    pins:
+      - { pin: PIN_W18, block: uart0, signal: txd }
+      - { pin: PIN_Y18, block: uart0, signal: rxd }
+connections:
+  - { from: mcu.emif1, to: fpga.bridge, via: emif_bridge, params: { base: 0x100000, width: 16 } }
+  - { from: osc50.out, to: fpga.clk_in }
+  - { from: fpga.irq0, to: mcu.xint1 }
+  - { from: fpga.irq2, to: mcu.xint2 }
+  - { from: "fpga.adc_in[0]",  to: sensor_a.out }   # ANAIN1
+  - { from: "fpga.adc_in[17]", to: sensor_b.out }   # ANAIN2 (adc_in[k], k = adc x 17 + kanal)

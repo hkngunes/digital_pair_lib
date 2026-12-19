@@ -1,0 +1,83 @@
+# library/soc/tm4c123/watchdog/manifest.yaml  (şema: library/common/manifest.schema.json)
+# source: TW = TivaWare tm4c123gh6pm.h / hw_watchdog.h / driverlib watchdog.c; W-n = VERI_SAYFASI_NOTLARI.md
+name: tm4c123_watchdog
+kind: peripheral
+description: >
+  TI TM4C123GH6PM watchdog zamanlayıcısı (WDT0 sistem saatinde, WDT1 PIOSC'de). 32-bit aşağı
+  sayaç; ilk zaman aşımında kesme (veya INTTYPE=1 ile NMI), kesme temizlenmeden ikinci zaman
+  aşımında RESEN=1 ise sistem reseti ister. WDTLOCK (0x1ACCE551) yazmaları kilitler, INTEN
+  yalnız resetle temizlenir, WDT1'de WRC yazma senkron bayrağı. WDT0 ve WDT1 aynı NVIC
+  hattını (18) paylaşır: kartta IrqOr2 ile birleştirilir.
+part_numbers: [TM4C123GH6PM, TM4C123GXL]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::watchdog::Watchdog
+  core_class: dt::soc::tm4c123::watchdog::Core
+  header: dt/soc/tm4c123/watchdog/wdt_sc.hpp
+  cmake_target: dt_tm4c123_watchdog
+
+params:
+  index:             { type: integer, min: 0, max: 1, default: 0, source: TW, doc: "0 = WDT0 (0x40000000), 1 = WDT1 (0x40001000)" }
+  clk_hz:            { type: number, unit: Hz, default: 16000000, min: 0, source: MODEL,
+                       doc: "clk_hz portu bağlı değilken sayaç saati (WDT0: sistem saati, WDT1: PIOSC)" }
+  wrc_cycles:        { type: integer, min: 0, default: 4, source: W-6, doc: "WDT1: yazmanın senkronlanması (WRC=0 süresi), WDT1 saat çevrimi" }
+  drop_busy_writes:  { type: boolean, default: false, source: W-6, doc: "WDT1: WRC=0 iken gelen yazma atılsın mı (false: kabul + uyarı olayı)" }
+  reserved_access:   { type: string, enum: [raz, fault], default: raz, source: MODEL, doc: "Ayrılmış ofset davranışı" }
+  access_latency_ns: { type: number, unit: ns, default: 0, min: 0, source: MODEL }
+  pulse_ns:          { type: number, unit: ns, default: 1, min: 0, source: MODEL, doc: "reset_req darbe genişliği" }
+
+ports:
+  bus:        { iface: bus, dir: target, protocol: tlm_lt, window_size: 4096, doc: "WDT0 0x40000000, WDT1 0x40001000 (TW)" }
+  irq:        { iface: irq, dir: out, doc: "RIS && INTEN && INTTYPE=0. WDT0 ve WDT1 irq -> IrqOr2 -> NVIC 18 (TW: INT_WATCHDOG)" }
+  nmi:        { iface: signal, dir: out, doc: "RIS && INTEN && INTTYPE=1 seviyesi -> CPU NMI girişi (W-5)" }
+  clk_hz:     { iface: clock, dir: in, unit: Hz, doc: "WDT0 <- sysctl.sysclk_hz, WDT1 <- sysctl.piosc_hz" }
+  clk_en:     { iface: signal, dir: in, doc: "sysctl wd_clk_en[n] (C2). false: erişim GENERIC_ERROR, sayaç durur" }
+  reset:      { iface: reset, dir: in, doc: "sysctl wd_rst[n] / sys_reset (C3)" }
+  debug_halt: { iface: signal, dir: in, doc: "CPU durdu: WDTTEST.STALL=1 ise sayaç durur" }
+  reset_req:  { iface: signal, dir: out, doc: "İkinci zaman aşımı + RESEN: darbe -> sysctl.wdt0_reset / wdt1_reset" }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: WDTLOAD,  offset: 0x000, reset: 0xFFFFFFFF, access: rw, doc: "Yazmak sayacı hemen yeniden yükler (W-1)" }
+    - { name: WDTVALUE, offset: 0x004, reset: 0xFFFFFFFF, access: ro }
+    - { name: WDTCTL,   offset: 0x008, reset: 0, access: rw, doc: "INTEN (yapışkan, W-4), RESEN, INTTYPE; bit 31 WRC yalnız WDT1 (sıfırlamada 1)" }
+    - { name: WDTICR,   offset: 0x00C, access: wo, doc: "Herhangi bir yazma kesmeyi temizler ve sayacı yükler (W-1)" }
+    - { name: WDTRIS,   offset: 0x010, reset: 0, access: ro }
+    - { name: WDTMIS,   offset: 0x014, reset: 0, access: ro }
+    - { name: WDTTEST,  offset: 0x418, reset: 0, access: rw, doc: "STALL (bit 8)" }
+    - { name: WDTLOCK,  offset: 0xC00, reset: 0, access: rw, doc: "0x1ACCE551 açar (okuma 0); başka değer kilitler (okuma 1). Kilitliyken ICR dahil tüm yazmalar yok sayılır" }
+    - { name: WDTPeriphID4..PCellID3, offset: 0xFD0, access: ro, source: W-7, doc: "00 00 00 00 05 18 18 01 0D F0 05 B1" }
+
+test_hooks:
+  - "core().read/peek/write(offset[, now_ps]), core().advance(now_ps), core().next_deadline()"
+  - "core().set_clk_hz, set_clock_enabled, set_debug_halt"
+  - "core().value(), running(), locked(), ris(), irq(), nmi(), reset_requests(), write_complete(now)"
+  - "IrqOr2: in0, in1 -> out (WDT0 + WDT1 -> NVIC 18)"
+
+events:
+  - "watchdog_start (Info): load, resen, nmi"
+  - "timeout (Info/Debug): first"
+  - "watchdog_reset (Warn): load"
+  - "irq_change / nmi_change (Info): level"
+  - "lock / unlock (Info)"
+  - "write_locked (Warn): offset"
+  - "write_while_busy (Warn): offset   # WDT1, WRC beklenmedi"
+  - "bus_error (Error), reserved_access (Warn), register_write (Trace)"
+
+verification:
+  sources: "TivaWare tm4c123gh6pm.h, hw_watchdog.h, driverlib/watchdog.c (VERI_SAYFASI_NOTLARI.md)"
+  verified: "Adresler, ofsetler, bitler, kilit anahtarı, IRQ 18 (TivaWare)"
+  assumed: "W-1..W-7; TI veri sayfası PDF'i bu ortamdan okunamadı"
+  tests: "tests/test_core.cpp (8), tests/test_sc.cpp (IrqOr2, besleme, reset isteği, WDT1 WRC + NMI), ../timer/tests/test_board_sysctl.cpp (sysctl RESC.WDT0)"
+
+example: |
+  - id: wdt0
+    type: tm4c123_watchdog
+    params: { index: 0 }
+  - id: wdt1
+    type: tm4c123_watchdog
+    params: { index: 1 }
+  # connections: wdt0.clk_hz <- sysctl.sysclk_hz, wdt1.clk_hz <- sysctl.piosc_hz,
+  # wdt0.reset_req -> sysctl.wdt0_reset, wdt1.reset_req -> sysctl.wdt1_reset,
+  # wdt0.irq + wdt1.irq -> IrqOr2 -> nvic.irq[18], wdt*.nmi -> cpu.nmi

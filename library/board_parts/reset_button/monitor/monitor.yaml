@@ -1,0 +1,9 @@
+# İzleme sözleşmesi: reset_button. Kod: library/board_parts/monitor/probes.cpp
+type: reset_button
+values:
+  - { name: pressed, type: bool, group: state, doc: "Reset hattı tutuluyor" }
+  - { name: presses, type: u32,  group: state, fmt: dec, doc: "Basma sayısı" }
+actions:
+  - { name: press,   doc: "Bas (kart resette kalır)" }
+  - { name: release, doc: "Bırak (yazılım baştan başlar)" }
+  - { name: click,   doc: "Bas ve <s> saniye sonra bırak (varsayılan 0.1)" }

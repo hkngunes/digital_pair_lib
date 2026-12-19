@@ -1,0 +1,22 @@
+# EK-TM4C123GXL: CAN0 (kart dosyasının CAN kısmı). LaunchPad'de CAN alıcı-verici yoktur; gerçek
+# kartta PB4/PB5 (CAN0Rx/Tx, PCTL 8) veya PE4/PE5 harici bir transceiver'a bağlanır. Modelde hat
+# çerçeve seviyesindedir; pin mux denetlenmez.
+components:
+  - { id: can0,   type: tm4c123_can, params: { index: 0 } }
+  - { id: canbus, type: can_bus }
+  # İsteğe bağlı: host'taki candump/cansend ile konuşmak için
+  # - { id: vcan, type: socketcan_bridge, params: { ifname: vcan0, bitrate: 500000 } }
+
+connections:
+  - { from: bus.can0, to: can0.bus }               # 0x40040000, 4 KB
+  - { from: can0.irq, to: "nvic.irq[39]" }           # CAN0 = IRQ 39 (CAN1 = 40)
+  - { from: sysctl.sysclk_hz, to: can0.sysclk_hz }
+  - { from: "sysctl.can_clk_en[0]", to: can0.clk_en }
+  - { from: "sysctl.can_rst[0]", to: can0.reset }
+  - { from: can0.can_tx, to: canbus.nodes }        # K8: düğüm sırası nodes ve to_nodes'ta aynı
+  - { from: canbus.to_nodes, to: can0.can_rx }
+  # - { from: vcan.can_tx, to: canbus.nodes }
+  # - { from: canbus.to_nodes, to: vcan.can_rx }
+
+# Test sisteminden: canbus.add_test_node("tester"), canbus.send(id, CanFrame{...}),
+# canbus.on_frame = ..., canbus.core().inject_error(FrameError::Crc, 1)

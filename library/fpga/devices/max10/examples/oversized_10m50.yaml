@@ -1,0 +1,13 @@
+# Bilerek sığmayan 10M50 yapılandırması: denetleyici reddetmeli (ctest max10_check_10m50_oversized).
+# E144 paketinde (101 G/Ç, tek ADC): FFT 52K LE > 49760; 1.5 MiB RAM 1536 M9K > 182; 160 çarpıcı > 144;
+# ADC2 kullanımı (E144'te yalnız ADC1) ve ADC1'de olmayan kanal 9 (E144'te ADCIN 1..8).
+board: { name: max10_10m50_tasma_ornegi }
+components:
+  - id: fpga
+    type: intel_max10_10m50
+    params: { part: 10M50SAE144C8G, config_mode: single_compressed, addr_space: 0x400000 }
+    blocks:
+      - { id: fft,  type: ip_fft, base: 0x000000, params: { res_le: 52000, res_mult: 160 } }
+      - { id: buf,  type: ip_scratch_ram, base: 0x200000, params: { size_bytes: 0x180000 } }
+      - { id: seq1, type: ip_max10_adc_sequencer, base: 0x3F0000, params: { adc: 0, slots: "0,9" } }
+      - { id: seq2, type: ip_max10_adc_sequencer, base: 0x3F0100, params: { adc: 1, slots: "0" } }

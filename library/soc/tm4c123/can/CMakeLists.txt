@@ -1,0 +1,41 @@
+cmake_minimum_required(VERSION 3.16)
+project(dt_tm4c123_can CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../../common ${CMAKE_BINARY_DIR}/dt_common)
+
+# Generic frame-level CAN link (dt::can, proposed for common) + C_CAN core: plain C++.
+add_library(dt_can_link src/can_bus_core.cpp)
+target_include_directories(dt_can_link PUBLIC include ${CMAKE_CURRENT_LIST_DIR}/../../../common/include)
+add_library(dt_tm4c123_can_core src/can_core.cpp)
+target_link_libraries(dt_tm4c123_can_core PUBLIC dt_can_link)
+
+enable_testing()
+add_executable(test_tm4c123_can_core tests/test_core.cpp)
+target_include_directories(test_tm4c123_can_core PRIVATE tests)
+target_link_libraries(test_tm4c123_can_core dt_tm4c123_can_core)
+add_test(NAME tm4c123_can_core COMMAND test_tm4c123_can_core)
+
+# Optional: TI TivaWare driverlib can.c compiled for the host against the model.
+# cmake -DDT_TIVAWARE_DIR=/path/to/TivaWare (needs driverlib/can.c, can.h, inc/hw_*.h)
+set(DT_TIVAWARE_DIR "" CACHE PATH "TivaWare root for the driverlib conformance test")
+if(DT_TIVAWARE_DIR)
+  set_source_files_properties(${DT_TIVAWARE_DIR}/driverlib/can.c PROPERTIES LANGUAGE CXX)
+  add_executable(test_tm4c123_can_tivaware tests/test_tivaware.cpp ${DT_TIVAWARE_DIR}/driverlib/can.c)
+  target_include_directories(test_tm4c123_can_tivaware BEFORE PRIVATE tests/tivaware_shim tests ${DT_TIVAWARE_DIR})
+  target_compile_definitions(test_tm4c123_can_tivaware PRIVATE PART_TM4C123GH6PM)
+  target_link_libraries(test_tm4c123_can_tivaware dt_tm4c123_can_core)
+  add_test(NAME tm4c123_can_tivaware COMMAND test_tm4c123_can_tivaware)
+endif()
+
+if(SYSTEMC_INCLUDE_DIR AND SYSTEMC_LIBRARY)
+  add_library(dt_tm4c123_can_sc src/can_sc.cpp src/can_bus.cpp src/socketcan_bridge.cpp)
+  target_link_libraries(dt_tm4c123_can_sc PUBLIC dt_tm4c123_can_core dt_common)
+  add_executable(test_tm4c123_can_sc tests/test_sc.cpp)
+  target_include_directories(test_tm4c123_can_sc PRIVATE tests)
+  target_link_libraries(test_tm4c123_can_sc dt_tm4c123_can_sc)
+  add_test(NAME tm4c123_can_sc COMMAND test_tm4c123_can_sc)
+else()
+  message(STATUS "SystemC not found: building only the core model and its tests")
+endif()

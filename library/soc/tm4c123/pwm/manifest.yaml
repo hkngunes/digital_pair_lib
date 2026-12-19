@@ -1,0 +1,118 @@
+# library/soc/tm4c123/pwm/manifest.yaml
+# Şema: library/common/manifest.schema.json
+# "source": HDR = TivaWare tm4c123gh6pm.h (adres, bit alanı, kesme vektörü),
+# DRV = TivaWare driverlib pwm.c (kullanım anlamı), PIN = TivaWare pin_map.h PART_TM4C123GH6PM,
+# P-n = model varsayımı (VERI_SAYFASI_NOTLARI.md), MODEL = modelin kendi özelliği.
+name: tm4c123_pwm
+kind: peripheral
+description: >
+  TM4C123GH6PM PWM modülü (PWM0 / PWM1). Modül başına 4 üreteç: 16 bit sayaç (aşağı ya da
+  yukarı/aşağı), iki karşılaştırıcı, pwmA/pwmB eylem üreteçleri, ölü bant, arıza girişleri
+  (pin, ADC dijital karşılaştırıcı, kilitleme, en kısa arıza süresi), yerel/genel senkron
+  güncelleme, sayaç senkronu, kesmeler ve ADC tetikleri. 8 çıkış (MnPWM0..7). Çıkışlar pin
+  seviyesinde (kenar kenar) ve ayrıca görev oranı / frekans olarak gözlenebilir.
+part_numbers: [TM4C123GH6PM, TM4C123GH6PMI]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::pwm::Pwm
+  core_class: dt::soc::tm4c123::pwm::Core
+  header: dt/soc/tm4c123/pwm/pwm_sc.hpp
+  cmake_target: dt_tm4c123_pwm_sc
+
+params:
+  index:           { type: integer, default: 0, min: 0, max: 1, source: HDR,
+                     doc: "0 = PWM0 0x40028000 (IRQ üreteç 10, 11, 12, 45; arıza 9), 1 = PWM1 0x40029000 (IRQ 134..137; arıza 138)" }
+  pwm_clk_hz:      { type: number, unit: Hz, default: 16000000, min: 0, source: P-19,
+                     doc: "pwm_clk_hz portu bağlı değilse kullanılır. Gerçek kartta sysctl.pwm_clk_hz (RCC.USEPWMDIV/PWMDIV)" }
+  output_mode:     { type: string, enum: [edges, summary], default: edges, source: MODEL,
+                     doc: "edges: pwm[] pinleri her kenarda değişir; summary: yalnız duty/freq_hz portları, pin yalnız %0/%100'de sürülür (hızlı)" }
+  reserved_access: { type: string, enum: [raz, fault], default: raz, source: MODEL,
+                     doc: "Ayrılmış ofset: raz = 0 okunur/yazma yok sayılır; fault = ADDRESS_ERROR" }
+
+ports:
+  bus:        { iface: bus, dir: target, protocol: tlm_lt, window_size: 4096, optional: false,
+                doc: "Register penceresi. 8/16/32 bit erişim; transport_dbg yalnız okur" }
+  irq_gen:    { iface: irq, dir: out, count: 4, doc: "Üreteç n kesmesi: (PWMnRIS & PWMnINTEN) != 0 ve PWMINTEN.INTPWMn (P-11)" }
+  irq_fault:  { iface: irq, dir: out, doc: "Arıza kesmesi: PWMRIS.INTFAULTn & PWMINTEN" }
+  pwm_clk_hz: { iface: clock, dir: in, unit: Hz, doc: "sysctl.pwm_clk_hz (C1)" }
+  clk_en:     { iface: signal, dir: in, doc: "sysctl.pwm_clk_en[n] (RCGCPWM, C2). false iken erişim GENERIC_ERROR" }
+  reset:      { iface: reset, dir: in, doc: "sysctl.pwm_rst[n] (SRPWM, C3)" }
+  pwm:        { iface: signal, dir: out, count: 8,
+                doc: "MnPWM0..7 pin seviyesi. GPIO alternatif fonksiyonuna bağlanır: PWM0 kod 4, PWM1 kod 5 (ör. gpiof.bind_alt(1, 5, pwm1.pwm[5]))" }
+  duty:       { iface: analog, dir: out, count: 8, unit: "1", doc: "Pinin kararlı durum görev oranı 0..1 (gözlem / tesis modeli)" }
+  freq_hz:    { iface: analog, dir: out, count: 8, unit: Hz, doc: "Pin anahtarlama frekansı; pin sabitse 0" }
+  fault_in:   { iface: signal, dir: in, count: 2, doc: "MnFAULT0 (pin: M0FAULT0 PD2/PD6/PF2, M1FAULT0 PF4) ve MnFAULT1 (pini yok)" }
+  dcmp:       { iface: signal, dir: in, count: 8, doc: "ADC0 dijital karşılaştırıcı tetikleri (PWMnFLTSRC1 arıza kaynağı)" }
+  adc_trig:   { iface: signal, dir: out, count: 4, doc: "pwmN ADC tetiği: etkin olayda bir PWM saati süren darbe (P-18). ADC modeli yükselen kenarı alır" }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: PWMCTL,      offset: 0x000, reset: 0, access: rw, source: HDR, doc: "GLOBALSYNC3:0 (yazılımla 1, uygulanınca donanım siler)" }
+    - { name: PWMSYNC,     offset: 0x004, reset: 0, access: wo, source: HDR, doc: "SYNC3:0: üreteç sayacını sıfırla (P-6)" }
+    - { name: PWMENABLE,   offset: 0x008, reset: 0, access: rw, source: HDR, doc: "PWMnEN 7:0 (PWMENUPD'ye göre ertelenebilir)" }
+    - { name: PWMINVERT,   offset: 0x00C, reset: 0, access: rw, source: HDR }
+    - { name: PWMFAULT,    offset: 0x010, reset: 0, access: rw, source: HDR, doc: "Arızada çıkışı PWMFAULTVAL değerine sür" }
+    - { name: PWMINTEN,    offset: 0x014, reset: 0, access: rw, source: HDR, doc: "INTFAULT 19:16 (P-9), INTPWM 3:0" }
+    - { name: PWMRIS,      offset: 0x018, reset: 0, access: ro, source: HDR }
+    - { name: PWMISC,      offset: 0x01C, reset: 0, access: w1c, source: HDR, doc: "Okuma: RIS & INTEN. INTFAULT bitleri 1 yazınca silinir" }
+    - { name: PWMSTATUS,   offset: 0x020, reset: 0, access: ro, source: "HDR, P-9", doc: "Üreteç n arıza durumu" }
+    - { name: PWMFAULTVAL, offset: 0x024, reset: 0, access: rw, source: HDR }
+    - { name: PWMENUPD,    offset: 0x028, reset: 0, access: rw, source: HDR, doc: "Çıkış başına 2 bit: 0 hemen, 2 yerel, 3 genel senkron" }
+    - { name: PWMnCTL,     offset: 0x040, reset: 0, access: rw, source: HDR, doc: "Üreteç n tabanı 0x040 + n*0x40. LATCH 18, MINFLTPER 17, FLTSRC 16, DB*UPD, GEN*UPD, CMP*UPD, LOADUPD, DEBUG, MODE, ENABLE" }
+    - { name: PWMnINTEN,   offset: 0x044, reset: 0, access: rw, source: HDR, doc: "TR* 13:8 (ADC tetiği), INT* 5:0" }
+    - { name: PWMnRIS,     offset: 0x048, reset: 0, access: ro, source: "HDR, P-12" }
+    - { name: PWMnISC,     offset: 0x04C, reset: 0, access: w1c, source: HDR }
+    - { name: PWMnLOAD,    offset: 0x050, reset: 0, access: rw, source: "HDR, DRV", doc: "Aşağı sayım: periyot-1; yukarı/aşağı: periyot/2. LOADUPD=0 yerel senkron" }
+    - { name: PWMnCOUNT,   offset: 0x054, reset: 0, access: ro, source: HDR }
+    - { name: PWMnCMPA,    offset: 0x058, reset: 0, access: rw, source: "HDR, DRV", doc: "Okuma son yazılan değeri verir (P-3)" }
+    - { name: PWMnCMPB,    offset: 0x05C, reset: 0, access: rw, source: HDR }
+    - { name: PWMnGENA,    offset: 0x060, reset: 0, access: rw, source: HDR, doc: "2 bitlik eylemler: ZERO 1:0, LOAD 3:2, CMPAU 5:4, CMPAD 7:6, CMPBU 9:8, CMPBD 11:10 (0 yok, 1 ters, 2 düşük, 3 yüksek)" }
+    - { name: PWMnGENB,    offset: 0x064, reset: 0, access: rw, source: HDR }
+    - { name: PWMnDBCTL,   offset: 0x068, reset: 0, access: rw, source: HDR }
+    - { name: PWMnDBRISE,  offset: 0x06C, reset: 0, access: rw, source: HDR, doc: "12 bit, PWM saati" }
+    - { name: PWMnDBFALL,  offset: 0x070, reset: 0, access: rw, source: HDR }
+    - { name: PWMnFLTSRC0, offset: 0x074, reset: 0, access: rw, source: HDR, doc: "FAULT1:0 kaynakları" }
+    - { name: PWMnFLTSRC1, offset: 0x078, reset: 0, access: rw, source: HDR, doc: "DCMP7:0 kaynakları" }
+    - { name: PWMnMINFLTPER, offset: 0x07C, reset: 0, access: rw, source: "HDR, P-16" }
+    - { name: PWMnFLTSEN,  offset: 0x800, reset: 0, access: rw, source: "HDR, P-15", doc: "Genişletilmiş arıza tabanı 0x800 + n*0x80. Bit=1: girişi aktif düşük" }
+    - { name: PWMnFLTSTAT0, offset: 0x804, reset: 0, access: w1c, source: HDR, doc: "LATCH=1: kilitli, 1 yazınca silinir; LATCH=0: anlık durum" }
+    - { name: PWMnFLTSTAT1, offset: 0x808, reset: 0, access: w1c, source: HDR }
+    - { name: PWMPP,       offset: 0xFC0, reset: 0x314, access: ro, source: P-10, doc: "GCNT 4, FCNT 1, ESYNC, EFAULT" }
+
+events:
+  - pwm_output        # Info: çıkış görev oranı/frekansı değişti {output, duty, freq_hz, enabled}
+  - pwm_edge          # Trace: pin kenarı {output, level}
+  - fault_active      # Warn
+  - fault_cleared
+  - adc_trigger       # Debug
+  - irq_change        # Debug
+  - generator_enable
+  - generator_disable
+  - global_sync_done  # Debug
+  - counter_sync      # Debug
+  - clock_change      # Debug
+  - access_clock_gated  # Warn
+  - register_write    # Trace
+
+test_hooks:
+  - "core().read(off, t_ps) / write(off, v, t_ps) / peek(off)   # SystemC'siz çekirdek"
+  - "core().summary(out) -> {duty, freq_hz, enabled}"
+  - "core().set_fault_input(n, level, t_ps) / set_dcmp(n, active, t_ps)   # arıza enjeksiyonu"
+  - "core().gen(g)   # sayaç, eylem ve ölü bant durumu"
+
+verification:
+  sources: "TivaWare tm4c123gh6pm.h, hw_pwm.h, driverlib/pwm.c, driverlib/pin_map.h (yuvadm/tiva-c GitHub kopyası). Veri sayfası PDF'i bu ortamdan okunamadı"
+  tests: "16 çekirdek testi, SystemC senaryosu (PWM1 RGB LED, arıza, kesme, ADC tetiği, reset), GPIO + RGB LED entegrasyonu"
+  open: "P-1..P-19 veri sayfası (SPMS376E bölüm 20) veya kart üzerinde ölçümle doğrulanmalı"
+
+example: |
+  components:
+    - { id: pwm1, type: tm4c123_pwm, params: { index: 1 } }
+  connections:
+    - { from: bus.pwm1, to: pwm1.bus }              # 0x40029000, 4 KB
+    - { from: sysctl.pwm_clk_hz, to: pwm1.pwm_clk_hz }
+    - { from: sysctl.pwm_clk_en[1], to: pwm1.clk_en }
+    - { from: sysctl.pwm_rst[1], to: pwm1.reset }
+    - { from: pwm1.irq_gen[2], to: nvic.irq[136] }
+    - { from: pwm1.pwm[5], to: gpiof.alt[1], pmc: 5 }   # M1PWM5 -> PF1 kırmızı LED

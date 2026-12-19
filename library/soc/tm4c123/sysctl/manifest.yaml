@@ -1,0 +1,178 @@
+# library/soc/tm4c123/sysctl/manifest.yaml
+# Şema: library/common/manifest.schema.json
+# "source": SVD = TI CMSIS SVD TM4C123GH6PM, TW = TivaWare 2.1 (hw_sysctl.h, sysctl.c),
+# UG = EK-TM4C123GXL kullanıcı kılavuzu (SPMU296), DS = TM4C123GH6PM veri sayfası (SPMS376E),
+# A-n = model varsayımı (VERI_SAYFASI_NOTLARI.md), MODEL = modelin kendi özelliği.
+name: tm4c123_sysctl
+kind: peripheral
+description: >
+  TM4C123GH6PM System Control (SYSCTL, 0x400FE000): osilatörler (MOSC, PIOSC, LFIOSC,
+  32.768 kHz), PLL ve kilit durumu, sistem saati bölücüleri (RCC/RCC2), çevre birimi
+  saat kapıları (RCGC/SCGC/DCGC + eski RCGC0-2), hazır register'ları (PRx), yazılım
+  reseti (SRx), reset nedeni (RESC) ve sistem reseti. Sistem saatini Hz olarak
+  diğer bileşenlere verir; UART baud, zamanlayıcılar ve CPU bu frekansı izler.
+part_numbers: [TM4C123GH6PM, EK-TM4C123GXL]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::sysctl::Sysctl
+  core_class: dt::soc::tm4c123::sysctl::Core
+  header: dt/soc/tm4c123/sysctl/sysctl_sc.hpp
+  cmake_target: dt_tm4c123_sysctl
+
+params:
+  mosc_hz:          { type: number, unit: Hz, default: 16000000, min: 0, max: 25000000, source: UG 2.2.3,
+                      doc: "Kart kristali. EK-TM4C123GXL Y2 = 16 MHz. 0 = kristal yok (MOSC hiç başlamaz)" }
+  piosc_hz:         { type: number, unit: Hz, default: 16000000, source: TW SysCtlClockGet, doc: "Hassas iç osilatör" }
+  lfiosc_hz:        { type: number, unit: Hz, default: 30000, source: A-8, doc: "Düşük frekanslı iç osilatör (nominal; gerçekte geniş tolerans)" }
+  hib_osc_hz:       { type: number, unit: Hz, default: 32768, min: 0, source: UG 2.2.3,
+                      doc: "Hibernation kristali (LaunchPad Y1). 0 = yok; OSCSRC2=7 ve PIOSC kalibrasyonu çalışmaz" }
+  pll_lock_s:       { type: number, unit: s, default: 0.0001, min: 0, source: A-2,
+                      doc: "PLL güç açılışından / XTAL veya kaynak değişiminden kilide kadar süre. Veri sayfası Tablo 24-13 ile doğrulanmadı" }
+  usbpll_lock_s:    { type: number, unit: s, default: 0.0001, min: 0, source: A-2 }
+  mosc_startup_s:   { type: number, unit: s, default: 0.001, min: 0, source: A-3,
+                      doc: "MOSC açılınca RIS.MOSCPUPRIS'e kadar süre. TivaWare 524288 tur bekler; değer doğrulanmadı" }
+  pr_delay_cycles:  { type: integer, default: 3, min: 0, source: A-5,
+                      doc: "RCGCx biti 1 yapıldıktan sonra PRx biti 1 olana kadar sistem saati çevrimi" }
+  max_sysclk_hz:    { type: number, unit: Hz, default: 80000000, source: DS,
+                      doc: "Bunun üstü config_warning olayı verir (saat sınırlanmaz)" }
+  did0:             { type: integer, default: 0x10050102, source: A-7, doc: "CLASS=0x05 (TM4C123) TW ile doğru; revizyon alanları kartınızdan okunmalı" }
+  did1:             { type: integer, default: 0x10A1606E, source: A-7, doc: "PRTNO=0xA1 (TM4C123GH6PM) TW ile doğru; diğer alanlar 64 pin LQFP, endüstriyel, RoHS, FQ" }
+  dc0:              { type: integer, default: 0x007F007F, source: A-7, doc: "256 KB flash, 32 KB SRAM" }
+  dc1:              { type: integer, default: 0x13332FFF, source: A-7,
+                      doc: "MINSYSDIV=2: TivaWare SysCtlClockGet() 80 MHz'de 66666666 döner. Kartınızdan okuyun" }
+  dc2:              { type: integer, default: 0, source: A-7, doc: "DC2..DC9, NVMSTAT: eski uyumluluk register'ları; kartınızdan okuyup girin" }
+  dc3:              { type: integer, default: 0, source: A-7 }
+  dc4:              { type: integer, default: 0, source: A-7 }
+  dc5:              { type: integer, default: 0, source: A-7 }
+  dc6:              { type: integer, default: 0, source: A-7 }
+  dc7:              { type: integer, default: 0, source: A-7 }
+  dc8:              { type: integer, default: 0, source: A-7 }
+  dc9:              { type: integer, default: 0, source: A-7 }
+  nvmstat:          { type: integer, default: 0, source: A-7 }
+  sysprop:          { type: integer, default: 1, source: SVD, doc: "bit0 FPU var" }
+  piosc_default_trim: { type: integer, default: 0x40, min: 0, max: 127, source: A-9 }
+  rcc_reset:        { type: integer, default: 0x078E3AD1, source: A-1, doc: "RCC reset değeri (PIOSC, PLL kapalı, BYPASS)" }
+  rcc2_reset:       { type: integer, default: 0x07C06810, source: A-1 }
+  dslpclkcfg_reset: { type: integer, default: 0x07800000, source: A-1 }
+  gpiohbctl_reset:  { type: integer, default: 0, source: A-1 }
+  resc_after_por:   { type: integer, default: 2, source: A-1, doc: "Güç verildiğinde RESC (POR). LaunchPad'de EXT de set olabilir; kartta okuyun" }
+  reset_hold_s:     { type: number, unit: s, default: 0.000001, min: 0, source: MODEL,
+                      doc: "İç resetlerde (SYSRESETREQ, watchdog, MOSC hatası) sys_reset çıkışının yüksek kalma süresi" }
+  reserved_reads_zero: { type: boolean, default: false, source: MODEL,
+                      doc: "false: ayrılmış ofsete erişim bus fault (B5). true: 0 okunur, yazma yok sayılır" }
+  access_latency_s: { type: number, unit: s, default: 0, min: 0, source: MODEL }
+
+ports:
+  bus:          { iface: bus, dir: target, window_size: 4096, doc: "0x400FE000 adresine eşleyin" }
+  nv_forward:   { iface: bus, dir: initiator, doc: "Flash kalıcı register ofsetleri (RMCTL 0x0F0, BOOTCFG 0x1D0, USER_REG0..3 0x1E0..0x1EC, FMPRE0..3 0x200..0x20C, FMPPE0..3 0x400..0x40C) ofset değişmeden buraya iletilir; tm4c123_memory.sysctl_nv'ye bağlayın. Bağlı değilse adres hatası" }
+  sysclk_hz:    { iface: clock, dir: out, unit: Hz, doc: "Sistem saati (C1). CPU, zamanlayıcılar, UART, SSI, I2C, GPIO bunu izler" }
+  pwm_clk_hz:   { iface: clock, dir: out, unit: Hz, doc: "PWM modül saati (RCC.USEPWMDIV/PWMDIV)" }
+  piosc_hz:     { iface: clock, dir: out, unit: Hz, doc: "PIOSC; UART/SSI alternatif saati (CC), ADC" }
+  mosc_hz:      { iface: clock, dir: out, unit: Hz, doc: "Çalışan MOSC frekansı, kapalıysa 0" }
+  lfiosc_hz:    { iface: clock, dir: out, unit: Hz }
+  hib_clk_hz:   { iface: clock, dir: out, unit: Hz, doc: "32.768 kHz hibernation saati" }
+  adc_clk_hz:   { iface: clock, dir: out, unit: Hz, doc: "ADCCC.CS = 0 saati: PLL çalışıp kilitliyse VCO / 25 (16 MHz), değilse sistem saati (ADC K-1). adc.cs0_clk_hz girişine. 2026-12-18 eklendi" }
+  irq:          { iface: irq, dir: out, doc: "Sistem kontrol kesmesi = RIS & IMC (seviye). NVIC girişi 28 (A-13)" }
+  sys_reset:    { iface: reset, dir: out, doc: "Sistem reseti (true = resette). CPU'ya ve tüm çevre birimlerine bağlayın (C3)" }
+  ext_reset:    { iface: reset, dir: in, doc: "RST pini basılı (true). LaunchPad RESET düğmesi / ICDI. RESC.EXT" }
+  usbpll_hz:    { iface: clock, dir: out, unit: Hz, doc: "USB PLL çıkışı: kilitliyken 60 MHz, değilse 0 (RCC2.USBPWRDN). usb0.usbclk_hz girişine. 2026-12-18 eklendi (PROPOSALS_can_usb P-5)" }
+  por:          { iface: reset, dir: in, doc: "Güç açılış reseti (true = tutuluyor), ör. hibernation.sys_por. Bırakılınca RESC.POR. 2026-12-18 eklendi (PROPOSALS_udma_hib P-3)" }
+  sysresetreq:  { iface: signal, dir: in, doc: "CPU'nun AIRCR.SYSRESETREQ darbesi (C4). RESC.SW" }
+  wdt0_reset:   { iface: signal, dir: in, doc: "Watchdog 0 reset darbesi. RESC.WDT0" }
+  wdt1_reset:   { iface: signal, dir: in, doc: "Watchdog 1 reset darbesi. RESC.WDT1" }
+  sleeping:     { iface: signal, dir: in, doc: "CPU uykuda (WFI/WFE)" }
+  sleepdeep:    { iface: signal, dir: in, doc: "SCR.SLEEPDEEP; sleeping ile birlikte derin uyku (DCGC, DSLPCLKCFG)" }
+  gpiohbctl:    { iface: signal, dir: out, width: 32, doc: "GPIOHBCTL (bit 5:0); bit n = port n AHB açıklığında. tm4c123_gpio_port.hbctl girişine" }
+  wd_clk_en:     { iface: signal, dir: out, count: 2, doc: "Saat kapısı (C2), true = saat açık. [0]=WDT0 [1]=WDT1" }
+  wd_rst:        { iface: reset, dir: out, count: 2, doc: "Çevre birimi resette (SRWD biti veya sys_reset)" }
+  timer_clk_en:  { iface: signal, dir: out, count: 6 }
+  timer_rst:     { iface: reset, dir: out, count: 6 }
+  gpio_clk_en:   { iface: signal, dir: out, count: 6, doc: "[0]=A ... [5]=F" }
+  gpio_rst:      { iface: reset, dir: out, count: 6 }
+  dma_clk_en:    { iface: signal, dir: out, count: 1 }
+  dma_rst:       { iface: reset, dir: out, count: 1 }
+  hib_clk_en:    { iface: signal, dir: out, count: 1 }
+  hib_rst:       { iface: reset, dir: out, count: 1 }
+  uart_clk_en:   { iface: signal, dir: out, count: 8 }
+  uart_rst:      { iface: reset, dir: out, count: 8 }
+  ssi_clk_en:    { iface: signal, dir: out, count: 4 }
+  ssi_rst:       { iface: reset, dir: out, count: 4 }
+  i2c_clk_en:    { iface: signal, dir: out, count: 4 }
+  i2c_rst:       { iface: reset, dir: out, count: 4 }
+  usb_clk_en:    { iface: signal, dir: out, count: 1 }
+  usb_rst:       { iface: reset, dir: out, count: 1 }
+  can_clk_en:    { iface: signal, dir: out, count: 2 }
+  can_rst:       { iface: reset, dir: out, count: 2 }
+  adc_clk_en:    { iface: signal, dir: out, count: 2 }
+  adc_rst:       { iface: reset, dir: out, count: 2 }
+  acmp_clk_en:   { iface: signal, dir: out, count: 1 }
+  acmp_rst:      { iface: reset, dir: out, count: 1 }
+  pwm_clk_en:    { iface: signal, dir: out, count: 2 }
+  pwm_rst:       { iface: reset, dir: out, count: 2 }
+  qei_clk_en:    { iface: signal, dir: out, count: 2 }
+  qei_rst:       { iface: reset, dir: out, count: 2 }
+  eeprom_clk_en: { iface: signal, dir: out, count: 1 }
+  eeprom_rst:    { iface: reset, dir: out, count: 1 }
+  wtimer_clk_en: { iface: signal, dir: out, count: 6 }
+  wtimer_rst:    { iface: reset, dir: out, count: 6 }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: DID0, offset: 0x000, access: ro, source: SVD }
+    - { name: DID1, offset: 0x004, access: ro, source: SVD }
+    - { name: DC0..DC8, offset: 0x008, access: ro, doc: "0x008, 0x010..0x02C; parametrelerden", source: SVD }
+    - { name: PBORCTL, offset: 0x030, access: rw, source: SVD, doc: "Yalnız saklanır; BOR modellenmez" }
+    - { name: SRCR0..SRCR2, offset: 0x040, access: rw, source: SVD, doc: "SRx register'larının eski görünümü (A-4)" }
+    - { name: RIS, offset: 0x050, access: ro, source: SVD, doc: "MOFRIS b3, PLLLRIS b6, USBPLLLRIS b7, MOSCPUPRIS b8" }
+    - { name: IMC, offset: 0x054, access: rw, source: SVD }
+    - { name: MISC, offset: 0x058, access: w1c, source: SVD, doc: "Okuma RIS&IMC; 1 yazılan RIS biti silinir" }
+    - { name: RESC, offset: 0x05C, access: rw, source: SVD, doc: "EXT b0, POR b1, BOR b2, WDT0 b3, SW b4, WDT1 b5, MOSCFAIL b16" }
+    - { name: RCC, offset: 0x060, reset: 0x078E3AD1, access: rw, source: "SVD alanlar, A-1 reset" }
+    - { name: GPIOHBCTL, offset: 0x06C, access: rw, source: SVD }
+    - { name: RCC2, offset: 0x070, reset: 0x07C06810, access: rw, source: "SVD alanlar, A-1 reset" }
+    - { name: MOSCCTL, offset: 0x07C, access: rw, source: SVD, doc: "CVAL b0, MOSCIM b1, NOXTAL b2" }
+    - { name: RCGC0..RCGC2, offset: 0x100, access: rw, source: SVD, doc: "Eski saat kapısı görünümü (A-4)" }
+    - { name: SCGC0..SCGC2, offset: 0x110, access: rw, source: SVD }
+    - { name: DCGC0..DCGC2, offset: 0x120, access: rw, source: SVD }
+    - { name: DSLPCLKCFG, offset: 0x144, reset: 0x07800000, access: rw, source: "SVD, TW" }
+    - { name: SYSPROP, offset: 0x14C, access: ro, source: SVD }
+    - { name: PIOSCCAL, offset: 0x150, access: rw, source: SVD }
+    - { name: PIOSCSTAT, offset: 0x154, access: ro, source: SVD }
+    - { name: PLLFREQ0, offset: 0x160, access: ro, source: "SVD, TW", doc: "XTAL'dan türetilir: 16 MHz için MINT=50" }
+    - { name: PLLFREQ1, offset: 0x164, access: ro, source: "SVD, TW", doc: "16 MHz için N=1" }
+    - { name: PLLSTAT, offset: 0x168, access: ro, source: SVD, doc: "LOCK b0" }
+    - { name: SLPPWRCFG, offset: 0x188, access: rw, source: TW, doc: "Yalnız saklanır" }
+    - { name: DSLPPWRCFG, offset: 0x18C, access: rw, source: TW }
+    - { name: DC9, offset: 0x190, access: ro, source: SVD }
+    - { name: NVMSTAT, offset: 0x1A0, access: ro, source: SVD }
+    - { name: LDOSPCTL, offset: 0x1B4, access: rw, source: TW }
+    - { name: LDODPCTL, offset: 0x1BC, access: rw, source: TW }
+    - { name: PPxxx, offset: 0x300, access: ro, source: SVD, doc: "Var olan modüller: WD 2, TIMER 6, GPIO 6, DMA 1, HIB 1, UART 8, SSI 4, I2C 4, USB 1, CAN 2, ADC 2, ACMP 1, PWM 2, QEI 2, EEPROM 1, WTIMER 6" }
+    - { name: SRxxx, offset: 0x500, access: rw, source: SVD }
+    - { name: RCGCxxx, offset: 0x600, access: rw, source: SVD }
+    - { name: SCGCxxx, offset: 0x700, access: rw, source: SVD }
+    - { name: DCGCxxx, offset: 0x800, access: rw, source: SVD }
+    - { name: PRxxx, offset: 0xA00, access: ro, source: "SVD, TW SysCtlPeripheralReady" }
+
+test_hooks:
+  - "power_on_reset()           # güç kesip verme: RESC = POR"
+  - "press_reset_button()       # RST darbesi: RESC.EXT"
+  - "set_mosc_failed(bool)      # kristal durur; MOSCCTL.CVAL=1 ise MOFRIS ve reset/kesme"
+  - "core().clocks()            # sysclk_hz, pwm_hz, pll_vco_hz, pll_locked, source"
+  - "core().periph(Periph::GPIO, 5)   # present, clk_en, in_reset, ready"
+  - "core().add_clock_listener(fn)    # C++ içinden saat değişimi"
+
+events: [clock_change, pll_lock, pll_unlock, usbpll_lock, mosc_start, mosc_stop, mosc_ready, mosc_fault,
+         periph_clock, periph_ready, periph_reset, system_reset, irq_change, power_mode, register_write,
+         write_ignored, unmapped_access, config_warning, piosc_calibration]
+
+verification:
+  verified_against: "TI CMSIS SVD TM4C123GH6PM (register listesi ve alanlar); TivaWare 2.1 hw_sysctl.h ve driverlib/sysctl.c (XTAL tablosu, SysCtlClockSet/Get, PR); LaunchPad UG SPMU296 (16 MHz Y2, 32.768 kHz Y1)"
+  not_verified: "Veri sayfası PDF'i bu ortamdan indirilemedi. Reset değerleri (A-1), PLL kilit ve MOSC açılış süreleri (A-2, A-3), DID/DC değerleri (A-7) veri sayfasıyla veya kartla doğrulanmalı"
+  tests: "tests/test_core.cpp (16 test), tests/test_sc.cpp (TLM senaryosu)"
+
+example: |
+  - id: sysctl
+    type: tm4c123_sysctl
+    params: { mosc_hz: 16000000 }

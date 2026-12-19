@@ -1,0 +1,14 @@
+# TM4C123 non-volatile flash registers (written by the memory model)
+bootcfg=0xFFFFFFFE
+user_reg0=0xFFFFFFFF
+user_reg1=0xFFFFFFFF
+user_reg2=0xFFFFFFFF
+user_reg3=0xFFFFFFFF
+fmpre0=0xFFFFFFFF
+fmpre1=0xFFFFFFFF
+fmpre2=0xFFFFFFFF
+fmpre3=0xFFFFFFFF
+fmppe0=0xFFFFFFFF
+fmppe1=0xFFFFFFFF
+fmppe2=0xFFFFFFFF
+fmppe3=0xFFFFFFFF

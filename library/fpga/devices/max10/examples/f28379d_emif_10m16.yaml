@@ -1,0 +1,45 @@
+# Örnek kart parçası: TI F28379D EMIF1 CS2 -> Intel MAX 10 10M16 (16 bit EMIF köprüsü).
+# FPGA'da: register bankası, Intel UART çekirdeği (115200 8N1), 4 LED'lik PIO, 4 KiB blok RAM.
+# Kumaş saati: 50 MHz osilatör -> PLL -> 100 MHz. Aynı yapılandırma C++'ta
+# tests/test_max10_emif_example.cpp içinde çalıştırılır.
+# Denetim:  python3 tools/check_max10_config.py --checker build/max10_check examples/f28379d_emif_10m16.yaml
+# Pin adları (PIN_xx) örnektir; paket bacak listesine göre doğrulanmaz (MAX10_NOTLARI.md M-17).
+board:
+  name: f28379d_max10_ornek
+components:
+  - id: mcu
+    type: ti_f28379d            # CPU modeli henüz yok; testte EmifMasterStim bu rolü oynar
+  - id: osc50
+    type: oscillator
+    params: { frequency_hz: 50000000 }
+  - id: fpga
+    type: intel_max10_10m16
+    params:
+      part: 10M16SAU169C8G      # 10M16, tek besleme, analog+flash, U169, ticari, hız 8
+      config_mode: single_compressed
+      clock_hz: 50000000
+      fabric_clock: pll1.c0
+      irq_count: 2
+      addr_space: 0x10000
+    plls:
+      - { id: pll1, out_hz: [100000000] }
+    blocks:
+      - { id: regs,  type: ip_regbank,     base: 0x0000, irq: 0, params: { id_value: 0x5A17 } }
+      - { id: uart0, type: ip_avalon_uart, base: 0x0100, irq: 1, params: { baud: 115200 } }
+      - { id: leds,  type: ip_avalon_pio,  base: 0x0200, params: { width: 4, direction: output } }
+      - { id: ram,   type: ip_scratch_ram, base: 0x1000, params: { size_bytes: 4096 } }
+    pins:
+      - { pin: PIN_M2, block: uart0, signal: txd }
+      - { pin: PIN_M1, block: uart0, signal: rxd }
+      - { pin: PIN_D1, block: leds, signal: d0 }
+      - { pin: PIN_D2, block: leds, signal: d1 }
+      - { pin: PIN_D3, block: leds, signal: d2 }
+      - { pin: PIN_D4, block: leds, signal: d3 }
+connections:
+  - { from: mcu.emif1, to: fpga.bridge, via: emif_bridge, params: { base: 0x100000, width: 16 } }
+  - { from: osc50.out, to: fpga.clk_in }
+  - { from: fpga.irq0, to: mcu.xint1 }
+  - { from: fpga.irq1, to: mcu.xint2 }
+  - { from: fpga.conf_done, to: mcu.gpio22 }
+  - { from: "fpga.io[PIN_M2]", to: usb_uart.rxd }
+  - { from: "fpga.io[PIN_M1]", to: usb_uart.txd }

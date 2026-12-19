@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: Apache-2.0
+// Component factories: manifest type -> C++ model with its parameters.
+// One entry per manifest (manifest.yaml params map 1:1 to the C++ Params fields).
+#include "dt/sim/board.hpp"
+
+#include "dt/board_parts/led.hpp"
+#include "dt/board_parts/push_button.hpp"
+#include "dt/board_parts/reset_button.hpp"
+#include "dt/common/bus_router.hpp"
+#include "dt/cpu/cortex_m4f/cortex_m4f_sc.hpp"
+#include "dt/i2c/i2c_bus.hpp"
+#include "dt/i2c/i2c_mem_slave.hpp"
+#include "dt/can/can_bus.hpp"
+#include "dt/sensors/quadrature_encoder/encoder_sc.hpp"
+#include "dt/serial/serial_endpoint.hpp"
+#include "dt/soc/tm4c123/adc/adc_sc.hpp"
+#include "dt/soc/tm4c123/can/can_sc.hpp"
+#include "dt/soc/tm4c123/gpio/gpio_sc.hpp"
+#include "dt/soc/tm4c123/hibernation/hib_sc.hpp"
+#include "dt/soc/tm4c123/i2c/i2c_sc.hpp"
+#include "dt/soc/tm4c123/memory/tm4c123_memory_sc.hpp"
+#include "dt/soc/tm4c123/pwm/pwm_sc.hpp"
+#include "dt/soc/tm4c123/qei/qei_sc.hpp"
+#include "dt/soc/tm4c123/ssi/ssi_sc.hpp"
+#include "dt/soc/tm4c123/sysctl/sysctl_sc.hpp"
+#include "dt/soc/tm4c123/timer/gptm_sc.hpp"
+#include "dt/soc/tm4c123/udma/udma_sc.hpp"
+#include "dt/soc/tm4c123/uart/uart_sc.hpp"
+#include "dt/soc/tm4c123/watchdog/wdt_sc.hpp"
+#include "dt/spi/spi_cs_demux.hpp"
+#ifdef DT_SIM_HAVE_USB
+#include "dt/soc/tm4c123/usb/usb_sc.hpp"
+#include "dt/usb/usb_host.hpp"
+#endif
+
+using namespace sc_core;
+
+namespace dt::sim {
+namespace {
+
+template <typename M>
+M* own(Board& b, Component& c, M* m) {
+  b.own_module(m);
+  c.mod = m;
+  c.handle = m;
+  return m;
+}
+
+struct Register {
+  Register(const char* type, Factory f) { factories()[type] = std::move(f); }
+};
+
+// ---- interconnect ----------------------------------------------------------------------------
+Register r_bus("bus_router", [](Board& b, Component& c, const Params&) {
+  own(b, c, new dt::common::BusRouter(c.id.c_str()));
+});
+
+// ---- CPU -------------------------------------------------------------------------------------
+Register r_cpu("cortex_m4f", [](Board& b, Component& c, const Params& p) {
+  dt::cpu::cortex_m4f::Params q;
+  q.cpu_hz = p.d("cpu_hz");
+  q.core.num_irq = static_cast<unsigned>(p.i("num_irq"));
+  q.core.prio_bits = static_cast<unsigned>(p.i("prio_bits"));
+  q.core.fpu = p.b("fpu");
+  q.core.mpu = p.b("mpu");
+  q.core.mpu_regions = static_cast<unsigned>(p.i("mpu_regions"));
+  q.core.systick_ref_hz = p.d("systick_ref_hz");
+  q.core.systick_calib = static_cast<uint32_t>(p.u("systick_calib"));
+  q.core.reset_vtor = static_cast<uint32_t>(p.u("reset_vtor"));
+  q.core.bitband = p.b("bitband");
+  q.core.semihosting = p.b("semihosting");
+  q.core.unaligned_trap_reset = p.b("unaligned_trap_reset");
+  q.quantum_s = p.d("quantum_s");
+  q.master_id = static_cast<uint32_t>(p.u("master_id"));
+  q.reset_on_sysresetreq = p.b("reset_on_sysresetreq");
+  q.trace_instructions = p.b("trace_instructions");
+  q.sync_on_periph_write = p.b("sync_on_periph_write");
+  own(b, c, new dt::cpu::cortex_m4f::CortexM4F(c.id.c_str(), q));
+});
+
+// ---- memory ----------------------------------------------------------------------------------
+Register r_mem("tm4c123_memory", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::memory::MemoryParams q;
+  // Board flash section wins over the component parameter (architecture: flash.dir).
+  const YAML::Node& f = b.flash_node();
+  std::string tgt = f && f["target"] ? f["target"].as<std::string>() : std::string();
+  tgt = tgt.substr(0, tgt.find('.'));  // "mem" or "mem.flash"
+  const bool is_target = tgt == c.id;
+  q.flash_dir.dir = (is_target || !b.options().flash_dir.empty()) && !b.flash_dir().empty()
+                        ? b.flash_dir() : b.resolve_path(p.s("flash_dir"));
+  q.flash_dir.file = p.s("flash_file");
+  q.flash_dir.state_dir = b.resolve_path(p.s("state_dir"));
+  q.flash_dir.reprogram = p.s("reprogram");
+  q.flash_dir.bin_base = static_cast<uint32_t>(p.u("bin_base"));
+  q.flash_dir.persist = p.b("persist");
+  q.rom_mode = p.s("rom_mode");
+  q.rom_image = b.resolve_path(p.s("rom_image"));
+  q.rom_window = static_cast<uint32_t>(p.u("rom_window"));
+  q.sram_fill = static_cast<uint8_t>(p.u("sram_fill"));
+  q.flash.prog_word_s = p.d("flash_prog_word_s");
+  q.flash.erase_block_s = p.d("flash_erase_block_s");
+  q.flash.mass_erase_s = p.d("flash_mass_erase_s");
+  q.flash.enforce_read_protect = p.b("enforce_read_protect");
+  q.eeprom.write_word_s = p.d("eeprom_write_word_s");
+  q.dmi = p.b("dmi");
+  own(b, c, new dt::soc::tm4c123::memory::Tm4c123Memory(c.id.c_str(), q));
+});
+
+// ---- system control --------------------------------------------------------------------------
+Register r_sysctl("tm4c123_sysctl", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::sysctl::Params q;
+  auto& k = q.core;
+  k.mosc_hz = p.d("mosc_hz"); k.piosc_hz = p.d("piosc_hz"); k.lfiosc_hz = p.d("lfiosc_hz");
+  k.hib_osc_hz = p.d("hib_osc_hz"); k.pll_lock_s = p.d("pll_lock_s"); k.usbpll_lock_s = p.d("usbpll_lock_s");
+  k.mosc_startup_s = p.d("mosc_startup_s"); k.pr_delay_cycles = static_cast<unsigned>(p.i("pr_delay_cycles"));
+  k.max_sysclk_hz = p.d("max_sysclk_hz");
+  auto u32 = [&](const char* n) { return static_cast<uint32_t>(p.u(n)); };
+  k.did0 = u32("did0"); k.did1 = u32("did1"); k.dc0 = u32("dc0"); k.dc1 = u32("dc1"); k.dc2 = u32("dc2");
+  k.dc3 = u32("dc3"); k.dc4 = u32("dc4"); k.dc5 = u32("dc5"); k.dc6 = u32("dc6"); k.dc7 = u32("dc7");
+  k.dc8 = u32("dc8"); k.dc9 = u32("dc9"); k.nvmstat = u32("nvmstat"); k.sysprop = u32("sysprop");
+  k.piosc_default_trim = u32("piosc_default_trim"); k.rcc_reset = u32("rcc_reset");
+  k.rcc2_reset = u32("rcc2_reset"); k.dslpclkcfg_reset = u32("dslpclkcfg_reset");
+  k.gpiohbctl_reset = u32("gpiohbctl_reset"); k.resc_after_por = u32("resc_after_por");
+  q.reset_hold_s = p.d("reset_hold_s");
+  q.reserved_reads_zero = p.b("reserved_reads_zero");
+  q.access_latency_s = p.d("access_latency_s");
+  own(b, c, new dt::soc::tm4c123::sysctl::Sysctl(c.id.c_str(), q));
+});
+
+// ---- GPIO ------------------------------------------------------------------------------------
+Register r_gpio("tm4c123_gpio_port", [](Board& b, Component& c, const Params& p) {
+  namespace g = dt::soc::tm4c123::gpio;
+  g::Params q;
+  const std::string port = p.s("port");
+  if (port.size() != 1) throw SimError(p.who() + ".params.port: one letter A..F");
+  q.port = g::PortConfig::tm4c123(port[0]);
+  q.port.floating_reads_high = p.b("floating_reads_high");
+  q.port.reserved_access_faults = p.b("reserved_access_faults");
+  if (p.has("commit_locked")) q.port.commit_locked = static_cast<uint8_t>(p.u("commit_locked"));
+  if (p.has("pctl_reset")) q.port.pctl_reset = static_cast<uint32_t>(p.u("pctl_reset"));
+  q.access_latency = sc_time(p.d("access_latency_ns"), SC_NS);
+  auto* m = own(b, c, new g::GpioPort(c.id.c_str(), q));
+  c.bind_special = [m](const Endpoint& to, sc_signal_in_if<bool>& sig, const YAML::Node& conn) {
+    if (to.port != "alt" || to.index < 0) return false;
+    m->bind_alt(static_cast<unsigned>(to.index), conn["pmc"].as<uint8_t>(), sig);
+    return true;
+  };
+});
+
+// ---- UART + serial endpoint ------------------------------------------------------------------
+Register r_uart("tm4c123_uart", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::uart::Params q;
+  q.index = static_cast<unsigned>(p.i("index"));
+  q.sysclk_hz = p.d("sysclk_hz");
+  q.flow_control = static_cast<int>(p.i("flow_control"));
+  q.reserved_access = p.s("reserved_access");
+  q.rx_timeout_bits = static_cast<unsigned>(p.i("rx_timeout_bits"));
+  own(b, c, new dt::soc::tm4c123::uart::Uart(c.id.c_str(), q));
+});
+Register r_icdi("icdi_vcp", [](Board& b, Component& c, const Params& p) {
+  dt::serial::EndpointParams q;
+  q.mode = p.s("mode"); q.baud = p.d("baud"); q.default_baud = p.d("default_baud");
+  q.data_bits = static_cast<unsigned>(p.i("data_bits")); q.parity = p.s("parity");
+  q.stop_bits = static_cast<unsigned>(p.i("stop_bits")); q.char_gap_s = p.d("char_gap_s");
+  q.tcp_host = p.s("tcp_host"); q.tcp_port = static_cast<unsigned>(p.i("tcp_port"));
+  q.pty_link = p.s("pty_link"); q.poll_interval_s = p.d("poll_interval_s");
+  q.realtime = p.b("realtime"); q.log_bytes = p.b("log_bytes");
+  own(b, c, new dt::serial::SerialEndpoint(c.id.c_str(), q));
+});
+
+// ---- timers ----------------------------------------------------------------------------------
+Register r_gptm("tm4c123_gptm", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::timer::Params q;
+  q.index = static_cast<unsigned>(p.i("index"));
+  q.sysclk_hz = p.d("sysclk_hz"); q.rtc_clk_hz = p.d("rtc_clk_hz");
+  q.reserved_access = p.s("reserved_access"); q.access_latency_ns = p.d("access_latency_ns");
+  q.pulse_ns = p.d("pulse_ns");
+  own(b, c, new dt::soc::tm4c123::timer::Gptm(c.id.c_str(), q));
+});
+Register r_wdt("tm4c123_watchdog", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::watchdog::Params q;
+  q.index = static_cast<unsigned>(p.i("index")); q.clk_hz = p.d("clk_hz");
+  q.wrc_cycles = static_cast<unsigned>(p.i("wrc_cycles")); q.drop_busy_writes = p.b("drop_busy_writes");
+  q.reserved_access = p.s("reserved_access"); q.access_latency_ns = p.d("access_latency_ns");
+  q.pulse_ns = p.d("pulse_ns");
+  own(b, c, new dt::soc::tm4c123::watchdog::Watchdog(c.id.c_str(), q));
+});
+
+// ---- analog / serial peripherals -------------------------------------------------------------
+Register r_adc("tm4c123_adc", [](Board& b, Component& c, const Params& p) {
+  namespace a = dt::soc::tm4c123::adc;
+  a::Params q;
+  q.core = a::Config::tm4c123(static_cast<unsigned>(p.i("instance")));
+  q.core.vref = p.d("vref"); q.core.default_clk_hz = p.d("default_clk_hz");
+  q.core.noise_lsb = p.d("noise_lsb"); q.core.noise_seed = static_cast<uint32_t>(p.u("noise_seed"));
+  q.core.reserved_access_faults = p.b("reserved_access_faults");
+  q.core.pp_reset = static_cast<uint32_t>(p.u("pp_reset"));
+  q.access_latency = sc_time(p.d("access_latency_ns"), SC_NS);
+  own(b, c, new a::Adc(c.id.c_str(), q));
+});
+Register r_ssi("tm4c123_ssi", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::ssi::Params q;
+  q.index = static_cast<unsigned>(p.i("index")); q.sysclk_hz = p.d("sysclk_hz");
+  q.reserved_access = p.s("reserved_access");
+  q.rx_timeout_clocks = static_cast<unsigned>(p.i("rx_timeout_clocks"));
+  q.frame_gap_clocks = static_cast<unsigned>(p.i("frame_gap_clocks"));
+  own(b, c, new dt::soc::tm4c123::ssi::Ssi(c.id.c_str(), q));
+});
+Register r_i2c("tm4c123_i2c", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::i2c::Params q;
+  q.index = static_cast<unsigned>(p.i("index")); q.sysclk_hz = p.d("sysclk_hz");
+  q.reserved_access = p.s("reserved_access");
+  own(b, c, new dt::soc::tm4c123::i2c::I2c(c.id.c_str(), q));
+});
+Register r_pwm("tm4c123_pwm", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::pwm::Params q;
+  q.index = static_cast<unsigned>(p.i("index")); q.pwm_clk_hz = p.d("pwm_clk_hz");
+  q.output_mode = p.s("output_mode"); q.reserved_access = p.s("reserved_access");
+  own(b, c, new dt::soc::tm4c123::pwm::Pwm(c.id.c_str(), q));
+});
+Register r_qei("tm4c123_qei", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::qei::Params q;
+  q.index = static_cast<unsigned>(p.i("index")); q.sysclk_hz = p.d("sysclk_hz");
+  q.reserved_access = p.s("reserved_access");
+  own(b, c, new dt::soc::tm4c123::qei::Qei(c.id.c_str(), q));
+});
+Register r_udma("tm4c123_udma", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::udma::Params q;
+  q.clk_hz = p.d("clk_hz"); q.arb_overhead_cycles = static_cast<unsigned>(p.i("arb_overhead_cycles"));
+  q.element_cycles = static_cast<unsigned>(p.i("element_cycles"));
+  q.master_id = static_cast<unsigned>(p.i("master_id")); q.reserved_access = p.s("reserved_access");
+  q.access_latency_ns = p.d("access_latency_ns"); q.pulse_ns = p.d("pulse_ns");
+  own(b, c, new dt::soc::tm4c123::udma::Udma(c.id.c_str(), q));
+});
+Register r_hib("tm4c123_hibernation", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::hibernation::Params q;
+  q.osc_hz = p.d("osc_hz"); q.wrc_cycles = static_cast<unsigned>(p.i("wrc_cycles"));
+  q.drop_busy_writes = p.b("drop_busy_writes"); q.osc_startup_s = p.d("osc_startup_s");
+  q.bat_check_s = p.d("bat_check_s"); q.vbat_v = p.d("vbat_v"); q.wake_pullup = p.b("wake_pullup");
+  q.por_hold_s = p.d("por_hold_s"); q.reset_clears = p.b("reset_clears");
+  q.reserved_access = p.s("reserved_access"); q.access_latency_ns = p.d("access_latency_ns");
+  own(b, c, new dt::soc::tm4c123::hibernation::Hibernation(c.id.c_str(), q));
+});
+Register r_can("tm4c123_can", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::can::Params q;
+  q.index = static_cast<unsigned>(p.i("index")); q.sysclk_hz = p.d("sysclk_hz");
+  q.bitrate_tolerance = p.d("bitrate_tolerance"); q.reserved_access = p.s("reserved_access");
+  own(b, c, new dt::soc::tm4c123::can::Can(c.id.c_str(), q));
+});
+Register r_canbus("can_bus", [](Board& b, Component& c, const Params&) {
+  own(b, c, new dt::can::CanBus(c.id.c_str()));
+});
+#ifdef DT_SIM_HAVE_USB
+Register r_usb("tm4c123_usb", [](Board& b, Component& c, const Params& p) {
+  dt::soc::tm4c123::usb::Params q;
+  if (p.has("reserved_access")) q.reserved_access = p.s("reserved_access");
+  own(b, c, new dt::soc::tm4c123::usb::Usb(c.id.c_str(), q));
+});
+Register r_usbhost("usb_host", [](Board& b, Component& c, const Params& p) {
+  dt::usb::UsbHostParams q;
+  q.auto_enumerate = p.b("auto_enumerate");
+  q.sof = p.b("sof");
+  q.host.address = static_cast<uint8_t>(p.u("address"));
+  own(b, c, new dt::usb::UsbHost(c.id.c_str(), q));
+});
+#endif
+
+// ---- generic links ---------------------------------------------------------------------------
+Register r_i2cbus("i2c_bus", [](Board& b, Component& c, const Params&) {
+  own(b, c, new dt::i2c::I2cBus(c.id.c_str()));
+});
+Register r_i2cmem("i2c_mem_slave", [](Board& b, Component& c, const Params& p) {
+  dt::i2c::I2cMemSlave::Params q;
+  q.address = static_cast<uint8_t>(p.u("address")); q.size = static_cast<unsigned>(p.u("size"));
+  q.pointer_bytes = static_cast<unsigned>(p.u("pointer_bytes")); q.stretch_s = p.d("stretch_s");
+  q.max_scl_hz = p.d("max_scl_hz");
+  own(b, c, new dt::i2c::I2cMemSlave(c.id.c_str(), q));
+});
+Register r_spidemux("spi_cs_demux", [](Board& b, Component& c, const Params& p) {
+  dt::spi::SpiCsDemux::Params q;
+  q.slaves = static_cast<unsigned>(p.u("slaves"));
+  YAML::Node em = p.node("end_marker");
+  if (em && em.IsSequence()) for (auto e : em) q.end_marker.push_back(e.as<bool>());
+  own(b, c, new dt::spi::SpiCsDemux(c.id.c_str(), q));
+});
+
+// ---- board parts / sensors -------------------------------------------------------------------
+Register r_led("led", [](Board& b, Component& c, const Params& p) {
+  dt::board_parts::LedParams q;
+  q.active_high = p.b("active_high"); q.color = p.s("color");
+  own(b, c, new dt::board_parts::Led(c.id.c_str(), q));
+});
+Register r_rgb("rgb_led", [](Board& b, Component& c, const Params& p) {
+  dt::board_parts::RgbLedParams q;
+  q.active_high = p.b("active_high");
+  own(b, c, new dt::board_parts::RgbLed(c.id.c_str(), q));
+});
+Register r_btn("push_button", [](Board& b, Component& c, const Params& p) {
+  dt::board_parts::PushButtonParams q;
+  q.active_low = p.b("active_low"); q.bounce_s = p.d("bounce_s");
+  q.bounce_edges = static_cast<unsigned>(p.i("bounce_edges")); q.seed = static_cast<uint32_t>(p.u("seed"));
+  q.start_pressed = p.b("start_pressed");
+  own(b, c, new dt::board_parts::PushButton(c.id.c_str(), q));
+});
+Register r_rst("reset_button", [](Board& b, Component& c, const Params&) {
+  own(b, c, new dt::board_parts::ResetButton(c.id.c_str()));
+});
+Register r_enc("quadrature_encoder", [](Board& b, Component& c, const Params& p) {
+  dt::sensors::quadrature_encoder::Params q;
+  q.lines = static_cast<uint32_t>(p.u("lines")); q.index = p.b("index"); q.reverse = p.b("reverse");
+  q.angle0_deg = p.d("angle0_deg");
+  own(b, c, new dt::sensors::quadrature_encoder::QuadratureEncoder(c.id.c_str(), q));
+});
+
+}  // namespace
+// Linker anchor: referencing this keeps the factory object file in static links.
+void register_all_factories() {}
+}  // namespace dt::sim

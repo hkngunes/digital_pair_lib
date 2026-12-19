@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dt/library/common/manifest.schema.json",
+  "title": "Dijital ikiz bileşen manifesti (manifest.yaml)",
+  "description": "Every component folder has a manifest.yaml that validates against this schema (YAML is parsed to JSON first). Architecture doc section 4.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "kind", "description", "params", "ports", "example"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "Type name used in board files (components[].type)." },
+    "kind": { "enum": ["cpu", "fpga", "memory", "peripheral", "sensor", "bridge", "test", "board_part", "interconnect"] },
+    "description": { "type": "string" },
+    "part_numbers": { "type": "array", "items": { "type": "string" } },
+    "model_level": { "enum": ["instruction", "register", "behavioral", "rtl"] },
+    "implementation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cpp_class": { "type": "string" },
+        "core_class": { "type": "string" },
+        "header": { "type": "string" },
+        "cmake_target": { "type": "string" }
+      }
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/param" }
+    },
+    "ports": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/port" }
+    },
+    "registers": {
+      "description": "Optional register map for memory-mapped components (offsets relative to the bus window).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "window_size": { "type": "integer", "minimum": 1 },
+        "list": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "offset"],
+            "properties": {
+              "name": { "type": "string" }, "offset": { "type": "integer" },
+              "reset": { "type": "integer" }, "access": { "enum": ["rw", "ro", "wo", "w1c", "rc"] },
+              "doc": { "type": "string" }, "source": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "test_hooks": { "type": "array", "items": { "type": "string" } },
+    "events": { "type": "array", "items": { "type": "string" }, "description": "Observability event types the component publishes." },
+    "verification": { "type": "object", "description": "Free-form: sources, what is verified, what is assumed." },
+    "example": { "type": "string", "description": "Board-file snippet (YAML) showing one instance." }
+  },
+  "$defs": {
+    "param": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["integer", "number", "boolean", "string", "array", "object"] },
+        "unit": { "type": "string" },
+        "default": {},
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "enum": { "type": "array" },
+        "items": {},
+        "doc": { "type": "string" },
+        "source": { "type": "string", "description": "Where the value/behaviour comes from: DS (datasheet, with section), ARM (Arch. Ref. Manual), A-n (assumption id), MODEL." }
+      }
+    },
+    "port": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["iface", "dir"],
+      "properties": {
+        "iface": { "enum": ["bus", "irq", "signal", "analog", "net", "clock", "reset"] },
+        "dir": { "enum": ["initiator", "target", "in", "out", "inout"] },
+        "protocol": { "type": "string", "description": "bus: tlm_lt (default) | spi_frame | uart_frame ..." },
+        "width": { "type": "integer", "minimum": 1, "description": "signal: bits; bus: data bits" },
+        "word_bits": { "type": "integer" },
+        "bit_order": { "enum": ["msb_first", "lsb_first"] },
+        "count": { "type": "integer", "minimum": 1, "description": "Port array size, addressed as name[i] in connections." },
+        "unit": { "type": "string" },
+        "window_size": { "type": "integer", "description": "bus target: size of the address window it needs." },
+        "optional": { "type": "boolean", "default": true },
+        "doc": { "type": "string" }
+      }
+    }
+  }
+}

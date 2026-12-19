@@ -1,0 +1,22 @@
+# Örnek kart parçası: AS5048A'nın bir kart dosyasında nasıl yazılacağı.
+# DİKKAT: mcu.* port adları yer tutucudur. ti_f28379d manifesti henüz yok;
+# gerçek port adları o manifestten alınmalıdır.
+components:
+  - id: enc_motor
+    type: as5048a
+    params:
+      angle_mode: static
+      angle_deg: 0
+      otp_burned: false
+      noise_lsb_rms: 0.5
+
+connections:
+  # Seçenek A: çerçeve seviyesi SPI (hızlı)
+  - { from: mcu.spib, to: enc_motor.spi }
+  # Seçenek B: sinyal seviyesi SPI (A yerine; ikisini birlikte bağlamayın)
+  # - { from: mcu.gpio66, to: enc_motor.cs_n }
+  # - { from: mcu.gpio65, to: enc_motor.sclk }
+  # - { from: mcu.gpio63, to: enc_motor.mosi }
+  # - { from: enc_motor.miso, to: mcu.gpio64 }
+  - { from: enc_motor.pwm, to: mcu.ecap1.in }       # isteğe bağlı: PWM'i eCAP ile ölçmek için
+  - { from: tb.motor_angle, to: enc_motor.angle_in } # test sistemi mekanik açıyı sürer

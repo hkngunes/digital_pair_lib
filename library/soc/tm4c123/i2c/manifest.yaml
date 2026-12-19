@@ -1,0 +1,95 @@
+# library/soc/tm4c123/i2c/manifest.yaml
+# Şema: library/common/manifest.schema.json
+# "source": SVD = TI TM4C123GH6PM SVD (tm4c123x 0.9.2 crate), MEM = veri sayfası bölüm 16'dan
+# hatırlanan (PDF ile doğrulanmadı), I-n = model varsayımı (VERI_SAYFASI_NOTLARI.md), MODEL = modelin kendi özelliği.
+name: tm4c123_i2c
+kind: peripheral
+description: >
+  TM4C123GH6PM I2C modülü (I2C0..I2C3): bir master ve bir slave. Master: tekli/burst gönderme
+  ve alma, tekrarlanan START, adres/veri NACK, arbitrasyon kaybı, saat düşük zaman aşımı,
+  standart (100 kHz), hızlı (400 kHz), hızlı artı (1 MHz) ve yüksek hız (master kodu ile, 3,33 MHz'e kadar).
+  Slave: iki adres (OAR, OAR2), RREQ/TREQ ile saat uzatma, ACK geçersiz kılma, START/STOP/veri kesmeleri.
+  Geri döngü (LPBK). Hat işlem seviyesinde (i2c_link: Start/Write/Read/Stop) ve I2cBus ile çok master/çok slave.
+part_numbers: [TM4C123GH6PM, TM4C123GH6PMI]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::i2c::I2c
+  core_class: dt::soc::tm4c123::i2c::Core
+  header: dt/soc/tm4c123/i2c/i2c_sc.hpp
+  cmake_target: dt_tm4c123_i2c_sc
+
+params:
+  index:           { type: integer, default: 0, min: 0, max: 3, source: SVD,
+                     doc: "I2C numarası. Taban/IRQ: 0 0x40020000/8, 1 0x40021000/37, 2 0x40022000/68, 3 0x40023000/69" }
+  sysclk_hz:       { type: number, unit: Hz, default: 16000000, min: 0, source: MEM,
+                     doc: "sysclk_hz portu bağlı değilse. SCL = sysclk / (2 x (1 + TPR) x 10)" }
+  reserved_access: { type: string, enum: [raz, fault], default: raz, source: I-1,
+                     doc: "Ayrılmış ofset: raz = 0 okunur/yazma yok sayılır; fault = ADDRESS_ERROR" }
+
+ports:
+  bus:       { iface: bus, dir: target, protocol: tlm_lt, window_size: 4096, optional: false,
+               doc: "Register penceresi (B1..B8): master 0x000, slave 0x800, PP/PC 0xFC0" }
+  irq:       { iface: irq, dir: out, doc: "(MRIS & MIMR) | (SRIS & SIMR) != 0 (I1). NVIC: I2C0 8, I2C1 37, I2C2 68, I2C3 69" }
+  sysclk_hz: { iface: clock, dir: in, unit: Hz, doc: "sysctl.sysclk_hz (C1)" }
+  clk_en:    { iface: signal, dir: in, doc: "sysctl.i2c_clk_en[n] (RCGCI2C, C2). false iken erişim GENERIC_ERROR" }
+  reset:     { iface: reset, dir: in, doc: "sysctl.i2c_rst[n] (SRI2C, C3)" }
+  i2c:       { iface: bus, dir: initiator, protocol: i2c_link, doc: "Master tarafı: i2cbus.masters'a (ya da tek bir slave'e)" }
+  i2c_slave: { iface: bus, dir: target, protocol: i2c_link, doc: "Slave tarafı: i2cbus.slaves'ten. Firmware SDR'ı okuyana/yazana kadar saat uzatılır" }
+  bus_busy:  { iface: signal, dir: in, doc: "i2cbus.busy: I2CMCS.BUSBSY'ye başka master'lar da yansır" }
+  scl_ok:    { iface: signal, dir: in, doc: "GPIO SCL pinini I2C'ye yönlendirdiyse true (AFSEL, PCTL 3). false: master ACK alamaz (I-11). Bağlı değilse true" }
+  sda_ok:    { iface: signal, dir: in, doc: "GPIO SDA pinini yönlendirdi ve açık kaynak (ODR) yaptıysa true. Bağlı değilse true" }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: I2CMSA,      offset: 0x000, reset: 0,    access: rw, source: SVD, doc: "SA 7:1, R/S 0 (1 = okuma)" }
+    - { name: I2CMCS,      offset: 0x004, reset: 0x20, access: rw, source: "SVD, MEM", doc: "Okuma: CLKTO 7, BUSBSY 6, IDLE 5, ARBLST 4, DATACK 3, ADRACK 2, ERROR 1, BUSY 0. Yazma: HS 4, ACK 3, STOP 2, START 1, RUN 0" }
+    - { name: I2CMDR,      offset: 0x008, reset: 0,    access: rw, source: SVD }
+    - { name: I2CMTPR,     offset: 0x00C, reset: 0x1,  access: rw, source: "SVD, MEM", doc: "HS 7, TPR 6:0" }
+    - { name: I2CMIMR,     offset: 0x010, reset: 0,    access: rw, source: SVD, doc: "CLKIM 1, IM 0" }
+    - { name: I2CMRIS,     offset: 0x014, reset: 0,    access: ro, source: SVD }
+    - { name: I2CMMIS,     offset: 0x018, reset: 0,    access: ro, source: SVD }
+    - { name: I2CMICR,     offset: 0x01C, access: w1c, source: SVD }
+    - { name: I2CMCR,      offset: 0x020, reset: 0,    access: rw, source: SVD, doc: "GFE 6, SFE 5, MFE 4, LPBK 0" }
+    - { name: I2CMCLKOCNT, offset: 0x024, reset: 0,    access: rw, source: SVD, doc: "CNTL 7:0 (I-6)" }
+    - { name: I2CMBMON,    offset: 0x02C, reset: 0x3,  access: ro, source: "SVD, I-9", doc: "SDA 1, SCL 0" }
+    - { name: I2CMCR2,     offset: 0x038, reset: 0,    access: rw, source: SVD, doc: "GFPW 6:4 (yalnız saklanır)" }
+    - { name: I2CSOAR,     offset: 0x800, reset: 0,    access: rw, source: SVD, doc: "OAR 6:0" }
+    - { name: I2CSCSR,     offset: 0x804, reset: 0,    access: rw, source: SVD, doc: "Okuma: OAR2SEL 3, FBR 2, TREQ 1, RREQ 0. Yazma: DA 0" }
+    - { name: I2CSDR,      offset: 0x808, reset: 0,    access: rw, source: SVD }
+    - { name: I2CSIMR,     offset: 0x80C, reset: 0,    access: rw, source: SVD, doc: "STOPIM 2, STARTIM 1, DATAIM 0" }
+    - { name: I2CSRIS,     offset: 0x810, reset: 0,    access: ro, source: SVD }
+    - { name: I2CSMIS,     offset: 0x814, reset: 0,    access: ro, source: SVD }
+    - { name: I2CSICR,     offset: 0x818, access: w1c, source: SVD }
+    - { name: I2CSOAR2,    offset: 0x81C, reset: 0,    access: rw, source: SVD, doc: "OAR2EN 7, OAR2 6:0" }
+    - { name: I2CSACKCTL,  offset: 0x820, reset: 0,    access: rw, source: SVD, doc: "ACKOVAL 1, ACKOEN 0" }
+    - { name: I2CPP,       offset: 0xFC0, reset: 0x1,  access: ro, source: "SVD, MEM", doc: "HS 0 (yüksek hız destekli)" }
+    - { name: I2CPC,       offset: 0xFC4, reset: 0,    access: rw, source: "SVD, I-5", doc: "HS 0 (yüksek hızı aç)" }
+
+test_hooks:
+  - "core().read/write/peek   # SystemC'siz çekirdek"
+  - "core().master_next_op() / master_op_done(result, t)   # sahte hatla master testleri"
+  - "core().slave_start / slave_write_byte / slave_read_request / slave_master_ack / slave_stop"
+  - "core().scl_hz(hs), clock_timeout_s(), high_speed_active(), irq_level()"
+  - "set_event_sink(fn)"
+
+events: [master_command, start, stop, tx_byte, rx_byte, address_nack, data_nack, arbitration_lost, clock_timeout,
+         hs_master_code, pins_not_routed, master_disabled, command_while_busy, ignored_command, invalid_clock,
+         scl_config, scl_out_of_spec, unsupported_feature, reserved_value, bus_busy, slave_addressed, slave_rx_byte,
+         slave_rx_read, slave_tx_request, slave_tx_written, slave_tx_byte, slave_stop, slave_abort, enable,
+         irq_change, register_write, access_clock_gated, reset]
+
+verification:
+  sources: "SVD (ofset, bit adları ve konumları, taban adresler, IRQ numaraları)"
+  not_verified: "Veri sayfası PDF'i (bölüm 16) okunamadı; MCS komut tablosu, SCL formülü, HS ayrıntıları, slave START kesmesi, saat zaman aşımı birimi MEM/I-n"
+  not_modelled: "Pin seviyesinde I2C (SCL/SDA dalga biçimi, Net), 10 bit adres, genel çağrı, glitch filtresi, TM4C129'daki FIFO/burst ve hızlı komut"
+  tests: "tests/test_core.cpp (14 test), tests/test_sc.cpp (5 senaryo: register slave, I2C0->I2C1 slave, arbitrasyon, geri döngü, zaman aşımı, pin/saat kapısı)"
+
+example: |
+  - id: i2c0
+    type: tm4c123_i2c
+    params: { index: 0 }
+  - { id: i2cbus0, type: i2c_bus }
+  # bus.i2c0 (0x40020000, 4 KB) -> i2c0.bus, i2c0.irq -> nvic.irq[8], sysctl.sysclk_hz -> i2c0.sysclk_hz,
+  # sysctl.i2c_clk_en[0] -> i2c0.clk_en, sysctl.i2c_rst[0] -> i2c0.reset,
+  # i2c0.i2c -> i2cbus0.masters, i2cbus0.slaves -> i2c0.i2c_slave, i2cbus0.busy -> i2c0.bus_busy

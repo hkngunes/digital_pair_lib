@@ -1,0 +1,59 @@
+# library/fpga/container/manifest.yaml
+# Şema: library/common/manifest.schema.json. MODEL = modelin kendi özelliği.
+name: fpga_container
+kind: fpga
+description: >
+  Genel FPGA konteyneri (mimari belge bölüm 5). FPGA'nın içi bire bir modellenmez; takılan her
+  IP bloğu davranışsal bir modeldir. Konteyner adres haritasını (BusRouter), kumaş saatini,
+  kesme hatlarını ve CPU'ya bakan tek köprü portunu sağlar. Hangi blokların takılı olduğu,
+  taban adresleri, parametreleri ve kesme hatları kart dosyasındaki 'blocks' listesinden gelir.
+  Aynı kesme hattına bağlanan blokların istekleri VEYA'lanır. Belirli FPGA ailesi (ör. Intel
+  MAX 10 10M16/10M50) bu konteyneri sarar ve aygıt sınırlarını ekler.
+model_level: behavioral
+implementation:
+  cpp_class: dt::fpga::FpgaContainer
+  header: dt/fpga/container/fpga_container.hpp
+  cmake_target: dt_fpga_container
+
+params:
+  clock_hz:   { type: number, unit: Hz, default: 100000000, min: 0, source: MODEL,
+                doc: "Kumaş saati (clk_in bağlı değilse). Bloklar 'clk' portundan okur" }
+  irq_count:  { type: integer, default: 4, min: 0, max: 64, source: MODEL, doc: "irq[] çıkış sayısı" }
+  addr_space: { type: integer, default: 0x10000, min: 1, source: MODEL,
+                doc: "Konteyner adres haritasının boyu (bayt). Her blok penceresi içinde kalmalı" }
+  unmapped:   { type: string, default: error, enum: [error, raz], source: MODEL,
+                doc: "Blok olmayan adres: error = ADDRESS_ERROR (EMIF köprüsü bunu float_value okur), raz = 0 okunur, yazma yok sayılır" }
+  blocks:     { type: array, default: [], source: MODEL,
+                items: { type: object, required: [id, type, base],
+                         properties: { id: { type: string }, type: { type: string }, base: { type: integer },
+                                       irq: { type: integer }, params: { type: object } } },
+                doc: "Takılı bloklar: {id, type, base (bayt), irq (isteğe bağlı hat no), params}. Tipler: ip_regbank, ip_scratch_ram (+ projenin kaydettikleri). Çakışan pencere, bilinmeyen tip, aralık dışı irq: kurulumda açık hata" }
+
+ports:
+  bridge:  { iface: bus, dir: target, protocol: tlm_lt, optional: false,
+             doc: "Köprü portu (ör. emif_bridge.fpga). Konteyner adres haritası, bayt adresli, little-endian" }
+  irq:     { iface: irq, dir: out, count: 4,
+             doc: "FPGA'dan CPU'ya kesme pinleri, irq[i] (I1 seviye). count = irq_count. Kart dosyasında fpga.irq0 ya da fpga.irq[0]" }
+  clk_in:  { iface: clock, dir: in, unit: Hz, doc: "Kart osilatörü/PLL çıkışı (C1). Bağlı değilse clock_hz" }
+  reset:   { iface: reset, dir: in, doc: "true iken erişim GENERIC_ERROR (köprü float okur); yükselen kenarda bütün bloklar reset()" }
+
+events:
+  - irq_change     # Debug: irq hattı değişti {line, level}
+  - bus_access     # Trace: iç BusRouter (fpga.router) erişimleri
+
+test_hooks:
+  - "block(id)   # takılı blok nesnesi (ör. IpScratchRam::memory())"
+  - "irq_level(i), clock_hz(), reset_blocks()"
+  - "BlockRegistry::instance().add(type, factory)   # projeye özel blok tipi (ip_custom)"
+
+verification:
+  note: "Mimari belge bölüm 5'teki konteyner tarifinin iskeleti; gerçek FPGA ailesine özgü sınırlar (MAX 10) sonraki işte."
+  tests: "tests/test_container.cpp, ../bridges/emif16/tests/test_emif16_sc.cpp"
+
+example: |
+  - id: fpga
+    type: fpga_container
+    params: { clock_hz: 100000000, irq_count: 2, unmapped: error }
+    blocks:
+      - { id: regs, type: ip_regbank,     base: 0x0000, irq: 0, params: { id_value: 0x5A17 } }
+      - { id: ram,  type: ip_scratch_ram, base: 0x1000, params: { size_bytes: 4096 } }

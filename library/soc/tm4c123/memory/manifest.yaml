@@ -1,0 +1,147 @@
+# library/soc/tm4c123/memory/manifest.yaml
+# Şema: library/common/manifest.schema.json.
+# "source": TIH = TI başlık dosyaları (hw_flash.h, hw_eeprom.h, rom.h),
+# VAL = tm4c123gh6pm.h / FlashProgram.c (Valvano), DS? = veri sayfasından hatırlanan,
+# doğrulanmalı; A-n = VERI_SAYFASI_NOTLARI.md varsayımı; MODEL = modelin kendi özelliği.
+name: tm4c123_memory
+kind: memory
+description: >
+  TM4C123GH6PM bellek alt sistemi: 256 KB flash ve flash denetleyicisi (FMA/FMD/FMC,
+  FMC2 yazma tamponu, koruma, COMT), 32 KB SRAM, 2 KB EEPROM modülü, 0x01000000'daki
+  ROM (görüntü / tuzak / yok), SRAM ve çevre birimi bit-banding köprüsü. Açılışta
+  flash klasöründeki .out/.elf/.axf, .hex, .s19, TI-TXT veya .bin dosyasını biçimini
+  kendisi tanıyarak yükler; firmware'in çalışırken flash'a ve EEPROM'a yazdıkları
+  dosyaya geri yazılır.
+part_numbers: [TM4C123GH6PM, TM4C123GH6PMI, EK-TM4C123GXL]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::memory::Tm4c123Memory
+  core_class: "dt::soc::tm4c123::memory::Flash, Eeprom, Rom"
+  header: dt/soc/tm4c123/memory/tm4c123_memory_sc.hpp
+  cmake_target: dt_tm4c123_memory
+
+params:
+  flash_dir:      { type: string, default: flash, source: MODEL,
+                    doc: "Firmware klasörü (kart dosyasındaki flash.dir). Göreli yol kart dosyasına göre." }
+  flash_file:     { type: string, default: "", source: MODEL,
+                    doc: "Klasörde birden çok dosya varsa hangisi. Boşsa: tek dosya, yoksa ELF tercih edilir." }
+  state_dir:      { type: string, default: "", source: MODEL,
+                    doc: "Kalıcı durum klasörü (flash.bin, eeprom.bin, flash_nv.txt, eeprom_nv.txt, source.txt). Boş = <flash_dir>/.dt_state" }
+  reprogram:      { type: string, enum: [sectors, all], default: sectors, source: A-23,
+                    doc: "Firmware dosyası değişince: yalnız dokunulan 1 KB blokları sil (CCS/UniFlash varsayılanı) ya da tüm flash'ı sil" }
+  bin_base:       { type: integer, default: 0, min: 0, max: 262143, source: MODEL,
+                    doc: ".bin dosyalarının yüklenme adresi" }
+  persist:        { type: boolean, default: true, source: MODEL,
+                    doc: "false: diske hiçbir şey yazılmaz (testler için)" }
+  rom_mode:       { type: string, enum: [trap, image, none], default: trap, source: MODEL,
+                    doc: "trap: ROM_APITABLE taklidi, her ROM fonksiyonu BKPT #0xF0 tuzağına gider ve rom_api_call olayı yayınlanır. image: kullanıcının kendi kartından aldığı ROM dökümü (ROM_ çağrıları ve ROM boot dizisi gerçek kodla çalışır). none: ROM yok." }
+  rom_image:      { type: string, default: "", source: MODEL,
+                    doc: "rom_mode=image için ROM dökümü (ham binary, 0x01000000'dan başlar)" }
+  rom_window:     { type: integer, unit: byte, default: 1048576, min: 4096, source: A-25,
+                    doc: "0x01000000'da eşlenen pencere boyu" }
+  sram_fill:      { type: integer, default: 0, min: 0, max: 255, source: A-26,
+                    doc: "Açılışta SRAM içeriği (gerçek çipte belirsiz)" }
+  flash_prog_word_s:   { type: number, unit: s, default: 3.0e-5, min: 0, source: A-6 }
+  flash_erase_block_s: { type: number, unit: s, default: 0.012, min: 0, source: A-6 }
+  flash_mass_erase_s:  { type: number, unit: s, default: 0.016, min: 0, source: A-6 }
+  enforce_read_protect: { type: boolean, default: false, source: A-8,
+                    doc: "true: FMPRE biti 0 olan bloklardan veri okuması slave hatası verir (komut getirme serbest)" }
+  eeprom_write_word_s: { type: number, unit: s, default: 5.0e-5, min: 0, source: A-17 }
+  dmi:            { type: boolean, default: true, source: MODEL,
+                    doc: "Flash (salt okuma) ve SRAM için TLM DMI izni" }
+
+ports:
+  flash:          { iface: bus, dir: target, window_size: 262144, doc: "0x00000000. RMCTL.BA=1 iken ROM görünür. Doğrudan yazma COMMAND_ERROR (A-3)" }
+  rom:            { iface: bus, dir: target, window_size: 1048576, doc: "0x01000000 (rom_window). ROM_APITABLE = 0x01000010 (TIH)" }
+  sram:           { iface: bus, dir: target, window_size: 32768, doc: "0x20000000" }
+  bitband_sram:   { iface: bus, dir: target, window_size: 33554432, doc: "0x22000000, SRAM bit-band takma adı (ARM)" }
+  bitband_periph: { iface: bus, dir: target, window_size: 33554432, doc: "0x42000000, 0x40000000..0x400FFFFF bit-band takma adı; bitband_bus üzerinden oku-değiştir-yaz" }
+  bitband_bus:    { iface: bus, dir: initiator, doc: "Router hedefine bağlanır; yalnız çevre birimi bit-banding için gerekli" }
+  eeprom:         { iface: bus, dir: target, window_size: 4096, doc: "0x400AF000 EEPROM register'ları (TIH)" }
+  flash_ctrl:     { iface: bus, dir: target, window_size: 4096, doc: "0x400FD000 flash denetleyicisi (TIH, VAL)" }
+  sysctl_nv:      { iface: bus, dir: target, window_size: 4096,
+                    doc: "Pencere değil: System Control (0x400FE000) ofsetleri RMCTL 0x0F0, BOOTCFG 0x1D0, USER_REG0..3 0x1E0..0x1EC, FMPRE0..3 0x200..0x20C, FMPPE0..3 0x400..0x40C. Sysctl modeli bu ofsetleri buraya iletir (PROPOSALS_memory.md P-1)" }
+  flash_irq:      { iface: irq, dir: out, doc: "NVIC giriş 29 (VAL INT_FLASH=45): flash denetleyicisi + EEPROM" }
+  eeprom_clk_en:  { iface: signal, dir: in, doc: "RCGCEEPROM saat kapısı; bağlı değilse saat açık sayılır (A-24)" }
+  eeprom_reset:   { iface: reset, dir: in, doc: "SREEPROM, true = resette" }
+  sys_reset:      { iface: reset, dir: in, doc: "Sistem reseti: register'lar ve boot kararı yenilenir, bellek içeriği kalır" }
+  boot_gpio:      { iface: signal, dir: in, doc: "BOOTCFG'de seçilen boot pininin seviyesi; bağlı değilse etkin değil" }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: FMA,    offset: 0x000, reset: 0, access: rw, source: TIH, doc: "flash_ctrl penceresi" }
+    - { name: FMD,    offset: 0x004, reset: 0, access: rw, source: TIH }
+    - { name: FMC,    offset: 0x008, reset: 0, access: rw, source: TIH, doc: "WRKEY 0xA442 (BOOTCFG.KEY=1) / 0x71D5 (KEY=0) [VAL]; COMT, MERASE, ERASE, WRITE" }
+    - { name: FCRIS,  offset: 0x00C, reset: 0, access: ro, source: TIH }
+    - { name: FCIM,   offset: 0x010, reset: 0, access: rw, source: TIH }
+    - { name: FCMISC, offset: 0x014, reset: 0, access: w1c, source: TIH }
+    - { name: FMC2,   offset: 0x020, reset: 0, access: rw, source: TIH }
+    - { name: FWBVAL, offset: 0x030, reset: 0, access: rw, source: TIH }
+    - { name: FWB0,   offset: 0x100, reset: 0, access: rw, source: TIH, doc: "FWB0..FWB31 = 0x100..0x17C" }
+    - { name: FSIZE,  offset: 0xFC0, reset: 0x7F, access: ro, source: TIH }
+    - { name: SSIZE,  offset: 0xFC4, reset: 0x7F, access: ro, source: TIH }
+    - { name: ROMSWMAP, offset: 0xFCC, reset: 0, access: ro, source: A-12 }
+
+test_hooks:
+  - "power_on()  # flash klasörünü yeniden yükle, her şeyi resetle (güç kesip açma)"
+  - "system_reset()  # sys_reset ile aynı"
+  - "boot_info()  # from_rom, rom_boot_loader, reason, initial_sp, reset_pc"
+  - "symbols() / describe(addr)  # ELF sembolleri: 'main+0x1a'"
+  - "load_result()  # seçilen dosya, biçim, segmentler, uyarılar, yeniden programlandı mı"
+  - "flash_core().peek/poke, eeprom_core().word/set_word, sram_data(), peek32(addr)"
+  - "rom_core().decode_stub(offset)  # trap modunda ROM tablosu/fonksiyon indeksi"
+
+events:
+  - flash_loaded
+  - load_warning
+  - boot
+  - flash_op_start
+  - flash_program
+  - flash_erase
+  - flash_mass_erase
+  - flash_commit
+  - flash_commit_invalid
+  - flash_invalid_data
+  - flash_access_violation
+  - flash_read_protected
+  - flash_direct_write_refused
+  - fmc_bad_key
+  - fmc_busy_ignored
+  - boot_alias_cleared
+  - bootcfg_direct_write_ignored
+  - eeprom_write
+  - eeprom_write_busy
+  - eeprom_write_refused
+  - eeprom_read_refused
+  - eeprom_bad_block
+  - eeprom_lock
+  - eeprom_unlock
+  - eeprom_unlock_failed
+  - eeprom_password_set
+  - eeprom_mass_erase
+  - eeprom_clock_gated
+  - rom_api_call
+  - rom_bootloader_not_emulated
+  - rom_write_refused
+  - bitband_unbound
+  - irq_change
+
+verification:
+  sources:
+    - "TI hw_flash.h / hw_eeprom.h / rom.h (TivaWare ailesi, software-dl.ti.com driverlib belgeleri)"
+    - "J. Valvano tm4c123gh6pm.h ve FlashProgram.c (TM4C123'e özel adresler, WRKEY, INT_FLASH=45)"
+    - "TI ürün sayfası: 256 KB flash, 32 KB SRAM, 2 KB EEPROM"
+  not_verified: "TM4C123GH6PM veri sayfası (SPMS376E) PDF metni bu oturumda okunamadı; DS? ile işaretli maddeler ve A-n varsayımları VERI_SAYFASI_NOTLARI.md'de"
+  tests: "tests/test_core.cpp (21 test), tests/test_sc.cpp (SystemC senaryosu); fixture firmware tests/firmware ile arm-none-eabi-gcc'den"
+
+example: |
+  - id: mem
+    type: tm4c123_memory
+    params: { flash_dir: flash, rom_mode: trap }
+  # connections (bus penceresi = taban adres):
+  #   mcu.bus -> mem.flash @0x00000000, mem.rom @0x01000000, mem.sram @0x20000000,
+  #   mem.bitband_sram @0x22000000, mem.bitband_periph @0x42000000,
+  #   mem.eeprom @0x400AF000, mem.flash_ctrl @0x400FD000
+  #   mem.bitband_bus -> bus ; mem.flash_irq -> nvic.irq[29]
+  #   sysctl.nv_forward -> mem.sysctl_nv ; sysctl.rcgc_eeprom -> mem.eeprom_clk_en

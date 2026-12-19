@@ -1,0 +1,23 @@
+name: ip_max10_adc_sequencer
+kind: peripheral
+description: >
+  MAX 10 Modular ADC core sequencer CSR. Slot listesindeki kanalları sırayla dönüştürür (12 bit, 1 MSPS;
+  sıcaklık sensörü kanal 17, 50 kSPS) ve dizinin sonunda sample store'a yazar. Analog (A) parça gerekir.
+model_level: behavioral
+implementation: { cpp_class: dt::fpga::max10::IpMax10AdcSequencer, header: dt/fpga/max10/blocks.hpp, cmake_target: dt_fpga_max10 }
+params:
+  slots:              { type: string, default: "0", source: ADC, doc: "Virgüllü kanal listesi (en çok 64): 0 ANAIN, 1-16 ADCIN, 17 TSD" }
+  adc:                { type: integer, default: 0, min: 0, max: 1, source: OV, doc: "ADC bloğu (10M16'da yalnız 0)" }
+  sample_store:       { type: string, default: "", source: MODEL, doc: "Hedef ip_max10_adc_sample_store kimliği; boş = imajdaki ilk" }
+  sample_rate_hz:     { type: number, unit: Hz, default: 1000000, source: OV }
+  tsd_sample_rate_hz: { type: number, unit: Hz, default: 50000, source: OV }
+  recal_time_s:       { type: number, unit: s, default: 0.001, source: M-13 }
+ports:
+  bus: { iface: bus, dir: target, protocol: tlm_lt, window_size: 8, optional: false }
+registers:
+  window_size: 8
+  list:
+    - { name: command, offset: 0x0, access: rw, reset: 0, source: "ADC, M-13",
+        doc: "0 run (dizi bitene kadar 1 okunur), 3:1 mode: 0 sürekli, 1 tek dizi, 7 yeniden kalibrasyon. run = 1 iken mode yazması yok sayılır" }
+example: |
+  - { id: adc_seq, type: ip_max10_adc_sequencer, base: 0x0300, params: { slots: "1,17" } }

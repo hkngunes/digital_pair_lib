@@ -1,0 +1,16 @@
+vtor_ok=00000001
+aircr=fa050500
+vectpending=0000001d
+after_icpr=0000000b
+order=0000001d
+order=0000001b
+order=0000001a
+nmi=00000002
+wfi_woke_not_taken=00000000
+taken_after=0000001a
+fpccr=80000000
+sp_is_psp=00000001
+control=00000002
+cpuid_part=00000c24
+mvfr0=10110021
+mvfr1=11000011

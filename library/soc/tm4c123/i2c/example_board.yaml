@@ -1,0 +1,24 @@
+# EK-TM4C123GXL: I2C0 (PB2 SCL, PB3 SDA) ve hatta bir sensör (kart dosyasının I2C kısmı).
+# LaunchPad'in kendisinde I2C cihazı yok; sensör BoosterPack ya da kablo ile eklenir. Gerçek sensör
+# modeli yoksa i2c_mem_slave register haritasıyla yerine geçer.
+components:
+  - { id: i2c0,    type: tm4c123_i2c, params: { index: 0 } }
+  - { id: i2cbus0, type: i2c_bus }
+  - { id: sensor,  type: i2c_mem_slave, params: { address: 0x68, size: 128 } }   # ör. bir IMU'nun register haritası
+
+connections:
+  - { from: bus.i2c0, to: i2c0.bus }               # 0x40020000, 4 KB
+  - { from: i2c0.irq, to: "nvic.irq[8]" }            # I2C0 = IRQ 8
+  - { from: sysctl.sysclk_hz, to: i2c0.sysclk_hz }
+  - { from: "sysctl.i2c_clk_en[0]", to: i2c0.clk_en }
+  - { from: "sysctl.i2c_rst[0]", to: i2c0.reset }
+  - { from: i2c0.i2c, to: i2cbus0.masters }
+  - { from: i2cbus0.slaves, to: i2c0.i2c_slave }   # I2C0'ın slave tarafı da hatta
+  - { from: i2cbus0.slaves, to: sensor.i2c }
+  - { from: i2cbus0.busy, to: i2c0.bus_busy }
+  # GPIO ayarı denetimi (isteğe bağlı): PB2 AFSEL + PCTL 3, PB3 AFSEL + PCTL 3 + ODR
+  # - { from: gpiob.i2c_scl_ok, to: i2c0.scl_ok }   # GPIO modeline böyle bir çıkış önerildi (PROPOSALS_ssi_i2c.md P-5)
+  # - { from: gpiob.i2c_sda_ok, to: i2c0.sda_ok }
+
+# Yazılım tarafı (TivaWare): I2CMasterInitExpClk(I2C0_BASE, SysCtlClockGet(), false);
+#   I2CMasterSlaveAddrSet(I2C0_BASE, 0x68, false); I2CMasterDataPut(...); I2CMasterControl(I2C0_BASE, I2C_MASTER_CMD_SINGLE_SEND);

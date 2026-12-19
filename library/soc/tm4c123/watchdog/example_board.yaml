@@ -1,0 +1,18 @@
+# EK-TM4C123GXL: iki watchdog. Ortak kesme hattı IrqOr2 ile, reset istekleri sysctl'e.
+# Zamanlayıcılarla birlikte tam örnek: ../timer/example_board.yaml
+components:
+  - { id: wdt0, type: tm4c123_watchdog, params: { index: 0 } }
+  - { id: wdt1, type: tm4c123_watchdog, params: { index: 1 } }
+connections:
+  - { from: bus,                  to: wdt0.bus, at: 0x40000000 }
+  - { from: bus,                  to: wdt1.bus, at: 0x40001000 }
+  - { from: sysctl.sysclk_hz,     to: wdt0.clk_hz }
+  - { from: sysctl.piosc_hz,      to: wdt1.clk_hz }
+  - { from: "sysctl.wd_clk_en[0]",  to: wdt0.clk_en }
+  - { from: "sysctl.wd_clk_en[1]",  to: wdt1.clk_en }
+  - { from: "sysctl.wd_rst[0]",     to: wdt0.reset }
+  - { from: "sysctl.wd_rst[1]",     to: wdt1.reset }
+  - { from: [wdt0.irq, wdt1.irq], to: "nvic.irq[18]", via: IrqOr2 }
+  - { from: [wdt0.nmi, wdt1.nmi], to: cpu.nmi }
+  - { from: wdt0.reset_req,       to: sysctl.wdt0_reset }
+  - { from: wdt1.reset_req,       to: sysctl.wdt1_reset }

@@ -1,0 +1,135 @@
+# library/soc/tm4c123/adc/manifest.yaml  (şema: library/common/manifest.schema.json)
+# source: K-n / V-n = VERI_SAYFASI_NOTLARI.md (K = kaynaktan doğrulandı, V = varsayım)
+name: tm4c123_adc
+kind: peripheral
+description: >
+  TI TM4C123GH6PM 12 bit SAR ADC modülü (ADC0 ve ADC1, her biri ayrı örnek). Dört örnekleme dizisi
+  (SS0 8 adım, SS1 ve SS2 4 adım, SS3 1 adım) ve FIFO'ları, adım denetimi (END/IE/TS/D), işlemci,
+  analog karşılaştırıcı, GPIO, zamanlayıcı, PWM ve sürekli tetikler, SYNCWAIT/GSYNC, öncelik,
+  donanım ortalaması (2x..64x), faz gecikmesi, 8 dijital karşılaştırıcı, dahili sıcaklık sensörü,
+  taşma/boşalma bayrakları, SS başına NVIC kesmesi ve µDMA isteği. AIN0..AIN11 analog girişleri
+  test sisteminden sc_signal<double> (V) olarak gelir.
+part_numbers: [TM4C123GH6PM]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::adc::Adc
+  core_class: dt::soc::tm4c123::adc::Core
+  header: dt/soc/tm4c123/adc/adc_sc.hpp
+  cmake_target: dt_tm4c123_adc
+
+params:
+  instance:               { type: integer, enum: [0, 1], default: 0, source: "V-3, V-4",
+                            doc: "0 = ADC0 (0x40038000, IRQ 14..17), 1 = ADC1 (0x40039000, IRQ 48..51)" }
+  vref:                   { type: number, unit: V, default: 3.3, min: 0.1, source: V-5,
+                            doc: "Tam ölçek gerilimi (VDDA - GNDA). LaunchPad'de 3.3 V" }
+  default_clk_hz:         { type: number, unit: Hz, default: 16000000, min: 0, source: V-6,
+                            doc: "cs0_clk_hz / piosc_hz bağlı değilken ADC saati" }
+  noise_lsb:              { type: number, unit: LSB, default: 0, min: 0, source: MODEL,
+                            doc: "Her dönüşüme eklenen Gauss gürültüsünün standart sapması. 0 = ideal, deterministik" }
+  noise_seed:             { type: integer, default: 1, min: 0, source: MODEL, doc: "Gürültü üreteci tohumu" }
+  reserved_access_faults: { type: boolean, default: false, source: V-7,
+                            doc: "Ayrılmış ofset: false = 0 oku / yazmayı yok say (+uyarı olayı), true = bus fault (ADDRESS_ERROR)" }
+  pp_reset:               { type: integer, default: 0x00B020C7, source: V-8,
+                            doc: "ADCPP değeri: TS=1, RSL=12, TYPE=SAR, DC=8, CH=12, MSR=1 Msps. ADCPC.SR bununla sınırlanır" }
+  access_latency_ns:      { type: number, unit: ns, default: 0, min: 0, source: MODEL,
+                            doc: "Her erişimde TLM gecikmesine eklenir (bus B6)" }
+
+ports:
+  bus:        { iface: bus, dir: target, protocol: tlm_lt, window_size: 4096,
+                doc: "Register penceresi. ADC0 0x40038000, ADC1 0x40039000 (V-3)" }
+  ain:        { iface: analog, dir: in, count: 12, unit: V,
+                doc: "AIN0..AIN11. Pinler: AIN0 PE3, AIN1 PE2, AIN2 PE1, AIN3 PE0, AIN4 PD3, AIN5 PD2, AIN6 PD1, AIN7 PD0, AIN8 PE5, AIN9 PE4, AIN10 PB4, AIN11 PB5 (V-1). ADC0 ve ADC1 aynı sinyallere bağlanır" }
+  die_temp:   { iface: analog, dir: in, unit: degC,
+                doc: "Kırmık sıcaklığı (dahili sensör, iki ADC ortak). Bağlı değilse 25 degC. VTSENS = 2.7 - (T + 55) / 75 (V-10)" }
+  cs0_clk_hz: { iface: clock, dir: in, unit: Hz,
+                doc: "ADCCC.CS = 0 kaynağı: PLL VCO / 25 = 16 MHz, PLL atlanınca sistem saati (K-1). Bağlı değilse default_clk_hz" }
+  piosc_hz:   { iface: clock, dir: in, unit: Hz, doc: "ADCCC.CS = 1 kaynağı: sysctl.piosc_hz (16 MHz PIOSC)" }
+  clk_en:     { iface: signal, dir: in,
+                doc: "RCGCADC biti, sysctl.adc_clk_en[i] (C2). Bağlı değilse açık. Kapalıyken dönüşüm durur, erişim GENERIC_ERROR (V-9)" }
+  rst:        { iface: reset, dir: in, doc: "sysctl.adc_rst[i] (C3). Kenarlarda sıfırlanır; tutulurken erişim GENERIC_ERROR" }
+  irq:        { iface: irq, dir: out, count: 4,
+                doc: "SS0..SS3 kesmesi, seviye (I1): ADCISC.INn | ADCISC.DCINSSn. NVIC: ADC0 14..17, ADC1 48..51 (V-4)" }
+  dma_req:    { iface: signal, dir: out, count: 4, doc: "SS başına µDMA isteği: IE adımında bir delta darbe (V-24)" }
+  dc_trig:    { iface: signal, dir: out, count: 8, doc: "Dijital karşılaştırıcı tetik çıkışı (CTE), bir delta darbe; PWM modülüne" }
+  comp_trig:  { iface: signal, dir: in, count: 3, doc: "Analog karşılaştırıcı 0..2 tetiği, yükselen kenar (ADCEMUX 1..3). TM4C123'te 2 tane var" }
+  gpio_trig:  { iface: signal, dir: in, count: 6, doc: "GPIO A..F adc_trigger çıkışları, herhangi birinin yükselen kenarı (ADCEMUX 4)" }
+  timer_trig: { iface: signal, dir: in, count: 12,
+                doc: "Timer0..5 ve WideTimer0..5 ADC tetiği (GPTMCTL.TnOTE), herhangi birinin yükselen kenarı (ADCEMUX 5) (V-26)" }
+  pwm0_trig:  { iface: signal, dir: in, count: 4, doc: "PWM0 jeneratör 0..3 ADC tetiği, yükselen kenar (ADCEMUX 6..9, ADCTSSEL.PSn = 0)" }
+  pwm1_trig:  { iface: signal, dir: in, count: 4, doc: "PWM1 jeneratör 0..3 ADC tetiği, yükselen kenar (ADCEMUX 6..9, ADCTSSEL.PSn = 1)" }
+  gsync_out:  { iface: signal, dir: out, doc: "ADCPSSI.GSYNC yazılınca bir delta darbe; diğer ADC'nin gsync_in girişine" }
+  gsync_in:   { iface: signal, dir: in, doc: "Diğer ADC'den GSYNC, yükselen kenar: SYNCWAIT ile bekleyen dizileri başlatır (V-12)" }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: ADCACTSS,  offset: 0x000, reset: 0, access: rw, doc: "ASEN0..3 (bit 0..3), BUSY (bit 16, ro) (V-2)" }
+    - { name: ADCRIS,    offset: 0x004, reset: 0, access: ro, doc: "INR0..3, INRDC (bit 16)" }
+    - { name: ADCIM,     offset: 0x008, reset: 0, access: rw, doc: "MASK0..3, DCONSS0..3 (bit 16..19)" }
+    - { name: ADCISC,    offset: 0x00C, reset: 0, access: w1c, doc: "IN0..3 = RIS & IM; DCINSS0..3; 1 yazmak temizler (V-16)" }
+    - { name: ADCOSTAT,  offset: 0x010, reset: 0, access: w1c, doc: "OV0..3 FIFO taşması" }
+    - { name: ADCEMUX,   offset: 0x014, reset: 0, access: rw, doc: "EMn: 0 işlemci, 1..3 karşılaştırıcı, 4 GPIO, 5 zamanlayıcı, 6..9 PWM jeneratör, F sürekli" }
+    - { name: ADCUSTAT,  offset: 0x018, reset: 0, access: w1c, doc: "UV0..3 FIFO boşalması" }
+    - { name: ADCTSSEL,  offset: 0x01C, reset: 0, access: rw, doc: "PSn (bit 4+8n): PWM modülü 0/1" }
+    - { name: ADCSSPRI,  offset: 0x020, reset: 0x3210, access: rw, doc: "SSn önceliği (0 en yüksek)" }
+    - { name: ADCSPC,    offset: 0x024, reset: 0, access: rw, doc: "PHASE: örnekleme 22.5 derece adımlarla geciktirilir (V-20)" }
+    - { name: ADCPSSI,   offset: 0x028, access: wo, doc: "SS0..3 başlat, SYNCWAIT (bit 27), GSYNC (bit 31)" }
+    - { name: ADCSAC,    offset: 0x030, reset: 0, access: rw, doc: "AVG: 2^AVG örnek ortalaması (0..6) (V-13)" }
+    - { name: ADCDCISC,  offset: 0x034, reset: 0, access: w1c, doc: "DCINT0..7" }
+    - { name: ADCCTL,    offset: 0x038, reset: 0, access: rw, doc: "VREF (bit 0): yalnız saklanır (V-17)" }
+    - { name: ADCSSMUX0, offset: 0x040, reset: 0, access: rw, doc: "Adım başına 4 bit kanal. SS1 0x060, SS2 0x080, SS3 0x0A0" }
+    - { name: ADCSSCTL0, offset: 0x044, reset: 0, access: rw, doc: "Adım başına D/END/IE/TS (bit 0..3). SS1 0x064, SS2 0x084, SS3 0x0A4" }
+    - { name: ADCSSFIFO0, offset: 0x048, access: ro, doc: "Okuma FIFO'dan çeker, bit 11:0 sonuç. SS1 0x068, SS2 0x088, SS3 0x0A8" }
+    - { name: ADCSSFSTAT0, offset: 0x04C, reset: 0x100, access: ro, doc: "TPTR 3:0, HPTR 7:4, EMPTY 8, FULL 12. SS1 0x06C, SS2 0x08C, SS3 0x0AC" }
+    - { name: ADCSSOP0,  offset: 0x050, reset: 0, access: rw, doc: "SnDCOP: örnek FIFO yerine dijital karşılaştırıcıya. SS1 0x070, SS2 0x090, SS3 0x0B0" }
+    - { name: ADCSSDC0,  offset: 0x054, reset: 0, access: rw, doc: "SnDCSEL: karşılaştırıcı no. SS1 0x074, SS2 0x094, SS3 0x0B4" }
+    - { name: ADCTMLB,   offset: 0x100, reset: 0, access: rw, doc: "Yalnız saklanır, test döngüsü modellenmedi" }
+    - { name: ADCDCRIC,  offset: 0xD00, access: wo, doc: "DCINTn / DCTRIGn: karşılaştırıcı durumunu sıfırla" }
+    - { name: ADCDCCTL0, offset: 0xE00, reset: 0, access: rw, doc: "CIM 1:0, CIC 3:2, CIE 4, CTM 9:8, CTC 11:10, CTE 12. DCCTL1..7: 0xE04..0xE1C" }
+    - { name: ADCDCCMP0, offset: 0xE40, reset: 0, access: rw, doc: "COMP0 11:0, COMP1 27:16. DCCMP1..7: 0xE44..0xE5C (V-14)" }
+    - { name: ADCPP,     offset: 0xFC0, reset: 0x00B020C7, access: ro, source: V-8 }
+    - { name: ADCPC,     offset: 0xFC4, reset: 0x7, access: rw, doc: "SR: 1 = 125k, 3 = 250k, 5 = 500k, 7 = 1M örnek/s" }
+    - { name: ADCCC,     offset: 0xFC8, reset: 0, access: rw, doc: "CS: 0 = PLL/25 veya sistem saati, 1 = PIOSC" }
+
+test_hooks:
+  - "core().set_ain(ch, volts, t) / core().set_temperature(degc, t)   # SystemC'siz kullanım"
+  - "set_temperature(degc)   # SystemC: die_temp bağlı değilken"
+  - "core().trigger(Event::Timer, t) / core().global_sync(t)   # tetik kaynağı modeli yokken"
+  - "core().peek(offset)   # yan etkisiz okuma (FIFO çekilmez)"
+  - "core().conversions(), core().fifo_count(ss), core().busy()"
+  - "Core::temp_sensor_volts(T), Core::code_to_temp(code)   # veri sayfası formülleri"
+  - "set_event_sink(fn) veya dt::obs::Hub"
+
+events:
+  - "trigger (Debug): ss, source"
+  - "trigger_ignored (Debug): ss, source, reason=ss_disabled"
+  - "sequence_start / sequence_done (Debug): ss, steps"
+  - "sequence_aborted (Info): ss, step   # ASEN temizlendi"
+  - "conversion (Trace): ss, step, input=ainN|diffN|temp, code"
+  - "irq_change (Info): ss, irq, level"
+  - "fifo_overflow / fifo_underflow (Warn): ss"
+  - "dc_interrupt / dc_trigger (Debug): dc, code"
+  - "gsync (Debug)"
+  - "reserved_channel (Warn): ss, step, mux, diff"
+  - "missing_end (Warn): ss   # dizide END biti yok"
+  - "clock_stalled (Warn): clk_en, adc_clk_hz   # tetik var ama saat yok"
+  - "external_vref_unsupported (Warn)"
+  - "analog_in (Debug): ch, volts | degc"
+  - "bus_error (Error): reason=clock_gated, offset"
+  - "reserved_access (Warn): offset, access"
+  - "register_write (Trace): offset, value, mask"
+  - "reset (Info)"
+
+verification:
+  sources: "VERI_SAYFASI_NOTLARI.md K-1..K-3"
+  verified: "Register ofsetleri, bit alanları, EMUX kodları, ADCTSSEL, ADCPP alanları, ADCPC örnek hızları, ADCCC saat seçimi, SSCTL adım düzeni, DCCTL/DCCMP alanları (TI hw_adc.h)"
+  assumed: "V-1..V-30; TM4C123GH6PM veri sayfası PDF'i bu ortamdan okunamadı"
+  tests: "tests/test_core.cpp (19), tests/test_sc.cpp (ADC0+ADC1 senaryosu)"
+
+example: |
+  - id: adc0
+    type: tm4c123_adc
+    params: { instance: 0 }
+  - id: adc1
+    type: tm4c123_adc
+    params: { instance: 1 }

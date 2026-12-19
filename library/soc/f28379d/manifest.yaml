@@ -1,0 +1,90 @@
+# library/soc/f28379d/manifest.yaml
+# Şema: library/common/manifest.schema.json. "source": C2KW = TI C2000Ware driverlib/device_support
+# başlıkları ve bağlayıcı dosyaları (hw_memmap.h, hw_*.h, 2837xD_FLASH_lnk_cpu1.cmd),
+# TRM = TMS320F2837xD TRM (SPRUHM8, okunamadı, hatırlanan), A-n = varsayım (DOGRULAMA_NOTLARI.md).
+name: ti_f28379d
+kind: cpu
+description: >
+  TMS320F28379D, CPU1 alt sistemi: C28x+FPU32+TMU0 çekirdeği, bellek haritası (M0/M1, LS0-5,
+  D0/D1, GS0-15, mesaj RAM'leri, 256K kelime flash, OTP, boot ROM), boot ROM modeli (boot
+  pinleri, Get modu -> flash 0x080000), flash klasörü (kartı açınca firmware yüklenir, flash
+  durumu saklanır), PIE, CPU zamanlayıcıları 0-2, SCI-A..D, saat ağacı (INTOSC/XTAL, PLL,
+  SYSCLK/LSPCLK), watchdog, GPIO veri, MEMCFG RAM başlatma, EMIF1/EMIF2 pencereleri.
+  Diğer çevre birimleri yazılanı geri okuyan saklama alanıdır (olay verir).
+part_numbers: [TMS320F28379D, LAUNCHXL-F28379D]
+model_level: instruction
+implementation:
+  cpp_class: dt::soc::f28379d::F28379D
+  core_class: dt::soc::f28379d::Device
+  header: dt/soc/f28379d/f28379d_sc.hpp
+  cmake_target: dt_f28379d_sc
+
+params:
+  flash_dir:     { type: string, default: flash, source: MODEL,
+                   doc: "Firmware klasörü (kart dosyasındaki flash.dir). İçindeki en yeni .out/.elf/.hex/.txt/.s19/.bin açılışta flash'a yazılır" }
+  firmware:      { type: string, default: "", source: MODEL, doc: "Klasör yerine doğrudan dosya" }
+  persist_flash: { type: boolean, default: true, source: MODEL,
+                   doc: "Flash içeriği <flash_dir>/.dt_state/ altında saklanır; firmware dosyası değişmedikçe sonraki açılışta geri yüklenir" }
+  state_dir:     { type: string, default: "", source: MODEL, doc: "Boş = <flash_dir>/.dt_state" }
+  boot:          { type: string, enum: [pins, flash, debugger], default: pins, source: MODEL,
+                   doc: "pins: GPIO72/GPIO84 boot pinleri; flash: her zaman 0x080000; debugger: RAM bölümleri de yüklenir, giriş noktasından başlar (CCS 'Load Program' gibi)" }
+  gpio72:        { type: boolean, default: true, source: A-B2, doc: "Boot pini GPIO72 seviyesi" }
+  gpio84:        { type: boolean, default: true, source: A-B2, doc: "Boot pini GPIO84 seviyesi. 1/1 = Get modu -> flash" }
+  flash_entry:   { type: integer, default: 0x080000, source: C2KW, doc: "Flash'tan açılış noktası (BEGIN, codestart)" }
+  xtal_hz:       { type: number, unit: Hz, default: 10000000, source: MODEL, doc: "Kristal (LAUNCHXL-F28379D: 10 MHz)" }
+  hex_addressing: { type: string, enum: [auto, word, byte], default: auto, source: A-H1,
+                   doc: "hex2000 çıktısının adres birimi; auto = içerikten tahmin" }
+  hex_order:     { type: string, enum: [auto, ls_first, ms_first], default: auto, source: A-H1, doc: "hex2000 bayt sırası" }
+  quantum_s:     { type: number, unit: s, default: 1.0e-5, min: 1.0e-8, source: MODEL,
+                   doc: "LT quantum. Cihazın içi (CPU + çevre birimleri) tam eş zamanlıdır; kartın geri kalanı en çok bu kadar geride kalır" }
+  stop_on_estop: { type: boolean, default: true, source: MODEL, doc: "ESTOP0/1 çekirdeği durdurur (hata ayıklayıcı kesme noktası gibi)" }
+  trace:         { type: boolean, default: false, source: MODEL, doc: "Her komut için 'insn' olayı" }
+
+ports:
+  sci_tx: { iface: bus, dir: initiator, protocol: uart_frame, count: 4,
+            doc: "sci_tx[0..3] = SCI-A..D TX karakter çerçeveleri (dt::serial::SerialFrameExtension, TM4C UART ile aynı protokol). LAUNCHXL'de SCI-A = XDS100 sanal COM" }
+  sci_rx: { iface: bus, dir: target, protocol: uart_frame, count: 4, doc: "SCI-A..D RX karakter çerçeveleri" }
+  emif1:  { iface: bus, dir: initiator, protocol: tlm_lt, width: 16,
+            doc: "EMIF1 CS2 0x100000-0x2FFFFF, CS3 0x300000-0x37FFFF, CS4 0x380000-0x3DFFFF, CS0 0x80000000-0x8FFFFFFF (kelime adresi). TLM bayt adresi = kelime x 2 (EMIF16 köprüsünün kuralı)" }
+  emif2:  { iface: bus, dir: initiator, protocol: tlm_lt, width: 16, doc: "EMIF2 CS2 0x002000-0x002FFF, CS0 0x90000000-0x91FFFFFF" }
+
+registers:
+  window_size: 4194304
+  list:
+    - { name: CPUTIMER0..2,  offset: 0x000C00, access: rw, source: C2KW, doc: "TIM, PRD, TCR, TPR, TPRH (8 kelime arayla). Timer0 -> PIE 1.7, Timer1 -> INT13, Timer2 -> INT14" }
+    - { name: PIECTRL,       offset: 0x000CE0, access: rw, source: C2KW, doc: "PIECTRL, PIEACK (1 yazarak temizlenir), PIEIER1/PIEIFR1 .. 12" }
+    - { name: PIEVECTTABLE,  offset: 0x000D00, access: rw, source: C2KW, doc: "224 vektör, EALLOW korumalı" }
+    - { name: WD,            offset: 0x007000, access: rw, source: C2KW, doc: "SCSR 0x22, WDCNTR 0x23, WDKEY 0x25 (0x55/0xAA), WDCR 0x29 (WDCHK=101 yazılmalı), WDWCR 0x2A. Reset sonrası açık" }
+    - { name: SCIA..D,       offset: 0x007200, access: rw, source: C2KW, doc: "SCICCR, SCICTL1, SCIHBAUD/LBAUD, SCICTL2, SCIRXST, SCIRXBUF, SCITXBUF, SCIFFTX/RX/CT, SCIPRI (0x10 arayla)" }
+    - { name: GPIOCTRL,      offset: 0x007C00, access: rw, source: C2KW, doc: "Saklama (mux, yön, pull-up). GPxDIR yönü belirler" }
+    - { name: GPIODATA,      offset: 0x007F00, access: rw, source: C2KW, doc: "GPxDAT/SET/CLEAR/TOGGLE (port başına 8 kelime). Çıkış değişince gpio_out olayı" }
+    - { name: FLASHPUMPSEM,  offset: 0x050024, access: rw, source: C2KW, doc: "Pompa semaforu: üst kelime 0x5A5A ile yazılır" }
+    - { name: CLKCFG,        offset: 0x05D200, access: rw, source: C2KW, doc: "CLKSRCCTL1-3, SYSPLLCTL1, SYSPLLMULT, SYSPLLSTS, AUXPLL*, SYSCLKDIVSEL (reset /4, A-C2), LOSPCP (reset /4), XTALCR, X1CNT, MCDCR" }
+    - { name: CPUSYS,        offset: 0x05D300, access: rw, source: C2KW, doc: "PCLKCR0..21 (saklama), TMR2CLKCTL 0x7C (Timer2 saat kaynağı/ön bölücü)" }
+    - { name: MEMCFG,        offset: 0x05F400, access: rw, source: C2KW, doc: "DxINIT/LSxINIT/GSxINIT/MSGxINIT: RAM'i sıfırlar, INITDONE hemen kurulur (A-M1)" }
+    - { name: FLASH0CTRL,    offset: 0x05F800, access: rw, source: C2KW, doc: "Saklama; FBPRDY = 0x8001 (pompa ve bank hazır, A-FL1)" }
+
+events: [power_on, reset, boot, image_loaded, image_sections_skipped, firmware_missing, firmware_error,
+         flash_entry_erased, flash_store_ignored, flash_erase, flash_program_without_erase, boot_mode_not_modelled,
+         unhandled_interrupt, unmodelled_peripheral, eallow_violation, emif_unconnected, sci_tx, gpio_out,
+         cpu_exception, cpu_illegal, cpu_unsupported, cpu_bus_error, cpu_stopped, insn]
+
+test_hooks:
+  - "device().power_on() / reset() / run_for(ps) / run_until(pred, ps)   # SystemC'siz cihaz"
+  - "device().peek(addr) / poke(addr, v) / flash_program() / flash_erase_sector() / save_flash_state()"
+  - "device().sci_receive(i, frame), device().on_sci_tx, device().gpio().set_input(pin, lv)"
+  - "tools/f28379d_run <flash_dir> -t 1 --sci A --events   # komut satırından çalıştırma"
+
+verification:
+  sources: "C2000Ware (github.com/TexasInstruments/c2000ware-core-sdk): hw_memmap.h, hw_pie.h, hw_cputimer.h, hw_sci.h, hw_sysctl.h, hw_memcfg.h, hw_flash.h, hw_gpio.h, hw_ints.h, sysctl.c, flash.h, device.c, 2837xD_FLASH_lnk_cpu1.cmd"
+  verified: "Bellek haritası, register ofsetleri/bitleri, kesme numaraları, flash sektörleri ve 0x080000 giriş noktası C2000Ware ile; 71 cihaz testi + SystemC testi (flash klasöründen açılış, SCI çıkışı, timer kesmesi, GPIO, watchdog reseti, kalıcı flash, EMIF, TI driverlib makine kodu)"
+  not_verified: "TRM (SPRUHM8) ve veri sayfası okunamadı: reset sonrası SYSCLKDIVSEL (/4), boot ROM'un bıraktığı SP/saat durumu, boot pin tablosu, SCI BRR=0 davranışı (DOGRULAMA_NOTLARI.md)"
+  not_modelled: "CPU2, CLA, IPC, DMA, ADC, ePWM, eCAP, eQEP, SPI, I2C, CAN, McBSP, USB, uPP, CMPSS, DAC, SDFM, CLB (yazılanı saklar); flash durum makinesi / Flash API (F021) yazmaları; DCSM güvenliği; ECC hataları; SCI/paralel/wait boot modları"
+  tests: "tests/test_device.cpp (71), tests/test_sc.cpp"
+
+example: |
+  - id: mcu
+    type: ti_f28379d
+    params: { flash_dir: flash, xtal_hz: 10000000 }
+  # bağlantılar: mcu.sci_tx[0] -> xds.rx_frame, xds.tx_frame -> mcu.sci_rx[0],
+  #              mcu.emif1 -> fpga.bridge (EMIF16 köprüsü, base 0x100000)

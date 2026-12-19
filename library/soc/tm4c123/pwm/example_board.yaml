@@ -1,0 +1,38 @@
+# EK-TM4C123GXL: PWM0 ve PWM1 bağlantıları (kart dosyasının PWM kısmı).
+# Pinler: TivaWare pin_map.h, PART_TM4C123GH6PM. PCTL kodu PWM0 = 4, PWM1 = 5.
+# LaunchPad'de RGB LED PF1/PF2/PF3 = M1PWM5/6/7 (üreteç 2 B, üreteç 3 A/B).
+components:
+  - { id: pwm0, type: tm4c123_pwm, params: { index: 0 } }
+  - { id: pwm1, type: tm4c123_pwm, params: { index: 1 } }
+connections:
+  - { from: bus.pwm0, to: pwm0.bus }                 # 0x40028000
+  - { from: bus.pwm1, to: pwm1.bus }                 # 0x40029000
+  - { from: sysctl.pwm_clk_hz, to: pwm0.pwm_clk_hz }
+  - { from: sysctl.pwm_clk_hz, to: pwm1.pwm_clk_hz }
+  - { from: "sysctl.pwm_clk_en[0]", to: pwm0.clk_en }
+  - { from: "sysctl.pwm_clk_en[1]", to: pwm1.clk_en }
+  - { from: "sysctl.pwm_rst[0]", to: pwm0.reset }
+  - { from: "sysctl.pwm_rst[1]", to: pwm1.reset }
+  # Kesmeler (NVIC giriş = IRQ numarası)
+  - { from: pwm0.irq_fault, to: "nvic.irq[9]" }
+  - { from: "pwm0.irq_gen[0]", to: "nvic.irq[10]" }
+  - { from: "pwm0.irq_gen[1]", to: "nvic.irq[11]" }
+  - { from: "pwm0.irq_gen[2]", to: "nvic.irq[12]" }
+  - { from: "pwm0.irq_gen[3]", to: "nvic.irq[45]" }
+  - { from: "pwm1.irq_gen[0]", to: "nvic.irq[134]" }
+  - { from: "pwm1.irq_gen[1]", to: "nvic.irq[135]" }
+  - { from: "pwm1.irq_gen[2]", to: "nvic.irq[136]" }
+  - { from: "pwm1.irq_gen[3]", to: "nvic.irq[137]" }
+  - { from: pwm1.irq_fault, to: "nvic.irq[138]" }
+  # ADC tetikleri (ADCTSSEL hangi modülü seçeceğini ADC modeli belirler)
+  - { from: "pwm0.adc_trig[0]", to: "adc0.pwm_trig[0]" }   # ADC port adı adc manifestinden doğrulanmalı
+  # PWM1 -> RGB LED (C++: gpiof.bind_alt(pin, 5, pwm1.pwm[n]))
+  - { from: "pwm1.pwm[5]", to: "gpiof.alt[1]", pmc: 5 }    # PF1 kırmızı
+  - { from: "pwm1.pwm[6]", to: "gpiof.alt[2]", pmc: 5 }    # PF2 mavi
+  - { from: "pwm1.pwm[7]", to: "gpiof.alt[3]", pmc: 5 }    # PF3 yeşil
+  # PWM0 pinleri (BoosterPack): PB6 M0PWM0, PB7 M0PWM1, PB4 M0PWM2, PB5 M0PWM3, PE4 M0PWM4,
+  # PE5 M0PWM5, PC4/PD0 M0PWM6, PC5/PD1 M0PWM7 (kod 4). PWM1 diğer: PD0 M1PWM0, PD1 M1PWM1,
+  # PA6/PE4 M1PWM2, PA7/PE5 M1PWM3, PF0 M1PWM4 (kod 5).
+  - { from: "pwm0.pwm[0]", to: "gpiob.alt[6]", pmc: 4 }
+  # Arıza girişleri: GPIO din'den (M0FAULT0 PD2/PD6/PF2 kod 4, M1FAULT0 PF4 kod 5 = SW1 butonu)
+  - { from: "gpiof.din[4]", to: "pwm1.fault_in[0]" }

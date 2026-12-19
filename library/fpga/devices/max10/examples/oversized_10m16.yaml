@@ -1,0 +1,16 @@
+# Bilerek sığmayan yapılandırma: denetleyici reddetmeli (ctest max10_check_oversized).
+# İki büyük FFT (proje bloğu, kaynak tahmini res_* ile) + 64 KiB blok RAM 10M16'ya sığmaz;
+# ADC kullanan blok analog olmayan (SC) parçada; UART pini olmayan bir sinyale atanmış.
+board: { name: max10_tasma_ornegi }
+components:
+  - id: fpga
+    type: intel_max10_10m16
+    params: { part: 10M16SCU169C8G, config_mode: single_compressed, addr_space: 0x40000 }
+    blocks:
+      - { id: fft0,  type: ip_fft, base: 0x00000, params: { points: 1024, res_le: 9000, res_m9k: 20, res_mult: 24 } }
+      - { id: fft1,  type: ip_fft, base: 0x10000, params: { points: 1024, res_le: 9000, res_m9k: 20, res_mult: 24 } }
+      - { id: buf,   type: ip_scratch_ram, base: 0x20000, params: { size_bytes: 0x10000 } }
+      - { id: adc,   type: ip_max10_adc_sequencer, base: 0x30000 }
+      - { id: uart0, type: ip_avalon_uart, base: 0x30100 }
+    pins:
+      - { pin: PIN_A1, block: uart0, signal: cts }

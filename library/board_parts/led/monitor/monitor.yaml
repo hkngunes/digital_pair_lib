@@ -1,0 +1,6 @@
+# İzleme sözleşmesi: led (library/monitor/README.md). Kod: library/board_parts/monitor/probes.cpp
+type: led
+values:
+  - { name: on,          type: bool, group: state, doc: "LED yanıyor" }
+  - { name: on_time_s,   type: f64,  group: state, unit: s, doc: "Toplam yanma süresi (parlaklık = Δon_time / Δt)" }
+  - { name: turn_ons,    type: u32,  group: state, fmt: dec, doc: "Yanma sayısı" }

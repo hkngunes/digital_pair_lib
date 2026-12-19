@@ -1,0 +1,11 @@
+# İzleme sözleşmesi: icdi_vcp (kartın USB sanal COM portu). Kod: monitor/probe.cpp
+# Halka "console": yazılımın UART'tan gönderdiği metin. Eylem "send": PC'den karta metin.
+type: icdi_vcp
+values:
+  - { name: rx_bytes,  type: u64, group: serial, fmt: dec, doc: "Karttan alınan bayt" }
+  - { name: rx_errors, type: u32, group: serial, fmt: dec, doc: "Çerçeve/parite hataları" }
+  - { name: baud,      type: f64, group: serial, unit: baud, doc: "Hat hızı (otomatik: kartın hızı)" }
+  - { name: tx_idle,   type: bool, group: serial, doc: "PC'den karta gönderilecek bayt kalmadı" }
+rings: [console]
+actions:
+  - { name: send, doc: "Karta bayt gönder: argüman onaltılık (ör. 68690d)" }

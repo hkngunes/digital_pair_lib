@@ -1,0 +1,70 @@
+# library/sensors/as5048a/manifest.yaml
+# Biçim: mimari belgesi bölüm 4 (name, kind, description, params, ports, example).
+# "source" alanları: DS = AS5048A/AS5048B veri sayfası (docs/AS5048A_datasheet_rev1.3.pdf),
+# A-n = model varsayımı (VERI_SAYFASI_NOTLARI.md), MODEL = modelin kendi özelliği.
+name: as5048a
+kind: sensor
+description: >
+  ams AS5048A 14 bit manyetik döner konum sensörü (SPI + PWM). Açı test
+  sisteminden verilir; sensör SPI üzerinden açı, büyüklük (magnitude),
+  tanı/AGC ve hata bayrağı döndürür, PWM çıkışı üretir.
+part_numbers: [AS5048A-HTSP, AS5048A-HTSV, AS5048A-TS_EK_AB]   # AS5048B (I2C) desteklenmez
+model_level: behavioral        # register seviyesinde davranışsal
+implementation:
+  cpp_class: dt::sensors::as5048a::As5048a          # include/dt/sensors/as5048a/as5048a_sc.hpp
+  core_class: dt::sensors::as5048a::Core            # SystemC'siz çekirdek
+
+params:
+  angle_mode:        { type: string, enum: [static, constant_speed, profile], default: static, source: MODEL,
+                       doc: "Açı uyarıcısı. angle_in portu bağlıysa onun değeri geçerlidir." }
+  angle_deg:         { type: number, unit: deg, default: 0, source: MODEL,
+                       doc: "static: sabit açı; constant_speed: t=0 anındaki açı" }
+  speed_dps:         { type: number, unit: deg/s, default: 0, source: MODEL,
+                       doc: "constant_speed modunda dönüş hızı (360 deg/s = 60 rpm)" }
+  profile:           { type: array, items: "[time_s, angle_deg]", default: [], source: MODEL,
+                       doc: "profile modunda zamana göre sıralı noktalar; aradaki değerler doğrusal" }
+  direction:         { type: string, enum: [cw, ccw], default: cw, source: A-8,
+                       doc: "ccw verilen açının işaretini çevirir; veri sayfası yön tanımlamıyor" }
+  otp_burned:        { type: boolean, default: false, source: DS,
+                       doc: "OTP sıfır konumu açılışta yazılı mı (yalnızca bir kez yakılabilir)" }
+  otp_zero_position: { type: integer, default: 0, min: 0, max: 16383, source: DS,
+                       doc: "otp_burned true ise OTP'deki 14 bit sıfır konumu" }
+  startup_s:         { type: number, unit: s, default: 0.010, min: 0, source: DS,
+                       doc: "tstartup 10 ms. Bu süreden önce OCF=0, açı/büyüklük 0 (A-6). 0 kapatır." }
+  noise_lsb_rms:     { type: number, unit: LSB, default: 0, min: 0, source: MODEL,
+                       doc: "Açıya eklenen Gauss gürültüsü (RMS, LSB)" }
+  noise_seed:        { type: integer, default: 1, min: 0, source: MODEL }
+  agc:               { type: integer, default: 128, min: 0, max: 255, source: A-9,
+                       doc: "0x3FFD bit 7:0. 0 = güçlü alan, 255 = zayıf alan (DS); 128, tablodaki varsayılanla uyumlu" }
+  magnitude:         { type: integer, default: 4000, min: 0, max: 16383, source: A-9,
+                       doc: "0x3FFE CORDIC büyüklüğü; veri sayfası tipik değer vermiyor" }
+  pwm_enabled:       { type: boolean, default: true, source: MODEL }
+  pwm_freq_hz:       { type: number, unit: Hz, default: 1000, min: 907, max: 1102, source: DS,
+                       doc: "1 kHz nominal, ±%10 sıcaklık aralığında (0.907..1.102 kHz)" }
+  check_timing:      { type: boolean, default: true, source: DS,
+                       doc: "SPI zamanlama ihlallerini (TCLK>=100ns, tL>=350ns, tH>=tCLK/2, TCSnH>=350ns) olay olarak bildir" }
+
+ports:
+  # SPI için iki bağlantı seviyesi var; mimari belgesinde hangisinin varsayılan olacağı açık soru.
+  # Bir kartta ikisinden yalnız birini bağlayın.
+  spi:      { iface: bus, dir: target, protocol: spi_frame, word_bits: 16, bit_order: msb_first,
+              doc: "Çerçeve seviyesi SPI: bir TLM b_transport = bir CSn düşük süresi (A-12)" }
+  cs_n:     { iface: signal, dir: in,  doc: "Sinyal seviyesi SPI, aktif düşük chip-select" }
+  sclk:     { iface: signal, dir: in,  doc: "SPI mod 1: CLK boşta düşük, MOSI düşen kenarda okunur, MISO yükselen kenarda yazılır (DS). Mod 2 de kabul edilir (A-10)" }
+  mosi:     { iface: signal, dir: in }
+  miso:     { iface: signal, dir: out, doc: "CSn yüksekken 0 sürülür (A-10)" }
+  pwm:      { iface: signal, dir: out, doc: "4119 saatlik PWM çerçevesi; pwm_enabled ile kapatılır" }
+  angle_in: { iface: analog, dir: in, unit: deg, doc: "Test sisteminden mekanik açı; bağlıysa angle_* parametrelerini geçersiz kılar" }
+
+test_hooks:   # test sisteminin aynı simülasyon saatinde çağırdığı C++ yöntemleri
+  - "stimulus().set_static(deg) | set_constant_speed(start_deg, deg_per_s, t0_s) | set_profile({{t,deg},...})"
+  - "set_field_state(FieldState::Normal|Weak|Strong)   # COMP high / COMP low bayrakları"
+  - "set_agc(0..255), set_magnitude(0..16383)"
+  - "set_cordic_overflow(bool)   # COF: açı ve büyüklük son geçerli değerde kalır"
+  - "set_noise(lsb_rms, seed)"
+  - "set_event_sink(fn)   # olaylar: spi_frame, spi_error, register_write, otp_burn, otp_burn_ignored, otp_verify, fault, timing_violation, analog_in"
+
+example: |
+  - id: enc_motor
+    type: as5048a
+    params: { angle_mode: constant_speed, speed_dps: 360, noise_lsb_rms: 1.0 }

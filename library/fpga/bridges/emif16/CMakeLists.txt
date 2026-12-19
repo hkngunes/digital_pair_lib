@@ -1,0 +1,28 @@
+# library/fpga/bridges/emif16: 16-bit EMIF bridge (manifest type emif_bridge, width 16).
+#   dt_fpga_emif16_core : plain C++ core (no SystemC)
+#   dt_fpga_emif16_sc   : SystemC/TLM wrapper (needs SystemC)
+cmake_minimum_required(VERSION 3.16)
+if(NOT TARGET dt_fpga_emif16_core)
+  project(dt_fpga_emif16 CXX)
+  set(CMAKE_CXX_STANDARD 17)
+  set(CMAKE_CXX_STANDARD_REQUIRED ON)
+  enable_testing()
+
+  add_library(dt_fpga_emif16_core src/emif16_core.cpp)
+  target_include_directories(dt_fpga_emif16_core PUBLIC include)
+  add_executable(test_emif16_core tests/test_emif16_core.cpp)
+  target_link_libraries(test_emif16_core dt_fpga_emif16_core)
+  add_test(NAME emif16_core COMMAND test_emif16_core)
+
+  # Container (and dt_common) for the SystemC wrapper and the end-to-end test.
+  add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../container ${CMAKE_BINARY_DIR}/fpga_container)
+  if(TARGET dt_fpga_container)
+    add_library(dt_fpga_emif16_sc src/emif16_bridge_sc.cpp)
+    target_link_libraries(dt_fpga_emif16_sc PUBLIC dt_fpga_emif16_core dt_common)
+    add_executable(test_emif16_sc tests/test_emif16_sc.cpp)
+    target_link_libraries(test_emif16_sc dt_fpga_emif16_sc dt_fpga_container)
+    add_test(NAME emif16_sc COMMAND test_emif16_sc)
+  else()
+    message(STATUS "emif16: SystemC not found, only the core model and its tests are built")
+  endif()
+endif()

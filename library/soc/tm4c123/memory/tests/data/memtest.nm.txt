@@ -1,0 +1,15 @@
+00000000 T vectors
+0000026c T default_handler
+0000026e T flash_write_word
+000002b8 T eeprom_write_word
+000002ec T main
+00000318 T reset_handler
+00000378 T _etext
+00000378 A _sidata
+20000000 D _sdata
+20000000 D g_marker
+20000004 D _edata
+20000004 B _sbss
+20000004 B g_result
+20000008 B _ebss
+20008000 B _estack

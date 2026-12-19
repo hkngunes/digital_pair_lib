@@ -1,0 +1,12 @@
+dt C28x model - third-party material
+
+1. Instruction encodings and FPU/TMU behaviour were derived from TI documentation as captured in:
+   - mwdmwd/ghidra-c28x (Apache License 2.0)
+   - outlandnish/ghidra-tms320c28x (Apache License 2.0)
+   tests/vectors/decode_vectors.txt contains expected disassembly text taken from
+   outlandnish/ghidra-tms320c28x tests/*.expected.txt (Apache License 2.0).
+   No SLEIGH code was copied; the tables in src/*.def are an independent rewrite.
+
+2. library/soc/f28379d/tests/ti_driverlib_code.inc contains machine code of two functions from
+   TI C2000Ware driverlib (driverlib_eabi.lib), Copyright (c) Texas Instruments Incorporated,
+   BSD-3-Clause, used unchanged as test input.

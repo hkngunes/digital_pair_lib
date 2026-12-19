@@ -1,0 +1,44 @@
+# EK-TM4C123GXL LaunchPad: ADC0, ADC1 ve dahili sıcaklık sensörü (kart dosyasının ADC kısmı).
+# LaunchPad'de AIN pinlerine bağlı bir analog parça yok; girişleri test sistemi sürer.
+# DİKKAT: sysctl/nvic/timer port adları ilgili manifestlerden doğrulanmalı; buradakiler
+# 2026-12-18'de görülen adlardır (sysctl: adc_clk_en[i], adc_rst[i], piosc_hz). Zamanlayıcı
+# modeli henüz yok: 'timer0.adc_trigger' önerilen addır (V-26).
+components:
+  - { id: adc0, type: tm4c123_adc, params: { instance: 0 } }
+  - { id: adc1, type: tm4c123_adc, params: { instance: 1 } }
+
+connections:
+  # Bus pencereleri
+  - { from: bus.adc0, to: adc0.bus }            # 0x40038000, 4 KB
+  - { from: bus.adc1, to: adc1.bus }            # 0x40039000, 4 KB
+  # Saat ve reset (sysctl)
+  - { from: "sysctl.adc_clk_en[0]", to: adc0.clk_en }
+  - { from: "sysctl.adc_clk_en[1]", to: adc1.clk_en }
+  - { from: "sysctl.adc_rst[0]", to: adc0.rst }
+  - { from: "sysctl.adc_rst[1]", to: adc1.rst }
+  - { from: sysctl.piosc_hz, to: adc0.piosc_hz }
+  - { from: sysctl.piosc_hz, to: adc1.piosc_hz }
+  # cs0_clk_hz bağlı değil: PLL/25 = 16 MHz varsayılır (sysctl'de bu çıkış yok, README "Koordinasyon")
+  # Kesmeler (NVIC giriş = IRQ numarası)
+  - { from: "adc0.irq[0]", to: "nvic.irq[14]" }
+  - { from: "adc0.irq[1]", to: "nvic.irq[15]" }
+  - { from: "adc0.irq[2]", to: "nvic.irq[16]" }
+  - { from: "adc0.irq[3]", to: "nvic.irq[17]" }
+  - { from: "adc1.irq[0]", to: "nvic.irq[48]" }
+  - { from: "adc1.irq[1]", to: "nvic.irq[49]" }
+  - { from: "adc1.irq[2]", to: "nvic.irq[50]" }
+  - { from: "adc1.irq[3]", to: "nvic.irq[51]" }
+  # İki ADC arasında GSYNC
+  - { from: adc0.gsync_out, to: adc1.gsync_in }
+  - { from: adc1.gsync_out, to: adc0.gsync_in }
+  # Tetikler
+  - { from: gpioa.adc_trigger, to: "adc0.gpio_trig[0]" }   # B..F aynı şekilde [1..5]
+  - { from: timer0.adc_trigger, to: "adc0.timer_trig[0]" } # Timer0..5 -> [0..5], WTimer0..5 -> [6..11]
+  # Analog girişler: test sistemi (ör. potansiyometre, sensör modeli) sürer.
+  # AIN0 PE3, AIN1 PE2, AIN2 PE1, AIN3 PE0, AIN4 PD3, AIN5 PD2, AIN6 PD1, AIN7 PD0,
+  # AIN8 PE5, AIN9 PE4, AIN10 PB4, AIN11 PB5. ADC0 ve ADC1 aynı teli okur.
+  - { from: test.pot_pe3, to: "adc0.ain[0]" }
+  - { from: test.pot_pe3, to: "adc1.ain[0]" }
+  # Kırmık sıcaklığı (iki ADC ortak)
+  - { from: test.die_temp, to: adc0.die_temp }
+  - { from: test.die_temp, to: adc1.die_temp }

@@ -1,0 +1,19 @@
+name: ip_max10_adc_sample_store
+kind: peripheral
+description: >
+  MAX 10 Modular ADC core sample store: 64 slotluk sonuç belleği ve dizi sonu (EOP) kesmesi.
+model_level: behavioral
+implementation: { cpp_class: dt::fpga::max10::IpMax10AdcSampleStore, header: dt/fpga/max10/blocks.hpp, cmake_target: dt_fpga_max10 }
+params:
+  latency_ns: { type: number, unit: ns, default: 0, min: 0, source: MODEL }
+ports:
+  bus: { iface: bus, dir: target, protocol: tlm_lt, window_size: 512, optional: false }
+  irq: { iface: irq, dir: out, doc: "EOP & M_EOP (seviye)" }
+registers:
+  window_size: 512
+  list:
+    - { name: slot0, offset: 0x000, access: ro, source: "ADC, M-13", doc: "Slot k: 0x000 + 4k, 11:0 örnek" }
+    - { name: ier,   offset: 0x100, access: rw, reset: 1, source: "ADC, M-13", doc: "0 M_EOP" }
+    - { name: isr,   offset: 0x104, access: w1c, reset: 0, source: "ADC, M-13", doc: "0 EOP, 1 yazınca temizlenir" }
+example: |
+  - { id: adc_samples, type: ip_max10_adc_sample_store, base: 0x0800, irq: 1 }

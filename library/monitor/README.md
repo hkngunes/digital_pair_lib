@@ -1,0 +1,131 @@
+# library/monitor: canlı izleme
+
+Çalışan dijital ikizi, emülatörü yavaşlatmadan **ayrı bir süreçte** (başka çekirdeklerde) izler:
+
+| Pencere | Adres | İçerik |
+|---|---|---|
+| Kart | `/board` | Kartın üstten görünümü. SW1, SW2 ve RESET basılı tutuldukça basılıdır (RESET gerçekten resetler), RGB LED gerçekten yanar/söner (PWM ile kısılmış parlaklık dahil), başlık pinleri canlı seviye, seri konsol (yazılabilir) |
+| İşlemci | `/cpu` | Paket bacakları (64 bacak; seviye, yön, o anki fonksiyon) + işlemci modeline özel **CPU monitör aracı** (Cortex-M4F: R0-R15, xPSR, yığınlar, NVIC aktif/bekleyen, hata registerları, SysTick, FPU; PC ve registerlar ELF sembolüyle) |
+| Birimler | `/units` | Her birim ayrı sekmede: register'lar (alan alan çözülmüş), port sinyalleri, birimin kendi değerleri, UART konsolu, olaylar |
+
+Kurulum ve çalıştırma: `dijital-ikiz/README.md` bölüm 5.
+
+## Mimari
+
+```
+ dt_board_sim (çekirdek 0)                         dt_monitor.py (çekirdek 1..n)        tarayıcı
+ ┌───────────────────────────────┐   paylaşımlı    ┌──────────────────────────┐  HTTP   ┌──────────┐
+ │ kart modelleri (değişmez)     │   bellek        │ okur (seqlock), farkları │  SSE    │ Kart     │
+ │ dt::mon::Monitor              │ ─────────────▶  │ pencerelere iter         │ ──────▶ │ İşlemci  │
+ │  probe'lar: değerleri kopyalar│ ◀─────────────  │ komutları halkaya yazar  │ ◀────── │ Birimler │
+ │  komutları uygular, hızı ayarlar   komut halkası └──────────────────────────┘  POST   └──────────┘
+ └───────────────────────────────┘
+```
+
+* **Emülatör tarafı** (`src/monitor.cpp`): simülasyon zamanında her ~1 ms'de bir (duvar saatine göre
+  uyarlanır) komutlara bakar; duvar saatinde saniyede `sample_hz` kez tüm değerleri paylaşımlı belleğe
+  kopyalar. Kopya yan etkisizdir (register'lar TLM debug yoluyla, `RegTarget::peek` / `Port::peek`
+  ile okunur; FIFO boşalmaz, bayrak temizlenmez). `speed: 1` simülasyonu gerçek zamana kilitler.
+* **İzleme süreci** (`gui/dt_monitor.py`): yalnız Python standart kütüphanesi. Simülatörü başlatır
+  (Linux'ta çekirdek 0'a sabitler, kendini diğer çekirdeklere), belleği okur, pencereleri sunar.
+  "Güç: yeniden başlat" simülatörü kapatıp açar.
+* **Tarayıcı**: düz HTML/SVG/JS (`gui/web/`), kurulum yok. WSL2'de çalışan simülatöre Windows
+  tarayıcısından `http://localhost:8765` ile bağlanılır.
+
+Neden paylaşımlı bellek: emülatörün izleme için yaptığı tek iş bir bellek kopyası (~0.4 ms / örnek,
+2232 değer); soket ya da kuyruk yok, okuyan süreç ne kadar yavaş olursa olsun emülatör beklemez.
+Neden tarayıcı: Linux, WSL2 ve macOS'ta ek paket gerektirmez, sekmeler ve SVG çizimi hazır.
+
+## Modülerlik: üç katman, birbirini bilmez
+
+1. **Birim sözleşmesi** (`<birim>/monitor/`), birimin manifestinin yanında:
+   * `monitor.yaml`: birimin dışa açtığı değerler ve eylemler (sözleşme)
+   * `probe.cpp`: değerlerin C++ modelden nasıl okunacağı (`DT_MON_PROBE`); model koduna dokunmaz
+   * `view.js` (isteğe bağlı): pencere eklentisi; işlemcilerde **CPU monitör aracı** budur
+   İzleme çekirdeği, probe'un sözleşmedeki değerlerin tamamını ve yalnız onları sağladığını
+   başlangıçta denetler.
+2. **Genel probe'lar** (`src/probes.cpp`), birim kodu gerekmez:
+   * `registers`: manifestin `registers.list` listesindeki her register, kart dosyasındaki pencere
+     adresinden bus router'ın debug yoluyla
+   * `signals`: manifestteki her bağlı `signal/irq/clock/reset/analog` portu
+3. **Kart izleme dosyası** (`boards/<kart>.monitor.yaml`), kart dosyasının yanında: kartın nasıl
+   çizileceği, hangi bileşenin işlemci olduğu, sekme grupları, örnekleme hızı. Kart dosyası kartı
+   kurar, izleme dosyası izlemeyi; ikisi yalnız bileşen kimlikleriyle bağlıdır.
+
+Bugün sözleşmesi olan birimler: `cortex_m4f` (CPU aracı), `tm4c123_gpio_port`, `icdi_vcp` (konsol),
+`led`, `rgb_led`, `push_button`, `reset_button`. Diğer tüm TM4C123 birimleri register ve sinyal
+probe'larıyla otomatik izlenir.
+
+### Birim sözleşmesi biçimi (`<birim>/monitor/monitor.yaml`)
+
+```yaml
+type: cortex_m4f            # manifest name ile aynı
+tool: cpu                   # isteğe bağlı: bu birim işlemci penceresinin aracıdır
+plugin: view.js             # isteğe bağlı: pencere eklentisi (bu klasöre göre)
+values:
+  - { name: pc,  type: u32, group: core, fmt: hex, doc: "..." }
+  - { name: s,   type: u32, group: fpu, fmt: f32, count: 32 }          # s[0]..s[31]
+  - { name: state, type: u32, group: status, enum: [running, sleeping, lockup, halted] }
+  - { name: xpsr, type: u32, group: core, fmt: hex, fields: [{ name: N, lsb: 31, width: 1 }] }
+actions:                    # belge: komut "<id> <eylem> [argümanlar]"
+  - { name: press, doc: "..." }
+```
+
+`type`: `u32 | u64 | f64 | bool`; `fmt`: `hex | dec | bool | bin8 | f32`; `f64` için `unit`.
+
+### Yeni bir işlemci için CPU monitör aracı (ör. C28x / F28379D)
+
+1. `library/cpu/c28x/monitor/monitor.yaml`: C28x register'ları (ACC, XAR0-7, P, XT, ST0/ST1, IER/IFR ...).
+2. `library/cpu/c28x/monitor/probe.cpp`: `DT_MON_PROBE(c28x, ...)` ile `dt::cpu::c28x::Core` gözlem
+   API'sinden okur.
+3. `library/cpu/c28x/monitor/view.js`: `window.DT_PLUGINS.c28x = { mount(el, comp), update() }`.
+4. SoC bacak tablosu: `library/soc/f28379d/package/<paket>.yaml` (biçim: `soc/tm4c123/package/`).
+5. Kartın izleme dosyasında `cpu_view: { cpu: <id>, package: ..., gpio: {...} }`.
+6. `library/sim/CMakeLists.txt` `DT_UNITS` listesindeki birimlerin `monitor/*.cpp` dosyaları
+   kendiliğinden derlenir.
+
+## Kart izleme dosyası biçimi (`boards/<kart>.monitor.yaml`)
+
+| Bölüm | İçerik |
+|---|---|
+| `monitor` | `sample_hz` (pencere güncelleme, varsayılan 30), `speed` (1 = gerçek zaman, 0 = en hızlı), `tick_ms`, `levels` (olay penceresine düşen olay seviyeleri), `shm` (paylaşımlı bellek adı) |
+| `sample` | `only: [id...]` ya da `exclude: [id...]`: örneklenen bileşenler |
+| `board_view` | `size`, `pcb_color`, `items` (`usb, switch, led, chip, reset, button, rgb_led, crystal`; `comp:` ile canlı), `headers` (pin adları `Pxn` ise canlı) |
+| `cpu_view` | `cpu` (bileşen kimliği; araç tipinden seçilir), `package` (kütüphaneye göre bacak tablosu), `gpio` (port harfi -> bileşen) |
+| `units_view` | `groups` (sekme grupları), `consoles` (sekmeye konsol: `uart0: icdi`) |
+
+## Komutlar (izleme sürecinden emülatöre)
+
+`<id> <eylem> [arg]`: `sw1 press`, `sw1 release`, `sw1 click 0.2`, `sw_rst press`, `icdi send 68690d`
+(onaltılık bayt). `sim pause | resume | speed X | stop`. Pencere dışında da denenebilir:
+`curl -X POST -d '{"cmd":"sw1 click"}' localhost:8765/api/cmd`.
+
+## Paylaşımlı bellek düzeni
+
+`include/dt/mon/shm.hpp` (`Header`, 136 bayt, little-endian). Linux'ta `/dev/shm/dt_monitor_<kart>.shm`,
+diğerlerinde geçici klasör. Başlık, düzen (JSON: bileşenler, kanallar, halkalar, kart bağlantıları,
+izleme dosyası, paket), değerler (seqlock: `seq` tek iken yazılıyor), geçerlilik baytları, komut
+yuvaları (64 × 256 bayt; izleme süreci `cmd_head`, emülatör `cmd_tail` yazar), metin halkaları
+(her biri 8 bayt yazma konumu + 64 KB).
+
+## Hız ölçümü (2026-12-19, 4 çekirdekli bulut Linux, emülatör çekirdek 0'a sabit, 3 koşu ortancası)
+
+| Yük | Yalın | İzleme açık | İzleme + 3 pencere |
+|---|---|---|---|
+| Test yazılımı (3.36 s sim, işlemci hep meşgul) | 5.85 s | 5.87 s (örnekleme %1.0) | 6.14 s (+%5) |
+| Demo, 60 s sim, en hızlı (işlemci çoğunlukla WFI) | 2.14 s | 2.30 s | - |
+
+Ölçüm sırasında bulunan ve düzeltilen: bileşen başına olay seviyesi verildiğinde `Publisher::enabled`
+her çağrıda bir `std::map<std::string>` araması yapıyordu (bir koşunun ~%15'i). `dt/obs/hub.hpp` artık
+seviyeyi önbelleğe alıyor; izleme olmadan da daha hızlı.
+
+## Dosyalar
+
+| Yol | İçerik |
+|---|---|
+| `include/dt/mon/shm.hpp`, `src/shm.cpp` | Paylaşımlı bellek (POSIX mmap; Windows CreateFileMapping, denenmedi) |
+| `include/dt/mon/probe.hpp`, `src/probes.cpp` | Probe API, sözleşme denetimi, genel register/sinyal probe'ları |
+| `include/dt/mon/monitor.hpp`, `src/monitor.cpp` | Emülatör tarafı SystemC modülü |
+| `gui/dt_monitor.py` | İzleme süreci (başlatıcı + HTTP sunucu) |
+| `gui/web/` | Pencereler: `board.html`, `cpu.html`, `units.html`, `common.js`, `style.css` |
+| `tests/test_monitor.py` | Tümleşik test (ctest `monitor`): değerler, düğme, RESET, PWM, UART, duraklatma, HardFault |

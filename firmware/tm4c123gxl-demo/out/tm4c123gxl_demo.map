@@ -1,0 +1,163 @@
+
+Discarded input sections
+
+ .text          0x00000000        0x0 /tmp/ccUZdJIn.o
+ .data          0x00000000        0x0 /tmp/ccUZdJIn.o
+ .bss           0x00000000        0x0 /tmp/ccUZdJIn.o
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+FLASH            0x00000000         0x00040000         xr
+SRAM             0x20000000         0x00008000         xrw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+LOAD /tmp/ccUZdJIn.o
+LOAD /usr/lib/gcc/arm-none-eabi/13.2.1/thumb/v7e-m+fp/hard/libgcc.a
+
+.text           0x00000000      0xf60
+ *(.vectors)
+ .vectors       0x00000000      0x26c /tmp/ccUZdJIn.o
+ *(.text*)
+ .text.puts_    0x0000026c       0x38 /tmp/ccUZdJIn.o
+ .text.Timer0A_Handler
+                0x000002a4       0x28 /tmp/ccUZdJIn.o
+                0x000002a4                Timer0A_Handler
+ .text.UART0_Handler
+                0x000002cc       0x44 /tmp/ccUZdJIn.o
+                0x000002cc                UART0_Handler
+ .text.HardFault_Handler
+                0x00000310       0x18 /tmp/ccUZdJIn.o
+                0x00000310                HardFault_Handler
+ .text.Default_Handler
+                0x00000328        0x4 /tmp/ccUZdJIn.o
+                0x00000328                Default_Handler
+ .text.SysTick_Handler
+                0x0000032c      0x1ac /tmp/ccUZdJIn.o
+                0x0000032c                SysTick_Handler
+ .text.GPIOF_Handler
+                0x000004d8       0xf4 /tmp/ccUZdJIn.o
+                0x000004d8                GPIOF_Handler
+ .text.status   0x000005cc      0x180 /tmp/ccUZdJIn.o
+ .text.startup.main
+                0x0000074c      0x510 /tmp/ccUZdJIn.o
+                0x0000074c                main
+ .text.Reset_Handler
+                0x00000c5c       0x6c /tmp/ccUZdJIn.o
+                0x00000c5c                Reset_Handler
+ *(.rodata*)
+ .rodata.status.str1.4
+                0x00000cc8      0x262 /tmp/ccUZdJIn.o
+                                 0x36 (size before relaxing)
+ .rodata.main.str1.4
+                0x00000f2a      0x1cd /tmp/ccUZdJIn.o
+ .rodata.str1.4
+                0x00000f2a       0x62 /tmp/ccUZdJIn.o
+ *fill*         0x00000f2a        0x2 
+ .rodata.mn.0   0x00000f2c       0x10 /tmp/ccUZdJIn.o
+ .rodata.colour_names
+                0x00000f3c       0x1c /tmp/ccUZdJIn.o
+ .rodata.colours
+                0x00000f58        0x7 /tmp/ccUZdJIn.o
+                0x00000f60                        . = ALIGN (0x4)
+ *fill*         0x00000f5f        0x1 
+
+.glue_7         0x00000f60        0x0
+ .glue_7        0x00000f60        0x0 linker stubs
+
+.glue_7t        0x00000f60        0x0
+ .glue_7t       0x00000f60        0x0 linker stubs
+
+.vfp11_veneer   0x00000f60        0x0
+ .vfp11_veneer  0x00000f60        0x0 linker stubs
+
+.v4_bx          0x00000f60        0x0
+ .v4_bx         0x00000f60        0x0 linker stubs
+
+.iplt           0x00000f60        0x0
+ .iplt          0x00000f60        0x0 /tmp/ccUZdJIn.o
+
+.rel.dyn        0x00000f60        0x0
+ .rel.iplt      0x00000f60        0x0 /tmp/ccUZdJIn.o
+
+.ARM.exidx
+ *(.ARM.exidx*)
+
+.data           0x20000000        0x8 load address 0x00000f60
+                0x20000000                        _sdata = .
+ *(.data*)
+ .data.mode     0x20000000        0x4 /tmp/ccUZdJIn.o
+ .data.period_ms
+                0x20000004        0x4 /tmp/ccUZdJIn.o
+                0x20000008                        . = ALIGN (0x4)
+                0x20000008                        _edata = .
+                0x00000f60                        _sidata = LOADADDR (.data)
+
+.igot.plt       0x20000008        0x0 load address 0x00000f68
+ .igot.plt      0x20000008        0x0 /tmp/ccUZdJIn.o
+
+.bss            0x20000008       0x70 load address 0x00000f68
+                0x20000008                        _sbss = .
+ *(.bss*)
+ .bss.rx_buf    0x20000008       0x40 /tmp/ccUZdJIn.o
+ .bss.resc      0x20000048        0x4 /tmp/ccUZdJIn.o
+ .bss.tick_flag
+                0x2000004c        0x4 /tmp/ccUZdJIn.o
+ .bss.rx_tail   0x20000050        0x4 /tmp/ccUZdJIn.o
+ .bss.rx_head   0x20000054        0x4 /tmp/ccUZdJIn.o
+ .bss.presses2  0x20000058        0x4 /tmp/ccUZdJIn.o
+ .bss.presses1  0x2000005c        0x4 /tmp/ccUZdJIn.o
+ .bss.sw2_last  0x20000060        0x4 /tmp/ccUZdJIn.o
+ .bss.sw1_last  0x20000064        0x4 /tmp/ccUZdJIn.o
+ .bss.fault_demo
+                0x20000068        0x4 /tmp/ccUZdJIn.o
+ .bss.colour    0x2000006c        0x4 /tmp/ccUZdJIn.o
+ .bss.seconds   0x20000070        0x4 /tmp/ccUZdJIn.o
+ .bss.ms        0x20000074        0x4 /tmp/ccUZdJIn.o
+ *(COMMON)
+                0x20000078                        . = ALIGN (0x4)
+                0x20000078                        _ebss = .
+                0x20008000                        _estack = (ORIGIN (SRAM) + LENGTH (SRAM))
+OUTPUT(out/tm4c123gxl_demo.elf elf32-littlearm)
+LOAD linker stubs
+
+.debug_info     0x00000000      0xd5a
+ .debug_info    0x00000000      0xd5a /tmp/ccUZdJIn.o
+
+.debug_abbrev   0x00000000      0x33b
+ .debug_abbrev  0x00000000      0x33b /tmp/ccUZdJIn.o
+
+.debug_loclists
+                0x00000000      0x4e0
+ .debug_loclists
+                0x00000000      0x4e0 /tmp/ccUZdJIn.o
+
+.debug_aranges  0x00000000       0x68
+ .debug_aranges
+                0x00000000       0x68 /tmp/ccUZdJIn.o
+
+.debug_rnglists
+                0x00000000      0x200
+ .debug_rnglists
+                0x00000000      0x200 /tmp/ccUZdJIn.o
+
+.debug_line     0x00000000     0x1211
+ .debug_line    0x00000000     0x1211 /tmp/ccUZdJIn.o
+
+.debug_str      0x00000000      0x405
+ .debug_str     0x00000000      0x405 /tmp/ccUZdJIn.o
+                                0x443 (size before relaxing)
+
+.comment        0x00000000       0x26
+ .comment       0x00000000       0x26 /tmp/ccUZdJIn.o
+                                 0x27 (size before relaxing)
+
+.ARM.attributes
+                0x00000000       0x34
+ .ARM.attributes
+                0x00000000       0x34 /tmp/ccUZdJIn.o
+
+.debug_frame    0x00000000      0x14c
+ .debug_frame   0x00000000      0x14c /tmp/ccUZdJIn.o

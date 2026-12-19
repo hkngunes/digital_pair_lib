@@ -1,0 +1,385 @@
+
+BEGIN tm4c123gxl-tests version=1.0 variant=core
+INFO format: TEST <suite>.<case> PASS|FAIL|SKIP [detail] / GOLD / REG / VAL / SUMMARY / END
+INFO sysclk=80000000 pll_locked=1
+SUITE reset
+INFO software reset now (AIRCR.SYSRESETREQ); the program starts again
+
+BEGIN tm4c123gxl-tests version=1.0 variant=core
+INFO format: TEST <suite>.<case> PASS|FAIL|SKIP [detail] / GOLD / REG / VAL / SUMMARY / END
+INFO sysclk=80000000 pll_locked=1
+SUITE reset
+TEST reset.sw_then_watchdog PASS after SYSRESETREQ RESC=0x00000010 (SW bit 4)
+GOLD reset.resc_after_sw 0x00000010
+INFO watchdog 0 reset in 100 ms; the program starts again
+
+BEGIN tm4c123gxl-tests version=1.0 variant=core
+INFO format: TEST <suite>.<case> PASS|FAIL|SKIP [detail] / GOLD / REG / VAL / SUMMARY / END
+INFO sysclk=80000000 pll_locked=1
+SUITE reset
+GOLD reset.resc_after_wdt 0x00000008
+TEST reset.sw_then_watchdog PASS after watchdog RESC=0x00000008 (WDT0 bit 3)
+SUITE boot
+REG boot.RCC 0x400FE060 0x078E3AD1
+REG boot.RCC2 0x400FE070 0x07C06810
+REG boot.DSLPCLKCFG 0x400FE144 0x07800000
+REG boot.GPIOHBCTL 0x400FE06C 0x00000000
+REG boot.MOSCCTL 0x400FE07C 0x00000000
+VAL boot.RESC 0x00000008 (reset cause: bit0 EXT, 1 POR, 2 BOR, 3 WDT0, 4 SW, 5 WDT1)
+VAL boot.RIS_at_reset 0x00000000
+REG boot.PA_DIR 0x40004400 0x00000000
+REG boot.PA_AFSEL 0x40004420 0x00000003
+REG boot.PA_DEN 0x4000451C 0x00000003
+REG boot.PA_PUR 0x40004510 0x00000000
+REG boot.PA_PDR 0x40004514 0x00000000
+REG boot.PA_ODR 0x4000450C 0x00000000
+REG boot.PA_DR2R 0x40004500 0x000000FF
+REG boot.PA_PCTL 0x4000452C 0x00222211
+REG boot.PA_LOCK 0x40004520 0x00000001
+REG boot.PA_CR 0x40004524 0x000000FF
+REG boot.PA_AMSEL 0x40004528 0x00000000
+REG boot.PA_SLR 0x40004518 0x00000000
+REG boot.PB_DIR 0x40005400 0x00000000
+REG boot.PB_AFSEL 0x40005420 0x00000000
+REG boot.PB_DEN 0x4000551C 0x00000000
+REG boot.PB_PUR 0x40005510 0x00000000
+REG boot.PB_PDR 0x40005514 0x00000000
+REG boot.PB_ODR 0x4000550C 0x00000000
+REG boot.PB_DR2R 0x40005500 0x000000FF
+REG boot.PB_PCTL 0x4000552C 0x00003300
+REG boot.PB_LOCK 0x40005520 0x00000001
+REG boot.PB_CR 0x40005524 0x000000FF
+REG boot.PB_AMSEL 0x40005528 0x00000000
+REG boot.PB_SLR 0x40005518 0x00000000
+REG boot.PC_DIR 0x40006400 0x00000000
+REG boot.PC_AFSEL 0x40006420 0x0000000F
+REG boot.PC_DEN 0x4000651C 0x0000000F
+REG boot.PC_PUR 0x40006510 0x0000000F
+REG boot.PC_PDR 0x40006514 0x00000000
+REG boot.PC_ODR 0x4000650C 0x00000000
+REG boot.PC_DR2R 0x40006500 0x000000FF
+REG boot.PC_PCTL 0x4000652C 0x00001111
+REG boot.PC_LOCK 0x40006520 0x00000001
+REG boot.PC_CR 0x40006524 0x000000F0
+REG boot.PC_AMSEL 0x40006528 0x00000000
+REG boot.PC_SLR 0x40006518 0x00000000
+REG boot.PD_DIR 0x40007400 0x00000000
+REG boot.PD_AFSEL 0x40007420 0x00000000
+REG boot.PD_DEN 0x4000751C 0x00000000
+REG boot.PD_PUR 0x40007510 0x00000000
+REG boot.PD_PDR 0x40007514 0x00000000
+REG boot.PD_ODR 0x4000750C 0x00000000
+REG boot.PD_DR2R 0x40007500 0x000000FF
+REG boot.PD_PCTL 0x4000752C 0x00000000
+REG boot.PD_LOCK 0x40007520 0x00000001
+REG boot.PD_CR 0x40007524 0x0000007F
+REG boot.PD_AMSEL 0x40007528 0x00000000
+REG boot.PD_SLR 0x40007518 0x00000000
+REG boot.PE_DIR 0x40024400 0x00000000
+REG boot.PE_AFSEL 0x40024420 0x00000000
+REG boot.PE_DEN 0x4002451C 0x00000000
+REG boot.PE_PUR 0x40024510 0x00000000
+REG boot.PE_PDR 0x40024514 0x00000000
+REG boot.PE_ODR 0x4002450C 0x00000000
+REG boot.PE_DR2R 0x40024500 0x0000003F
+REG boot.PE_PCTL 0x4002452C 0x00000000
+REG boot.PE_LOCK 0x40024520 0x00000001
+REG boot.PE_CR 0x40024524 0x0000003F
+REG boot.PE_AMSEL 0x40024528 0x00000000
+REG boot.PE_SLR 0x40024518 0x00000000
+REG boot.PF_DIR 0x40025400 0x0000000E
+REG boot.PF_AFSEL 0x40025420 0x00000000
+REG boot.PF_DEN 0x4002551C 0x0000000E
+REG boot.PF_PUR 0x40025510 0x00000000
+REG boot.PF_PDR 0x40025514 0x00000000
+REG boot.PF_ODR 0x4002550C 0x00000000
+REG boot.PF_DR2R 0x40025500 0x0000001F
+REG boot.PF_PCTL 0x4002552C 0x00000000
+REG boot.PF_LOCK 0x40025520 0x00000001
+REG boot.PF_CR 0x40025524 0x0000001E
+REG boot.PF_AMSEL 0x40025528 0x00000000
+REG boot.PF_SLR 0x40025518 0x00000000
+TEST boot.reset_values PASS GPIOF.LOCK=0x1 GPIOF.CR=0x1E GPIOC.CR=0xF0
+REG boot.DID0 0x400FE000 0x10050102
+REG boot.DID1 0x400FE004 0x10A1606E
+REG boot.DC0 0x400FE008 0x007F007F
+REG boot.DC1 0x400FE010 0x13332FFF
+REG boot.DC2 0x400FE014 0x00000000
+REG boot.DC3 0x400FE018 0x00000000
+REG boot.DC4 0x400FE01C 0x00000000
+REG boot.SYSPROP 0x400FE14C 0x00000001
+REG boot.BOOTCFG 0x400FE1D0 0xFFFFFFFE
+REG boot.USER_REG0 0x400FE1E0 0xFFFFFFFF
+REG boot.FSIZE 0x400FDFC0 0x0000007F
+REG boot.SSIZE 0x400FDFC4 0x0000007F
+REG boot.PPWD 0x400FE300 0x00000003
+REG boot.PPTIMER 0x400FE304 0x0000003F
+REG boot.PPGPIO 0x400FE308 0x0000003F
+REG boot.PPDMA 0x400FE30C 0x00000001
+REG boot.PP4 0x400FE310 FAULT
+REG boot.PPHIB 0x400FE314 0x00000001
+REG boot.PPUART 0x400FE318 0x000000FF
+REG boot.PPSSI 0x400FE31C 0x0000000F
+REG boot.PPI2C 0x400FE320 0x0000000F
+REG boot.PP9 0x400FE324 FAULT
+REG boot.PPUSB 0x400FE328 0x00000001
+REG boot.PP11 0x400FE32C FAULT
+REG boot.PP12 0x400FE330 FAULT
+REG boot.PPCAN 0x400FE334 0x00000003
+REG boot.PPADC 0x400FE338 0x00000003
+REG boot.PPACMP 0x400FE33C 0x00000001
+REG boot.PPPWM 0x400FE340 0x00000003
+REG boot.PPQEI 0x400FE344 0x00000003
+REG boot.PP18 0x400FE348 FAULT
+REG boot.PP19 0x400FE34C FAULT
+REG boot.PP20 0x400FE350 FAULT
+REG boot.PP21 0x400FE354 FAULT
+REG boot.PPEEPROM 0x400FE358 0x00000001
+REG boot.PPWTIMER 0x400FE35C 0x0000003F
+REG boot.CPUID 0xE000ED00 0x410FC241
+REG boot.ID_PFR0 0xE000ED40 0x00000030
+REG boot.ID_ISAR0 0xE000ED60 0x01101110
+REG boot.MPU_TYPE 0xE000ED90 0x00000800
+REG boot.ICTR 0xE000E004 0x00000004
+REG boot.STK_CALIB 0xE000E01C 0x00000000
+REG boot.MVFR0 0xE000EF40 0x10110021
+REG boot.MVFR1 0xE000EF44 0x11000011
+REG boot.FPCCR 0xE000EF34 0xC0000018
+REG boot.FPDSCR 0xE000EF3C 0x00000000
+REG boot.CCR 0xE000ED14 0x00000200
+REG boot.AIRCR 0xE000ED0C 0xFA050000
+TEST boot.ids PASS DID0=0x10050102 DID1=0x10A1606E CPUID=0x410FC241
+SUITE core
+GOLD core.ACTLR 0x00000002
+TEST core.actlr PASS
+GOLD core.alu_hash 0x99198574
+TEST core.alu_golden PASS got=0x99198574 exp=0x99198574
+GOLD core.apsr_flags 0x000004F3
+TEST core.apsr_flags PASS got=0x000004F3 exp=0x000004F3
+TEST core.div_by_zero PASS udiv/0=0 sdiv(min,-1)=0x80000000
+TEST core.unaligned PASS ldr=0x55443322 ldrh=0x5544
+GOLD core.div0_cfsr 0x02000000
+TEST core.div0_trap PASS faulted=1 cfsr=0x02000000
+GOLD core.udf_cfsr 0x00010000
+TEST core.udf_fault PASS faulted=1 cfsr=0x00010000
+TEST core.svc PASS r0=42 num=42
+TEST core.pendsv PASS hits=1
+GOLD core.preempt_order 0x4C486C4D
+TEST core.nvic_preempt PASS order=LHlM basepri=1
+GOLD core.load_readback 0x0001387F
+TEST core.systick_irq PASS hits=20 loops=177687 ctrl=0x10007
+TEST core.vtor_relocate PASS hits=1 vtor=0x20000C00
+TEST core.ldrex_strex PASS strex1=0 strex2=1 word=6
+TEST core.control_psp PASS control=0x6 sp_psp=0x20000968
+GOLD core.ipr_ff 0x000000E0
+GOLD core.shpr3_systick_ff 0x000000E0
+TEST core.prio_bits PASS ipr=0xE0 (3 priority bits expected)
+GOLD core.iser0 0xFFFFFFFF
+GOLD core.iser1 0xFFFFFFFF
+GOLD core.iser2 0xFFFFFFFF
+GOLD core.iser3 0xFFFFFFFF
+GOLD core.iser4 0x000007FF
+TEST core.nvic_lines PASS iser4=0x000007FF
+GOLD core.gated_cfsr 0x00008200
+GOLD core.gated_bfar 0x4000E018
+TEST core.gated_periph_fault PASS faulted=1 cfsr=0x00008200 bfar=0x4000E018
+GOLD core.beyond_flash_faulted 0x00000001
+GOLD core.beyond_flash_cfsr 0x00008200
+TEST core.beyond_flash PASS faulted=1
+VAL core.cyccnt_100us 8044 (expect ~8000)
+TEST core.dwt_cyccnt PASS delta=8044
+SUITE fpu
+GOLD fpu.r00 0x3FB504F3
+GOLD fpu.r01 0x3EAAAAAB
+GOLD fpu.r02 0x411ECBE4
+GOLD fpu.r03 0x411ECBE4
+GOLD fpu.r04 0x00000047
+GOLD fpu.r05 0x7F800000
+GOLD fpu.r06 0x0000001C
+GOLD fpu.r07 0x7FC00000
+GOLD fpu.r08 0x7F800000
+GOLD fpu.r09 0x7FC00000
+GOLD fpu.r10 0x00000003
+GOLD fpu.r11 0x00000C45
+GOLD fpu.r12 0xCCEB79A3
+GOLD fpu.r13 0x0003243F
+GOLD fpu.r14 0x3EAAAAAB
+GOLD fpu.r15 0xFFFFFFFE
+GOLD fpu.r16 0x3EAAAAAB
+GOLD fpu.r17 0xFFFFFFFE
+GOLD fpu.r18 0x3EAAAAAA
+GOLD fpu.r19 0xFFFFFFFD
+GOLD fpu.r20 0x3EAAAAAA
+GOLD fpu.r21 0xFFFFFFFE
+GOLD fpu.r22 0x00000000
+GOLD fpu.r23 0x7FC00000
+GOLD fpu.r24 0x03000080
+GOLD fpu.r25 0x7FC12345
+GOLD fpu.r26 0x3FB3EF7F
+GOLD fpu.r27 0x0000001C
+TEST fpu.golden PASS 28 results
+VAL fpu.isr_hits 116
+GOLD fpu.work_result 0x4C2A01CA
+TEST fpu.lazy_stacking PASS ref=0x4C2A01CA got=0x4C2A01CA hits=116 fpscr=0x00000010
+SUITE sysctl
+REG sysctl.RCC 0x400FE060 0x078E3D50
+REG sysctl.RCC2 0x400FE070 0xC1004000
+REG sysctl.PLLFREQ0 0x400FE160 0x00000032
+REG sysctl.PLLFREQ1 0x400FE164 0x00000001
+REG sysctl.PLLSTAT 0x400FE168 0x00000001
+TEST sysctl.pll_80mhz PASS sysclk=80000000
+VAL sysctl.sysclk_est_hz 80000599 (PIOSC ticks 800331 in 50 ms)
+TEST sysctl.clock_vs_piosc PASS est=80000599 expected=80000000 +-3%
+GOLD sysctl.tailr_after_sr 0xFFFFFFFF
+TEST sysctl.periph_ready_reset PASS wrote=0x1234 after_sr=0xFFFFFFFF pr_off=0
+SUITE mem
+TEST mem.sram_march PASS bad_index=-1 word0=0x34561278
+TEST mem.bitband_sram PASS v1=0x80000021 v2=0x80000001
+TEST mem.bitband_periph PASS dir set=0x1E clr=0x0E
+GOLD mem.and_rule 0xC0DE0000
+VAL mem.erase_us 12000
+VAL mem.word_write_us 30
+REG mem.FCRIS 0x400FD00C 0x00000402
+TEST mem.flash_erase_program PASS erase=1 write=1 bufwrite=1 and_rule=0xC0DE0000
+GOLD mem.faulted 0x00000001
+GOLD mem.readback 0xFFFFFFFF
+TEST mem.flash_direct_store PASS faulted=1 readback=0xFFFFFFFF
+VAL mem.boot_count 1 (1 = first run after a full erase)
+TEST mem.flash_persist PASS boot_count=1 log_consistent=1
+REG mem.EESIZE 0x400AF000 0x00200200
+REG mem.EEPROMPP 0x400AFFC0 0x0000001F
+TEST mem.eeprom_init PASS eesize=0x00200200 eesupp=0x00000000
+GOLD mem.offset_after_16 0x00000000
+VAL mem.word_write_us 50
+TEST mem.eeprom_rw PASS offset_after_16=0
+VAL mem.boot_count 1 (EEPROM block 1 survives reflashing)
+TEST mem.eeprom_persist PASS count=1
+VAL mem.ROM_APITABLE 0x00000000
+TEST mem.rom_table PASS readable
+SUITE gpio
+GOLD gpio.masked_a 0x00000002
+GOLD gpio.masked_b 0x00000006
+GOLD gpio.masked_read 0x00000004
+TEST gpio.led_masked_data PASS a=0x2 b=0x6 m=0x4
+TEST gpio.led_sequence PASS red, green, blue shown for 250 ms each (check by eye)
+GOLD gpio.pur_while_locked 0x00000000
+GOLD gpio.lock_before 0x00000001
+GOLD gpio.lock_open 0x00000000
+GOLD gpio.cr_open 0x0000001F
+GOLD gpio.lock_again 0x00000001
+TEST gpio.commit_protect_pf0 PASS pur_locked=0 lock=1/0 cr=0x1F
+GOLD gpio.idle_level 0x00000011
+TEST gpio.buttons_idle PASS PF4/PF0=0x11 (0x11 = both released; hold no button now)
+GOLD gpio.pur_after_pdr 0x00000000
+GOLD gpio.level_pulldown 0x00000000
+GOLD gpio.pdr_after_pur 0x00000000
+TEST gpio.pur_pdr_exclusive PASS pur=0x0 pdr=0x10 level=0x0
+GOLD gpio.rise 0x00000001
+GOLD gpio.fall_extra 0x00000000
+GOLD gpio.both_edges 0x00000002
+TEST gpio.edge_interrupt PASS rising=1 after_falling=1 both=2
+TEST gpio.jumper_detect SKIP no jumpers PE1-PC5 / PE2-PC6 (optional)
+SUITE uart
+REG uart.IBRD 0x4000C024 0x0000002B
+REG uart.FBRD 0x4000C028 0x0000001A
+REG uart.LCRH 0x4000C02C 0x00000070
+REG uart.CTL 0x4000C030 0x00000301
+REG uart.IFLS 0x4000C034 0x00000012
+REG uart.PP 0x4000CFC0 0x00000003
+REG uart.PeriphID0 0x4000CFE0 0x00000060
+REG uart.PeriphID1 0x4000CFE4 0x00000000
+REG uart.PeriphID2 0x4000CFE8 0x00000018
+REG uart.PeriphID3 0x4000CFEC 0x00000001
+REG uart.PCellID0 0x4000CFF0 0x0000000D
+REG uart.PCellID1 0x4000CFF4 0x000000F0
+REG uart.PCellID2 0x4000CFF8 0x00000005
+REG uart.PCellID3 0x4000CFFC 0x000000B1
+TEST uart.uart0_config PASS IBRD=43 FBRD=26
+GOLD uart.fr_rx_full 0x000000C0
+GOLD uart.fr_after_drain 0x00000090
+TEST uart.uart1_loopback PASS fr_full=0xC1 fr_empty=0x91
+GOLD uart.ris_oe 0x00000001
+GOLD uart.first_char 0x00000061
+TEST uart.uart1_overrun PASS ris=0x430 first=0x61 rsr=0x8
+GOLD uart.break_dr 0x00000D00
+TEST uart.uart1_break PASS dr=0xD00 (BE=bit10 FE=bit8)
+GOLD uart.rx_irq_hits 0x00000001
+GOLD uart.rt_irq_hits 0x00000001
+TEST uart.uart1_rx_irq PASS received=11 rx_irqs=1 timeout_irqs=1
+SUITE timer
+REG timer.T0_CFG 0x40030000 0x00000000
+REG timer.T0_TAMR 0x40030004 0x00000000
+REG timer.T0_CTL 0x4003000C 0x00000000
+REG timer.T0_TAILR 0x40030028 0xFFFFFFFF
+REG timer.T0_TBILR 0x4003002C 0x0000FFFF
+REG timer.T0_TAR 0x40030048 0xFFFFFFFF
+REG timer.T0_PP 0x40030FC0 0x00000000
+REG timer.WT0_TAILR 0x40036028 0xFFFFFFFF
+REG timer.WT0_PP 0x40036FC0 0x00000001
+TEST timer.reset_values PASS T0_TAILR=0xFFFFFFFF
+VAL timer.irqs_in_50ms 50
+TEST timer.timer0_periodic_irq PASS irqs=50 expected 50
+VAL timer.ticks timer=1600720 systick=1600722
+TEST timer.timer1_vs_systick PASS timer=1600720 systick=1600722
+GOLD timer.ctl_after 0x00000000
+GOLD timer.tar_after 0x00001388
+TEST timer.timer0_oneshot PASS fired=1 ctl=0x0 tar=0x1388 again=0
+VAL timer.irqs_in_50ms 50
+TEST timer.timer1_16bit_prescaler PASS irqs=50 expected 50
+VAL timer.ticks timer=800402 systick=800406 high=15->15
+TEST timer.wtimer0_64bit PASS timer=800402 systick=800406 high=0xF
+REG timer.WDT0_LOAD_reset 0x40000000 0xFFFFFFFF
+REG timer.WDT0_CTL_reset 0x40000008 0x00000000
+GOLD timer.lock_after_relock 0x00000001
+VAL timer.irqs_in_55ms 5 (first value 0x000C34FC)
+TEST timer.watchdog0_irq PASS irqs=5 expected 5 lock=1
+SUITE adc
+REG adc.PP 0x40038FC0 0x00B020C7
+REG adc.PC 0x40038FC4 0x00000007
+REG adc.ACTSS_reset 0x40038000 0x00000000
+REG adc.SSPRI_reset 0x40038020 0x00003210
+TEST adc.init PASS
+VAL adc.temp_raw 2027
+VAL adc.temp_c_x10 251 (25.1 C)
+TEST adc.temp_sensor PASS raw=2027 temp=25.1 C (expect 5..85)
+GOLD adc.fifo_count 0x00000002
+TEST adc.seq0_two_steps PASS count=2 values=2027,2027
+VAL adc.ain0_pe3_raw 0 (floating unless PE3 is wired)
+TEST adc.ain0_pe3 PASS converted=1
+SUITE ssi
+REG ssi.SSI0_CR0_reset 0x40008000 0x00000000
+REG ssi.SSI0_SR_reset 0x4000800C 0x00000003
+REG ssi.SSI0_PeriphID0 0x40008FE0 0x00000022
+GOLD ssi.sr_after_8 0x0000000F
+TEST ssi.ssi0_spi_8bit_loopback PASS sr_after_8=0x0F
+TEST ssi.ssi0_spi_mode3_12bit PASS sr=0x07
+GOLD ssi.sr_after_4 0x00000007
+TEST ssi.ssi1_ti_16bit_loopback PASS sr_after_4=0x07
+SUITE i2c
+REG i2c.MCR_reset 0x40020020 0x00000000
+REG i2c.MTPR_reset 0x4002000C 0x00000001
+REG i2c.PP 0x40020FC0 0x00000001
+GOLD i2c.mcs_after_read 0x00000020
+TEST i2c.i2c0_loopback PASS write=1 (rx A5 5A 00 FF) read=1 got=0xC3 mcs=0x20
+GOLD i2c.mcs_nack 0x00000006
+TEST i2c.i2c0_address_nack PASS mcs=0x26 (ERROR|ADRACK expected)
+SUITE pwm
+REG pwm.PP 0x40029FC0 0x00000314
+REG pwm.GEN2_LOAD_reset 0x400290D0 0x00000000
+VAL pwm.irqs_in_50ms 50 count 39991->38508
+TEST pwm.pwm1_gen2_pf1 PASS irqs=50 expected 50, counter 39991->38508
+SUITE qei
+REG qei.CTL_reset 0x4002C000 0x00000000
+REG qei.MAXPOS_reset 0x4002C00C 0x00000000
+REG qei.LOAD_reset 0x4002C010 0x00000000
+GOLD qei.pos_readback 0x0000007B
+TEST qei.qei0_registers PASS pos=123 max=999 time 79998->75990
+TEST qei.qei1_jumper_quadrature SKIP no jumpers PE1-PC5 / PE2-PC6 (optional)
+SUITE interactive
+PROMPT press SW1 (left, PF4) within 4 s
+TEST interactive.sw1_press PASS pressed
+PROMPT press SW2 (right, PF0) within 4 s
+TEST interactive.sw2_press PASS pressed
+SUMMARY pass=68 fail=0 skip=2 gold=249 unexpected_irq=0
+GOLDCRC 0x7472FF92
+END PASS

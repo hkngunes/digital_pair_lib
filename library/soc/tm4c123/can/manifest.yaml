@@ -1,0 +1,92 @@
+# library/soc/tm4c123/can/manifest.yaml
+# Şema: library/common/manifest.schema.json
+# "source": SVD = TI TM4C123GH6PM SVD (tm4c123x 0.9.2 crate), TW = TivaWare hw_can.h / driverlib can.c,
+# MEM = veri sayfası bölüm 17 (CAN) hafızadan, PDF ile doğrulanmadı, C-n = model varsayımı
+# (VERI_SAYFASI_NOTLARI.md), MODEL = modelin kendi özelliği.
+name: tm4c123_can
+kind: peripheral
+description: >
+  TM4C123GH6PM CAN denetleyicisi (CAN0/CAN1, Bosch C_CAN türevi). 32 mesaj nesnesi, IF1/IF2
+  arayüz register'ları ile erişim, sistem saatinden bit zamanlaması (BRP + BRPE, TSEG1/TSEG2),
+  maske ile kabul filtresi, FIFO zinciri (EOB), uzak çerçeve otomatik yanıtı, TEC/REC hata
+  sayaçları, error warning/passive, bus-off ve kurtarma, loopback/silent test modları, NVIC
+  kesmesi. Çerçeve seviyesinde genel CAN hattına (can_bus) bağlanır.
+part_numbers: [TM4C123GH6PM, TM4C123GH6PMI]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::can::Can
+  core_class: dt::soc::tm4c123::can::Core
+  header: dt/soc/tm4c123/can/can_sc.hpp
+  cmake_target: dt_tm4c123_can_sc
+
+params:
+  index:             { type: integer, default: 0, min: 0, max: 1, source: SVD,
+                       doc: "0 = CAN0 (0x40040000, IRQ 39), 1 = CAN1 (0x40041000, IRQ 40)" }
+  sysclk_hz:         { type: number, unit: Hz, default: 16000000, min: 0, source: MEM,
+                       doc: "sysclk_hz portu bağlı değilse. CAN modül saati = sistem saati" }
+  bitrate_tolerance: { type: number, default: 0.01, min: 0, max: 0.1, source: C-3,
+                       doc: "Alıcının kabul ettiği göreli bit süresi farkı; fazlası hata bayrağı (stuff)" }
+  reserved_access:   { type: string, enum: [raz, fault], default: raz, source: C-11,
+                       doc: "Ayrılmış ofset: raz = 0 okunur/yazma yok sayılır; fault = ADDRESS_ERROR" }
+
+ports:
+  bus:       { iface: bus, dir: target, protocol: tlm_lt, window_size: 4096, optional: false,
+               doc: "Register penceresi (B1..B8). transport_dbg yalnız okur, CANSTS okuması kesmeyi silmez" }
+  irq:       { iface: irq, dir: out, doc: "CTL.IE ve CANINT != 0 iken yüksek (I1). NVIC 39 = CAN0, 40 = CAN1" }
+  sysclk_hz: { iface: clock, dir: in, unit: Hz, doc: "sysctl.sysclk_hz (C1)" }
+  clk_en:    { iface: signal, dir: in, doc: "sysctl.can_clk_en[n] (RCGCCAN, C2). false iken erişim GENERIC_ERROR. Bağlı değilse açık" }
+  reset:     { iface: reset, dir: in, doc: "sysctl.can_rst[n] (SRCAN, C3). Mesaj RAM'i silinmez [C-1]" }
+  can_tx:    { iface: bus, dir: initiator, protocol: can_frame, doc: "Düğüm -> hat (Offer/Withdraw), can_bus.nodes'a (K7, K8)" }
+  can_rx:    { iface: bus, dir: target, protocol: can_frame, doc: "Hat -> düğüm (Query/FrameStart/FrameEnd), can_bus.to_nodes'tan (K7, K8)" }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: CANCTL,     offset: 0x000, reset: 0x1,    access: rw, source: "SVD, MEM", doc: "TEST 7, CCE 6, DAR 5, EIE 3, SIE 2, IE 1, INIT 0" }
+    - { name: CANSTS,     offset: 0x004, reset: 0,      access: rw, source: SVD, doc: "BOFF 7, EWARN 6, EPASS 5 (ro); RXOK 4, TXOK 3, LEC 2:0 (yazılabilir). Okuma durum kesmesini siler" }
+    - { name: CANERR,     offset: 0x008, reset: 0,      access: ro, source: SVD, doc: "RP 15, REC 14:8, TEC 7:0" }
+    - { name: CANBIT,     offset: 0x00C, reset: 0x2301, access: rw, source: "SVD, MEM", doc: "TSEG2 14:12, TSEG1 11:8, SJW 7:6, BRP 5:0. Yalnız INIT=CCE=1 iken yazılır" }
+    - { name: CANINT,     offset: 0x010, reset: 0,      access: ro, source: SVD, doc: "0x8000 durum kesmesi, 1..32 en düşük numaralı bekleyen nesne" }
+    - { name: CANTST,     offset: 0x014, reset: 0,      access: rw, source: SVD, doc: "RX 7 (ro), TX 6:5, LBACK 4, SILENT 3, BASIC 2. Yalnız CTL.TEST=1 iken" }
+    - { name: CANBRPE,    offset: 0x018, reset: 0,      access: rw, source: SVD, doc: "BRPE 3:0 (ön bölücü bit 9:6)" }
+    - { name: CANIF1CRQ,  offset: 0x020, reset: 0x1,    access: rw, source: "SVD, MEM", doc: "BUSY 15 (hep 0, C-2), MNUM 5:0; yazma aktarımı başlatır" }
+    - { name: CANIF1CMSK, offset: 0x024, reset: 0,      access: rw, source: SVD, doc: "WRNRD 7, MASK 6, ARB 5, CONTROL 4, CLRINTPND 3, NEWDAT/TXRQST 2, DATAA 1, DATAB 0" }
+    - { name: CANIF1MSK1, offset: 0x028, reset: 0xFFFF, access: rw, source: "SVD, MEM" }
+    - { name: CANIF1MSK2, offset: 0x02C, reset: 0xFFFF, access: rw, source: "SVD, MEM", doc: "MXTD 15, MDIR 14, IDMSK 12:0" }
+    - { name: CANIF1ARB1, offset: 0x030, reset: 0,      access: rw, source: SVD }
+    - { name: CANIF1ARB2, offset: 0x034, reset: 0,      access: rw, source: SVD, doc: "MSGVAL 15, XTD 14, DIR 13, ID 12:0 (11 bitlik ID 12:2'de)" }
+    - { name: CANIF1MCTL, offset: 0x038, reset: 0,      access: rw, source: SVD, doc: "NEWDAT 15, MSGLST 14, INTPND 13, UMASK 12, TXIE 11, RXIE 10, RMTEN 9, TXRQST 8, EOB 7, DLC 3:0" }
+    - { name: CANIF1DA1..DB2, offset: 0x03C, reset: 0,  access: rw, source: SVD, doc: "0x03C, 0x040, 0x044, 0x048: veri baytları 0-1, 2-3, 4-5, 6-7" }
+    - { name: CANIF2CRQ..DB2, offset: 0x080, access: rw, source: SVD, doc: "IF1 ile aynı yerleşim, 0x080..0x0A8" }
+    - { name: CANTXRQ1,   offset: 0x100, reset: 0,      access: ro, source: SVD, doc: "Nesne 1-16 TXRQST; TXRQ2 0x104 nesne 17-32" }
+    - { name: CANNWDA1,   offset: 0x120, reset: 0,      access: ro, source: SVD, doc: "NEWDAT; NWDA2 0x124" }
+    - { name: CANMSG1INT, offset: 0x140, reset: 0,      access: ro, source: SVD, doc: "INTPND; MSG2INT 0x144" }
+    - { name: CANMSG1VAL, offset: 0x160, reset: 0,      access: ro, source: SVD, doc: "MSGVAL; MSG2VAL 0x164" }
+
+test_hooks:
+  - "core().read(off, t_ps) / write(off, v, t_ps) / peek(off)   # SystemC'siz çekirdek"
+  - "core().attach(BusCore&, name)   # SystemC'siz hatta bağla (çekirdek testleri)"
+  - "core().tec(), rec(), sts(), int_id(), bitrate(), object(n), frames_sent(), frames_received()"
+  - "can_bus: add_test_node, send, on_frame, core().inject_error(FrameError, n)"
+  - "set_event_sink(fn)"
+
+events: [tx_frame, rx_frame, rx_filtered, msg_lost, remote_request, tx_error, rx_error, bitrate_mismatch,
+         arbitration_lost, error_warning, error_passive, error_active, bus_off, bus_off_recovery_start,
+         bus_off_recovered, bit_timing, invalid_bit_timing, init, config_ignored, unsupported_feature,
+         invalid_message_number, if_transfer, register_write, irq_change, clock_change, access_clock_gated, reset]
+
+verification:
+  sources: "SVD (ofset, bit, taban, IRQ); TivaWare hw_can.h ve driverlib can.c (register dizileri, CANInit/CANBitRateSet/CANMessageSet/Get davranışı)"
+  not_verified: "Veri sayfası PDF'i (SPMS376E bölüm 17) okunamadı: MEM ve C-n maddeleri. TivaWare can.c ile host testi (tests/test_tivaware.cpp) yazıldı ama bu ortamda çalıştırılmadı"
+  not_modelled: "Basic mod, CANnTX pin denetimi (TST.TX), sinyal seviyesi CANnTX/CANnRX, bit içi senkronizasyon (SJW), IF BUSY süresi, mesaj RAM'inde FIFO dışı ayrıntılar"
+  tests: "tests/test_core.cpp (16 test), tests/test_sc.cpp (SystemC senaryosu), tests/test_tivaware.cpp (isteğe bağlı)"
+
+example: |
+  - id: can0
+    type: tm4c123_can
+    params: { index: 0 }
+  - id: canbus
+    type: can_bus
+  # bağlantılar: bus.can0 (0x40040000, 4 KB) -> can0.bus, can0.irq -> nvic.irq[39],
+  # sysctl.sysclk_hz -> can0.sysclk_hz, sysctl.can_clk_en[0] -> can0.clk_en, sysctl.can_rst[0] -> can0.reset,
+  # can0.can_tx -> canbus.nodes, canbus.to_nodes -> can0.can_rx

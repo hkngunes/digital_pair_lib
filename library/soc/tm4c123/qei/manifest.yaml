@@ -1,0 +1,82 @@
+# library/soc/tm4c123/qei/manifest.yaml
+# Şema: library/common/manifest.schema.json
+# "source": HDR = TivaWare tm4c123gh6pm.h, DRV = TivaWare driverlib qei.c, PIN = pin_map.h,
+# Q-n = model varsayımı (VERI_SAYFASI_NOTLARI.md), MODEL = modelin kendi özelliği.
+name: tm4c123_qei
+kind: peripheral
+description: >
+  TM4C123GH6PM kuadratür enkoder arayüzü (QEI0 / QEI1). PhA/PhB/IDX girişleri, giriş filtresi,
+  ters çevirme ve takas, kuadratür (x2 / x4) ya da saat/yön kod çözme, konum tümleyici
+  (MAXPOS sarması, indeksle sıfırlama), yön, faz hatası, hız yakalama (ön bölücü, zamanlayıcı,
+  COUNT -> SPEED) ve kesmeler (indeks, zamanlayıcı, yön, hata).
+part_numbers: [TM4C123GH6PM, TM4C123GH6PMI]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::qei::Qei
+  core_class: dt::soc::tm4c123::qei::Core
+  header: dt/soc/tm4c123/qei/qei_sc.hpp
+  cmake_target: dt_tm4c123_qei_sc
+
+params:
+  index:           { type: integer, default: 0, min: 0, max: 1, source: HDR,
+                     doc: "0 = QEI0 0x4002C000 IRQ 13; 1 = QEI1 0x4002D000 IRQ 38" }
+  sysclk_hz:       { type: number, unit: Hz, default: 16000000, min: 0, source: MODEL,
+                     doc: "sysclk_hz portu bağlı değilse kullanılır (hız zamanlayıcısı ve filtre)" }
+  reserved_access: { type: string, enum: [raz, fault], default: raz, source: MODEL }
+
+ports:
+  bus:       { iface: bus, dir: target, protocol: tlm_lt, window_size: 4096, optional: false }
+  irq:       { iface: irq, dir: out, doc: "(QEIRIS & QEIINTEN) != 0 iken yüksek" }
+  sysclk_hz: { iface: clock, dir: in, unit: Hz, doc: "sysctl.sysclk_hz (C1)" }
+  clk_en:    { iface: signal, dir: in, doc: "sysctl.qei_clk_en[n] (RCGCQEI). false iken erişim GENERIC_ERROR" }
+  reset:     { iface: reset, dir: in, doc: "sysctl.qei_rst[n] (SRQEI)" }
+  pha:       { iface: signal, dir: in, doc: "PhA pin seviyesi (GPIO din). QEI0: PD6/PF0, QEI1: PC5 (kod 6)" }
+  phb:       { iface: signal, dir: in, doc: "PhB. QEI0: PD7/PF1, QEI1: PC6" }
+  idx:       { iface: signal, dir: in, doc: "IDX. QEI0: PD3/PF4, QEI1: PC4" }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: QEICTL,    offset: 0x00, reset: 0, access: rw, source: HDR, doc: "FILTCNT 19:16, FILTEN 13, STALLEN 12, INVI 11, INVB 10, INVA 9, VELDIV 8:6, VELEN 5, RESMODE 4, CAPMODE 3, SIGMODE 2, SWAP 1, ENABLE 0" }
+    - { name: QEISTAT,   offset: 0x04, reset: 0, access: ro, source: "HDR, Q-2, Q-6", doc: "DIRECTION 1 (1 = geri), ERROR 0" }
+    - { name: QEIPOS,    offset: 0x08, reset: 0, access: rw, source: HDR }
+    - { name: QEIMAXPOS, offset: 0x0C, reset: 0, access: rw, source: HDR }
+    - { name: QEILOAD,   offset: 0x10, reset: 0, access: rw, source: "HDR, DRV", doc: "Hız periyodu - 1 (sistem saati)" }
+    - { name: QEITIME,   offset: 0x14, reset: 0, access: ro, source: HDR }
+    - { name: QEICOUNT,  offset: 0x18, reset: 0, access: ro, source: "HDR, Q-5" }
+    - { name: QEISPEED,  offset: 0x1C, reset: 0, access: ro, source: HDR }
+    - { name: QEIINTEN,  offset: 0x20, reset: 0, access: rw, source: HDR, doc: "ERROR 3, DIR 2, TIMER 1, INDEX 0" }
+    - { name: QEIRIS,    offset: 0x24, reset: 0, access: ro, source: HDR }
+    - { name: QEIISC,    offset: 0x28, reset: 0, access: w1c, source: HDR, doc: "Okuma: RIS & INTEN" }
+
+events:
+  - position          # Trace
+  - index             # Debug
+  - direction_change  # Debug
+  - phase_error       # Warn
+  - velocity          # Debug {speed, direction}
+  - irq_change        # Debug
+  - config            # Debug
+  - access_clock_gated
+
+test_hooks:
+  - "core().set_inputs(pha, phb, idx, t_ps)   # SystemC'siz uyarı"
+  - "core().read(off, t_ps) / write(off, v, t_ps) / peek(off)"
+  - "Uyaran: library/sensors/quadrature_encoder (quadrature_encoder)"
+
+verification:
+  sources: "TivaWare tm4c123gh6pm.h, hw_qei.h, driverlib/qei.c, pin_map.h. Veri sayfası PDF'i okunamadı"
+  tests: "10 çekirdek testi + SystemC senaryosu (1024 satırlık enkoder -> QEI0, konum, indeks, hız, yön kesmesi, saat kapısı)"
+  open: "Q-1..Q-12 veri sayfası (SPMS376E bölüm 22) ya da kartta ölçümle doğrulanmalı"
+
+example: |
+  components:
+    - { id: qei0, type: tm4c123_qei, params: { index: 0 } }
+    - { id: motor_enc, type: quadrature_encoder, params: { lines: 1024 } }
+  connections:
+    - { from: bus.qei0, to: qei0.bus }          # 0x4002C000
+    - { from: sysctl.sysclk_hz, to: qei0.sysclk_hz }
+    - { from: sysctl.qei_clk_en[0], to: qei0.clk_en }
+    - { from: qei0.irq, to: nvic.irq[13] }
+    - { from: motor_enc.a_pad, to: gpiod.pad[6] }
+    - { from: gpiod.din[6], to: qei0.pha }

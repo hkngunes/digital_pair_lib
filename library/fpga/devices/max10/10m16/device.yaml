@@ -1,0 +1,43 @@
+# Intel (Altera) MAX 10 10M16 aygıt verisi. Tek kaynak: C++ kaydı (tools/gen_device.py) ve
+# Python denetleyicisi bu dosyayı okur. Şema: ../device.schema.json
+# Kaynak kodları MAX10_NOTLARI.md'de: OV = Device Overview 683658, UFM = UFM UG 683180,
+# CFG = Configuration UG 683865. M-n = doğrulanmamış varsayım.
+device: 10M16
+family: max10
+les: 15840            # M-1: OV "16K LE" diyor; 15840 Quartus raporundaki kesin sayı (bellekten)
+les_nominal_k: 16     # OV
+m9k_blocks: 61        # OV 549 Kb / 9 Kb
+m9k_kbits: 549        # OV
+mult18: 45            # OV
+plls: 4               # OV
+gpio_max: 320         # OV
+adc_blocks: 1         # OV
+adc:
+  dedicated_inputs: 1           # OV: ANAIN1
+  dual_function_inputs: 16      # OV: 16 (paket bazında azalabilir, packages[].adc_dual_function_inputs)
+  resolution_bits: 12           # OV
+  max_sample_rate_hz: 1000000   # OV
+  tsd_max_sample_rate_hz: 50000 # OV
+config_images: 2      # OV
+flash:                # UFM "UFM and CFM Array Size"
+  page_kbits: 32
+  ufm1_pages: 4
+  ufm0_pages: 4
+  cfm2_pages: 38
+  cfm1_pages: 28
+  cfm0_pages: 66
+  max_ufm_kbits: 2368
+  config_kbits: 4224
+config_time_ms:       # CFG "Internal Configuration Time", şifresiz
+  no_meminit: { min: 1.1, max: 3.7 }
+  meminit:    { min: 1.4, max: 4.5 }
+options: [SC, SA, DC, DF, DA]   # OV sıra kodu
+temperature_grades: [C, I, A]   # OV
+speed_grades: [6, 7, 8]         # OV (aile geneli; 10M16 için hangi kombinasyonların satıldığı M-2)
+packages:             # OV paket planı (GPIO); plls ve adc_dual_function_inputs M-3
+  E144: { gpio: 101, supply: [S],    plls: 4, adc_dual_function_inputs: 8 }
+  U169: { gpio: 130, supply: [S],    plls: 4, adc_dual_function_inputs: 8 }
+  U324: { gpio: 246, supply: [S, D], plls: 4, adc_dual_function_inputs: 16 }
+  F256: { gpio: 178, supply: [D],    plls: 4, adc_dual_function_inputs: 16 }
+  F484: { gpio: 320, supply: [D],    plls: 4, adc_dual_function_inputs: 16 }
+lvds: { dedicated_tx: 22, emulated_tx: 151, dedicated_rx: 151 }   # OV (bilgi; modelde kullanılmaz)

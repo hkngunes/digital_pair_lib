@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>Kart</title>
+<link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<div class="wrap">
+  <div class="panel" style="flex:0 0 auto"><svg id="pcb" width="600" height="660"></svg>
+    <div class="muted" style="max-width:540px">Düğmeler basılı tutuldukça basılıdır. RESET: basılıyken kart resette kalır, bırakınca yazılım baştan başlar.
+    Başlık pinleri: <span style="color:#ffcc33">■</span> 1, <span style="color:#3d6ea8">■</span> 0, <span style="color:#4a525c">■</span> boşta, <span style="color:#ff5a5a">■</span> çakışma.</div>
+  </div>
+  <div class="panel" style="flex:1;min-width:280px">
+    <h3>Seri konsol (ICDI sanal COM)</h3>
+    <div id="term" class="term" style="height:520px"></div>
+    <form id="send" style="display:flex;gap:6px;margin-top:6px"><input id="line" style="flex:1" placeholder="Karta gönder (Enter = CR)"><button>Gönder</button></form>
+  </div>
+</div>
+<script src="/static/common.js"></script>
+<script>
+DT.bar("Kart");
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("pcb");
+let parts = [];          // {update()}
+let consoleComp = null;
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  (parent || svg).appendChild(e); return e;
+}
+function text(x, y, s, size, parent, anchor, color) {
+  const t = el("text", { x, y, "font-size": size || 11, fill: color || "#f4f4f4", "text-anchor": anchor || "middle" }, parent);
+  t.textContent = s; return t;
+}
+function hold(g, comp, kind) {
+  const down = (e) => { e.preventDefault(); g.setPointerCapture && g.setPointerCapture(e.pointerId); DT.cmd(comp + " press"); g._down = true; };
+  const up = () => { if (g._down) { DT.cmd(comp + " release"); g._down = false; } };
+  g.addEventListener("pointerdown", down);
+  g.addEventListener("pointerup", up);
+  g.addEventListener("pointercancel", up);
+  g.addEventListener("lostpointercapture", up);
+}
+
+function build() {
+  svg.innerHTML = ""; parts = [];
+  const bv = DT.view().board_view; if (!bv) { text(280, 300, "İzleme dosyasında board_view yok", 14); return; }
+  const [W, H] = bv.size, m = 60;
+  svg.setAttribute("viewBox", `${-m} ${-m - 10} ${W + 2 * m} ${H + 2 * m + 10}`);
+  el("rect", { x: 0, y: 0, width: W, height: H, rx: 14, fill: bv.pcb_color || "#b8202a", stroke: "#701015", "stroke-width": 3 });
+  text(W / 2, H - 8, bv.title || "", 13, null, "middle", "#fff");
+  for (const it of bv.items || []) {
+    const [x, y] = it.at; const g = el("g", { transform: `translate(${x},${y})` });
+    if (it.kind === "usb") {
+      el("rect", { x: 0, y: -12, width: it.size[0], height: it.size[1], rx: 4, fill: "#c9ced6", stroke: "#888" }, g);
+      text(it.size[0] / 2, it.size[1] + 2, it.label, 10, g);
+    } else if (it.kind === "switch") {
+      el("rect", { x: 0, y: 0, width: it.size[0], height: it.size[1], rx: 3, fill: "#222", stroke: "#999" }, g);
+      el("rect", { x: 6, y: 8, width: 18, height: it.size[1] - 16, fill: "#ddd" }, g);
+      text(it.size[0] / 2, it.size[1] + 12, it.label, 9, g);
+    } else if (it.kind === "led") {
+      el("circle", { cx: 0, cy: 0, r: 7, fill: it.color || "#3f3", filter: "drop-shadow(0 0 4px " + (it.color || "#3f3") + ")" }, g);
+      text(0, 20, it.label, 9, g);
+    } else if (it.kind === "crystal") {
+      el("rect", { x: -22, y: -9, width: 44, height: 18, rx: 9, fill: "#c9ced6", stroke: "#777" }, g);
+      text(0, 22, it.label, 9, g);
+    } else if (it.kind === "chip") {
+      const [w, h] = it.size;
+      for (let i = 0; i < 12; i++) {
+        const o = 8 + i * (w - 16) / 11;
+        el("rect", { x: o - 2, y: -6, width: 4, height: 6, fill: "#bbb" }, g); el("rect", { x: o - 2, y: h, width: 4, height: 6, fill: "#bbb" }, g);
+        el("rect", { x: -6, y: o - 2, width: 6, height: 4, fill: "#bbb" }, g); el("rect", { x: w, y: o - 2, width: 6, height: 4, fill: "#bbb" }, g);
+      }
+      el("rect", { x: 0, y: 0, width: w, height: h, rx: 4, fill: "#1b1b1f", stroke: "#000" }, g);
+      el("circle", { cx: 12, cy: 12, r: 4, fill: "#333" }, g);
+      text(w / 2, h / 2 - 4, it.label, it.small ? 9 : 13, g);
+      if (it.comp) {
+        const st = text(w / 2, h / 2 + 16, "", 10, g, "middle", "#9fd");
+        const pc = text(w / 2, h / 2 + 32, "", 9, g, "middle", "#aaa");
+        g.classList.add("btn-hw"); g.addEventListener("click", () => window.open("/cpu", "dt_cpu"));
+        el("title", {}, g).textContent = "İşlemci penceresini aç";
+        parts.push({ update() {
+          const s = DT.get(it.comp, "state"), names = ["çalışıyor", "uyuyor (WFI)", "KİLİTLENDİ", "durdu"];
+          st.textContent = names[s] || "—"; st.setAttribute("fill", s === 2 ? "#f66" : s === 1 ? "#9bf" : "#9fd");
+          const p = DT.get(it.comp, "pc"); pc.textContent = DT.sym(p) || DT.hex(p);
+        } });
+      }
+    } else if (it.kind === "button" || it.kind === "reset") {
+      const big = it.kind === "reset";
+      el("rect", { x: -18, y: -18, width: 36, height: 36, rx: 4, fill: "#d8d8d8", stroke: "#666" }, g);
+      const cap = el("circle", { cx: 0, cy: 0, r: 12, fill: big ? "#222" : "#333", stroke: "#000" }, g);
+      text(0, big ? -24 : 32, it.label, 10, g);
+      g.classList.add("btn-hw"); hold(g, it.comp);
+      el("title", {}, g).textContent = big ? "RESET: basılı tutun (kart resette), bırakın (yeniden başlar)" : it.label + ": basılı tutun";
+      parts.push({ update() {
+        const p = DT.get(it.comp, "pressed");
+        cap.setAttribute("r", p ? 10 : 12); cap.setAttribute("fill", p ? "#4aa3ff" : (big ? "#222" : "#333"));
+      } });
+    } else if (it.kind === "rgb_led") {
+      el("rect", { x: -14, y: -14, width: 28, height: 28, rx: 4, fill: "#eee", stroke: "#999" }, g);
+      const glow = el("circle", { cx: 0, cy: 0, r: 22, fill: "none" }, g);
+      const led = el("circle", { cx: 0, cy: 0, r: 10, fill: "#555" }, g);
+      text(0, 34, it.label, 9, g);
+      const tt = el("title", {}, g);
+      let last = null;
+      parts.push({ update() {
+        // brightness per channel = share of time lit since the previous window update (PWM dimming shows)
+        const t = DT.h.sim_time_s, on = [0, 1, 2].map((i) => DT.get(it.comp, `on_time_s[${i}]`));
+        let duty = [0, 1, 2].map((i) => DT.get(it.comp, `on[${i}]`) ? 1 : 0);
+        if (last && t > last.t + 1e-6 && on.every((x) => x !== null && x !== undefined))
+          duty = on.map((x, i) => Math.max(0, Math.min(1, (x - last.on[i]) / (t - last.t))));
+        last = { t, on };
+        const c = duty.map((d) => Math.round(Math.pow(d, 0.5) * 255));
+        const any = c.some((x) => x > 8);
+        const col = any ? `rgb(${c[0]},${c[1]},${c[2]})` : "#555";
+        led.setAttribute("fill", col);
+        glow.setAttribute("fill", any ? col : "none"); glow.setAttribute("opacity", any ? 0.35 : 0);
+        tt.textContent = `R ${(duty[0] * 100).toFixed(0)}%  G ${(duty[1] * 100).toFixed(0)}%  B ${(duty[2] * 100).toFixed(0)}%`;
+      } });
+    }
+  }
+  for (const hd of bv.headers || []) {
+    const [x, y] = hd.at; const g = el("g", { transform: `translate(${x},${y})` });
+    text(0, -10, hd.name, 10, g);
+    hd.pins.forEach((name, i) => {
+      const r = el("rect", { x: -9, y: i * 25.4, width: 18, height: 18, rx: 2, fill: "#444", stroke: "#111" }, g);
+      const right = hd.label ? hd.label === "right" : x < (bv.size[0] / 2);   // label side
+      text(right ? 13 : -13, i * 25.4 + 13, name, 8, g, right ? "start" : "end", "#fff");
+      r.addEventListener("mousemove", (e) => { const p = DT.pin(name); DT.tip.show(p ? DT.pinTip(p) : "<b>" + name + "</b>", e); });
+      r.addEventListener("mouseleave", () => DT.tip.hide());
+      parts.push({ update() { const p = DT.pin(name); r.setAttribute("fill", p ? DT.padColor(p) : name.includes("GND") ? "#222" : "#8a6d1e"); } });
+    });
+  }
+  // console: icdi ring
+  consoleComp = null;
+  for (const c of DT.layout.components) if (DT.ring(c.id + ".console") !== null) { consoleComp = c.id; break; }
+  const term = document.getElementById("term");
+  term.textContent = consoleComp ? (DT.rings[DT.ring(consoleComp + ".console")] || "") : "(konsol yok)";
+  term.scrollTop = term.scrollHeight;
+  update();
+}
+function update() {
+  parts.forEach((p) => p.update());
+  if (consoleComp && DT.newText) {
+    const t = DT.newText[DT.ring(consoleComp + ".console")];
+    if (t) { const term = document.getElementById("term"); const atEnd = term.scrollTop + term.clientHeight >= term.scrollHeight - 20;
+      term.textContent = (term.textContent + t).slice(-40000); if (atEnd) term.scrollTop = term.scrollHeight; }
+  }
+}
+document.getElementById("send").onsubmit = (e) => {
+  e.preventDefault(); if (!consoleComp) return;
+  const s = document.getElementById("line").value + "\r";
+  const hex = Array.from(new TextEncoder().encode(s)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  DT.cmd(consoleComp + " send " + hex); document.getElementById("line").value = "";
+};
+DT.connect(build, update);
+</script></body></html>

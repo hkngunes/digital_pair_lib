@@ -1,0 +1,119 @@
+# library/fpga/devices/max10/10m50/manifest.yaml - Intel (Altera) MAX 10 10M50 aygıt modeli.
+# Şema: library/common/manifest.schema.json. Kaynak kodları ../MAX10_NOTLARI.md:
+# 10M16 manifestinden türedi; davranış aynı aile katmanı, farklı olan yalnız aygıt sınırları.
+# OV = Device Overview 683658, UFM = UFM UG 683180, ADC = ADC UG 683596, CFG = Configuration UG 683865,
+# M-n = doğrulanmamış varsayım, MODEL = modelin kendi seçimi.
+name: intel_max10_10m50
+kind: fpga
+description: >
+  Intel (Altera) MAX 10 10M50 FPGA (ör. DE10-Lite kartındaki 10M50DAF484C7G). Genel FPGA konteyneri (fpga_container) üzerine aygıt sınırları ve
+  yazılımın görebildiği davranış: yapılandırma süresi ve nCONFIG/nSTATUS/CONF_DONE/CONFIG_SEL/DEV_CLRn
+  pinleri, iki yapılandırma imajı (dual boot, yedek imaja düşme), PLL'den kumaş saati, kullanıcı flash'ı
+  (UFM, On-Chip Flash IP), iki 12 bit ADC (E144 ve tek beslemeli B610'da bir) + sıcaklık sensörü (Modular ADC core),
+  kullanıcı I/O pinleri (Net).
+  FPGA kapı kapı modellenmez: proje konfigürasyonu IP bloklarını (UART, FFT, register bankası ...) yerleştirir,
+  kaynak denetleyicisi (LE, M9K, 18x18 çarpıcı, pin, PLL, ADC, flash) 10M50 sınırını
+  (49760 LE, 182 M9K, 144 çarpıcı, paket G/Ç 101-500, paket ADC/kanal) aşan konfigürasyonu reddeder.
+  Aile katmanı library/fpga/devices/max10, aygıt verisi 10m50/device.yaml.
+part_numbers: [10M50SCE144, 10M50SAE144, 10M50DCF256, 10M50DFF256, 10M50DAF256, 10M50DCF484, 10M50DFF484, 10M50DAF484,
+               10M50DCF672, 10M50DFF672, 10M50DAF672, 10M50SCB610, 10M50SAB610, 10M50DCB610, 10M50DFB610, 10M50DAB610]
+model_level: behavioral
+implementation:
+  cpp_class: dt::fpga::max10::Max10Fpga
+  core_class: dt::fpga::max10::check
+  header: dt/fpga/max10/max10_fpga.hpp
+  cmake_target: dt_fpga_max10
+
+params:
+  part:          { type: string, default: 10M50DAF484C7G, source: OV,
+                   doc: "Sıra kodu: 10M50 + SC/SA/DC/DF/DA + paket (E144 F256 F484 F672 B610) + sıcaklık C/I/A + hız 6/7/8 + G. S tek besleme (E144, B610), D çift besleme (F256, F484, F672, B610). C kompakt: UFM/ADC/dual boot yok; F flash; A analog (ADC). ADC: E144 ve SxB610 1 blok (ANAIN1 + 8), diğerleri 2 blok (her biri ANAIN + 8)" }
+  config_mode:   { type: string, default: single_compressed, source: "UFM, M-6",
+                   enum: [single_compressed, single_uncompressed, single_compressed_meminit, single_uncompressed_meminit, dual_compressed],
+                   doc: "İç yapılandırma modu. UFM boyu (sayfa 8 KiB): single_compressed 736 KiB (UFM1+UFM0+CFM2+CFM1), single_uncompressed 448 KiB, single_compressed_meminit 448 KiB, single_uncompressed_meminit ve dual_compressed 64 KiB" }
+  config_sel:    { type: integer, default: 0, min: 0, max: 1, source: CFG, doc: "CONFIG_SEL pini bağlı değilse seviyesi (dual_compressed: yüklenecek imaj)" }
+  config_time_s: { type: number, unit: s, default: -1, source: CFG,
+                   doc: "Yapılandırma süresi. < 0: tablo maksimumu (10M50 şifresiz 6.9 ms, meminit 9.8 ms). Bu sürede köprü erişimi GENERIC_ERROR (EMIF köprüsü float okur)" }
+  por_delay_s:   { type: number, unit: s, default: 0, min: 0, source: M-9, doc: "Güç açılışında yapılandırma başlamadan önceki bekleme" }
+  clock_hz:      { type: number, unit: Hz, default: 50000000, min: 0, source: MODEL, doc: "clk_in bağlı değilse saat pini frekansı" }
+  fabric_clock:  { type: string, default: clk_in, source: MODEL, doc: "Blokların saati: clk_in ya da <pll id>.c<k>" }
+  irq_count:     { type: integer, default: 4, min: 0, max: 64, source: MODEL, doc: "irq[] çıkış pini sayısı" }
+  addr_space:    { type: integer, default: 0x10000, min: 1, source: MODEL, doc: "Köprüden görünen adres haritası boyu (bayt)" }
+  unmapped:      { type: string, default: error, enum: [error, raz], source: MODEL, doc: "Blok olmayan adres (fpga_container ile aynı)" }
+  unknown_cost:  { type: string, default: error, enum: [error, warn], source: MODEL,
+                   doc: "Kaynak tahmini olmayan blok tipi (ör. ip_fft) için: error = reddet (res_le/res_m9k/res_mult ver), warn = uyar" }
+  die_temp_c:    { type: number, unit: degC, default: 25, source: MODEL, doc: "die_temp bağlı değilse ADC sıcaklık sensörünün gördüğü sıcaklık" }
+  adc_vref:      { type: number, unit: V, default: 2.5, source: M-10, doc: "ADC referansı; kod = V / vref * 4095" }
+  ufm_init_file: { type: string, default: "", source: MODEL, doc: "Ham ikili dosya, flash adresi 0'a yüklenir (UFM1'den başlar)" }
+  ufm_persist_file: { type: string, default: "", source: MODEL, doc: "Varsa başta yüklenir, simülasyon sonunda UFM içeriği buraya yazılır" }
+  blocks:        { type: array, default: [], source: MODEL,
+                   items: { type: object, required: [id, type, base],
+                            properties: { id: { type: string }, type: { type: string }, base: { type: integer },
+                                          irq: { type: integer }, params: { type: object } } },
+                   doc: "Tek imajda takılı bloklar (fpga_container ile aynı biçim). Kaynak sınırı için her blok res_le/res_m9k/res_mult ile tahmini ezebilir" }
+  pins:          { type: array, default: [], source: M-17,
+                   items: { type: object, required: [pin, block, signal] },
+                   doc: "Kullanıcı I/O pini -> blok sinyali, ör. {pin: PIN_M2, block: uart0, signal: txd}. Sayı paketin GPIO sayısını aşamaz (E144 101, F256 178, F484 360, B610 485, F672 500). Pin adı bacak listesine göre doğrulanmaz" }
+  images:        { type: array, default: [], source: CFG,
+                   items: { type: object, properties: { valid: { type: boolean }, blocks: { type: array }, pins: { type: array } } },
+                   doc: "dual_compressed için iki imaj: [{blocks, pins, valid}, {...}]. blocks/pins yerine kullanılır. valid: false bozuk imaj (yedek imaja düşme testi)" }
+  plls:          { type: array, default: [], source: "OV, M-7, M-8",
+                   items: { type: object, required: [id, out_hz],
+                            properties: { id: { type: string }, out_hz: { type: array }, tolerance_ppm: { type: number }, lock_time_s: { type: number } } },
+                   doc: "clk_in'den PLL çıkışları c0..c4. N/M/C tamsayı çözümü; VCO 600-1300 MHz. Paketteki PLL sayısını aşamaz" }
+
+ports:
+  bridge:     { iface: bus, dir: target, protocol: tlm_lt, optional: false,
+                doc: "CPU tarafı köprü (ör. emif_bridge.fpga). Etkin imajın adres haritası; kullanıcı modunda değilken GENERIC_ERROR" }
+  irq:        { iface: irq, dir: out, count: 4, doc: "FPGA kesme pinleri irq[i] (I1 seviye), count = irq_count" }
+  clk_in:     { iface: clock, dir: in, unit: Hz, doc: "Kart osilatörü (C1). Bağlı değilse clock_hz" }
+  nconfig:    { iface: signal, dir: in, doc: "nCONFIG pin seviyesi. Düşük: reset; yükselince yeniden yapılandırma. Bağlı değilse yüksek" }
+  config_sel: { iface: signal, dir: in, doc: "CONFIG_SEL pin seviyesi (dual_compressed)" }
+  dev_clrn:   { iface: signal, dir: in, doc: "DEV_CLRn pin seviyesi; düşükken kumaş resette" }
+  nstatus:    { iface: signal, dir: out, doc: "nSTATUS: reset ve hata durumunda düşük" }
+  conf_done:  { iface: signal, dir: out, doc: "CONF_DONE: kullanıcı modunda yüksek" }
+  init_done:  { iface: signal, dir: out, doc: "INIT_DONE: kullanıcı modunda yüksek" }
+  pll_locked: { iface: signal, dir: out, doc: "fabric_clock PLL'den geliyorsa kilit durumu" }
+  io:         { iface: net, dir: inout, count: 500,
+                doc: "Atanmış kullanıcı I/O pinleri, pin adına göre sıralı (io_index(\"PIN_M2\")); kart dosyasında fpga.io[PIN_M2]. Yapılandırma sırasında zayıf pull-up (M-9). count = atanmış pin sayısı (F672'de en çok 500)" }
+  adc_in:     { iface: analog, dir: in, unit: V, count: 34,
+                doc: "ADC girişleri, k = adc x 17 + kanal: adc_in[0] ANAIN1, adc_in[1..8] ADC1IN1..8, adc_in[17] ANAIN2, adc_in[18..25] ADC2IN1..8 (ADC UG: çift ADC'de blok başına 8 çift işlevli). Kanal 9-16 bu aygıtta bağlı değil; E144 ve tek beslemeli B610'da yalnız ADC1" }
+  die_temp:   { iface: analog, dir: in, unit: degC, doc: "Sıcaklık sensörü (ADC1 kanal 17, M-18) için kalıp sıcaklığı" }
+
+events:
+  - config_state      # Info: power_up / configuring / user_mode / reset, image
+  - config_error      # Warn: geçerli imaj yok
+  - config_image_bad  # Warn: seçilen imaj bozuk, diğerine düşülüyor
+  - reconfig_request  # Info: dual boot IP tetikledi
+  - pll_lock          # Info: kumaş saati PLL'den geldi
+  - ufm_control       # Debug: flash CSR control yazıldı
+
+test_hooks:
+  - "report()   # CheckReport: parça, sektörler, UFM boyu, imaj başına kaynak kullanımı, yapılandırma süresi"
+  - "state(), active_image(), reconfigurations(), fabric_clock_hz()"
+  - "block(id), image(i).block(id), io_index(pin), flash().memory(), dual_boot()"
+  - "dt::fpga::max10::check(cfg)   # SystemC'siz kaynak denetimi; tools/max10_check, tools/check_max10_config.py"
+
+verification:
+  sources: "OV kaynak tablosu ve paket başına G/Ç tablosu, UFM dizi boyutları, CFG iç yapılandırma süreleri, ADC UG paket başına ADC blok/kanal sayıları (MAX10_NOTLARI.md, 10M50 bölümü)"
+  verified: [LE 50K (nominal), 1638 Kb M9K = 182 blok, 144 çarpıcı, 4 PLL, 500 GPIO, 2 imaj, 2 ADC,
+             "paket GPIO E144 101 / F256 178 / F484 360 / F672 500 / B610 485",
+             "ADC E144 1+8, F256/F484/F672 2+16, B610 S 1+8 / D 2+16",
+             "flash sayfa 64 Kb, UFM1 4, UFM0 4, CFM2 48, CFM1 36, CFM0 84 sayfa, UFM en çok 5888 Kb, yapılandırma 10752 Kb",
+             "yapılandırma 2.6-6.9 ms (meminit 3.2-9.8 ms)"]
+  assumed: [M-1 .. M-17 aile varsayımları, M-18 .. M-22 (10M50, MAX10_NOTLARI.md)]
+  tests: "tests/test_max10_10m50.cpp, tests/test_max10_10m50_sc.cpp, ctest max10_check_10m50_*"
+
+example: |
+  - id: fpga
+    type: intel_max10_10m50
+    params: { part: 10M50DAF484C7G, config_mode: single_compressed, clock_hz: 50000000, fabric_clock: pll1.c0, irq_count: 2 }
+    plls:
+      - { id: pll1, out_hz: [100000000] }
+    blocks:
+      - { id: regs,  type: ip_regbank,                base: 0x0000, irq: 0, params: { id_value: 0x5A50 } }
+      - { id: uart0, type: ip_avalon_uart,            base: 0x0100, irq: 1, params: { baud: 115200 } }
+      - { id: seq2,  type: ip_max10_adc_sequencer,    base: 0x0200, params: { adc: 1, slots: "0,1,8", sample_store: st2 } }
+      - { id: st2,   type: ip_max10_adc_sample_store, base: 0x0400 }
+    pins:
+      - { pin: PIN_W18, block: uart0, signal: txd }
+      - { pin: PIN_Y18, block: uart0, signal: rxd }

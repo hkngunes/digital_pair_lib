@@ -1,0 +1,24 @@
+# library/board_parts/reset_button/manifest.yaml
+name: reset_button
+kind: board_part
+description: >
+  Kartın RESET düğmesi. Basılıyken reset hattını tutar (true = resette, C3), bırakınca bırakır.
+  EK-TM4C123GXL: RESET düğmesi RST pinine gider; ikizde tm4c123_sysctl.ext_reset girişine bağlanır
+  (RESC.EXT). 2026-12-19 eklendi (canlı izleme: kart görünümündeki reset düğmesi gerçekten resetlemeli).
+model_level: behavioral
+implementation:
+  cpp_class: dt::board_parts::ResetButton
+  header: dt/board_parts/reset_button.hpp
+  cmake_target: dt_board_parts
+params: {}
+ports:
+  rst: { iface: reset, dir: out, doc: "Basılıyken true. tm4c123_sysctl.ext_reset'e bağlayın" }
+test_hooks:
+  - "press(), release(), click(hold_s), pressed(), press_count()"
+events:
+  - "button (Info): state=pressed|released"
+example: |
+  - id: sw_rst
+    type: reset_button
+  # connections:
+  - { from: sw_rst.rst, to: sysctl.ext_reset }

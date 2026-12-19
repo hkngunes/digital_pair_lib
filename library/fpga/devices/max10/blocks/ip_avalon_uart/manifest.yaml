@@ -1,0 +1,34 @@
+# fpga_container / Max10Fpga içine takılan blok. Kaynak: Intel Embedded Peripherals IP UG, UART core register map.
+name: ip_avalon_uart
+kind: peripheral
+description: >
+  Intel UART (RS-232) çekirdeğinin davranışsal modeli. Tek karakterlik rxdata/txdata tutucular, kaydırma
+  register'ı, PE/FE/BRK/ROE/TOE hataları, kesme maskesi. txd/rxd pinleri sinyal seviyesinde (S3), bit süresi
+  konteyner saati ve bölenden: baud = clk / (divisor + 1).
+model_level: behavioral
+implementation: { cpp_class: dt::fpga::max10::IpAvalonUart, header: dt/fpga/max10/blocks.hpp, cmake_target: dt_fpga_max10 }
+params:
+  baud:       { type: number, unit: baud, default: 115200, min: 1, source: DS, doc: "fixed_baud ise divisor = int(clk / baud + 0.5)" }
+  data_bits:  { type: integer, default: 8, enum: [7, 8, 9], source: DS }
+  stop_bits:  { type: integer, default: 1, enum: [1, 2], source: DS }
+  parity:     { type: string, default: none, enum: [none, even, odd], source: DS }
+  fixed_baud: { type: boolean, default: true, source: DS, doc: "false: divisor register'ı yazılabilir" }
+  latency_ns: { type: number, unit: ns, default: 0, min: 0, source: MODEL }
+  res_le:     { type: integer, source: MODEL, doc: "Kaynak tahminini ez (varsayılan 200 LE)" }
+ports:
+  bus: { iface: bus, dir: target, protocol: tlm_lt, window_size: 32, optional: false, doc: "8/16/32 bit; rxdata okuması bayt 0'ı kapsıyorsa RRDY temizlenir" }
+  irq: { iface: irq, dir: out, doc: "status & control (seviye)" }
+  txd: { iface: net, dir: out, doc: "Boşta yüksek; kullanıcı modunda değilken HiZ" }
+  rxd: { iface: net, dir: in, doc: "Düşen kenar başlangıç biti, bit ortasında örnekleme" }
+registers:
+  window_size: 32
+  list:
+    - { name: rxdata,      offset: 0x00, access: ro, doc: "Okuma RRDY'yi temizler" }
+    - { name: txdata,      offset: 0x04, access: wo, doc: "TRDY = 0 iken yazma TOE" }
+    - { name: status,      offset: 0x08, access: rw, reset: 0x60, doc: "0 PE,1 FE,2 BRK,3 ROE,4 TOE,5 TMT,6 TRDY,7 RRDY,8 E,10 DCTS,11 CTS,12 EOP. Yazma hata bitlerini temizler" }
+    - { name: control,     offset: 0x0C, access: rw, reset: 0, doc: "Kesme izinleri (status bitleriyle aynı konum), 9 TRBK" }
+    - { name: divisor,     offset: 0x10, access: rw }
+    - { name: endofpacket, offset: 0x14, access: rw }
+events: [tx_byte, rx_byte]
+example: |
+  - { id: uart0, type: ip_avalon_uart, base: 0x0100, irq: 1, params: { baud: 115200 } }

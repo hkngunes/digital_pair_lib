@@ -1,0 +1,99 @@
+# library/fpga/bridges/emif16/manifest.yaml
+# Şema: library/common/manifest.schema.json
+# "source": DL = TI C2000 driverlib API kılavuzu f2837xd EMIF modülü (okundu);
+# AEMIF = TI AEMIF IP ailesi (Linux ti-aemif: alanlar "döngü - 1"); E-n = varsayım,
+# EMIF_NOTLARI.md (F2837xD TRM SPRUHM8 EMIF bölümü bu model için okunamadı); MODEL = modelin kendi özelliği.
+name: emif_bridge
+kind: bridge
+description: >
+  CPU'nun EMIF asenkron chip-select penceresine yaptığı erişimleri FPGA konteynerinin adres
+  haritasına çeviren 16 bit EMIF köprüsü (FPGA tarafı). TI C2000 F2837xD/F2837xS EMIF1 (CS2-CS4)
+  veya EMIF2 (CS2), 16 bit asenkron mod. 32 bit CPU erişimi iki 16 bit çevrime bölünür, bayt
+  yazmaları bayt etkinleştirme (DQM) taşır. Setup/strobe/hold, turnaround, uzatılmış bekleme
+  (EMxWAIT) ve zaman aşımı (AT) süreleri hesaplanıp TLM gecikmesine eklenir. Asenkron EMIF'te
+  hata sinyali olmadığından FPGA'da cevap vermeyen adres varsayılan olarak 0xFFFF okunur.
+part_numbers: [TMS320F28379D, TMS320F28377D, TMS320F28375D, TMS320F28379S, TMS320F28377S]
+model_level: behavioral
+implementation:
+  cpp_class: dt::fpga::emif16::Emif16Bridge
+  core_class: dt::fpga::emif16::Core
+  header: dt/fpga/bridges/emif16/emif16_bridge_sc.hpp
+  cmake_target: dt_fpga_emif16_sc
+
+params:
+  emif:            { type: integer, default: 1, enum: [1, 2], source: DL,
+                     doc: "EMIF örneği. EMIF2'de yalnız CS2 vardır" }
+  cs:              { type: integer, default: 2, min: 2, max: 4, source: DL,
+                     doc: "Asenkron chip select. Verilmezse base'den bulunur" }
+  base:            { type: integer, source: E-5,
+                     doc: "Pencerenin C28x kelime adresi (mimari belge örneğindeki 'base'). EMIF1 CS2 0x100000, CS3 0x300000, CS4 0x380000; EMIF2 CS2 0x2000. cs ile çelişirse hata" }
+  width:           { type: integer, default: 16, enum: [16], source: MODEL,
+                     doc: "Veri yolu genişliği. Bu köprü yalnız 16 bit; 32 bit sonra eklenecek" }
+  window_words:    { type: integer, default: 0, min: 0, source: E-5,
+                     doc: "Pencere boyu (16 bit kelime). 0 = CS penceresinin tamamı (EMIF1 CS2 2M, CS3 512K, CS4 384K, EMIF2 CS2 4K)" }
+  ext_addr_bits:   { type: integer, default: 0, min: 0, max: 32, source: E-6,
+                     doc: "FPGA'nın çözdüğü kelime adres biti sayısı; üstü yansır (alias). 0 = EMIF'in sürdüğü (EMIF1 21: EM1A[19:0]+BA1, EMIF2 13)" }
+  cpu_addressing:  { type: string, default: byte, enum: [byte, word16], source: MODEL,
+                     doc: "CPU soketindeki TLM adres birimi. byte = C28x kelime adresi x 2 (varsayılan, bus kuralı B3); word16 = kelime adresi" }
+  fpga_base:       { type: integer, default: 0, min: 0, source: MODEL,
+                     doc: "FPGA tarafı adresine eklenen taban" }
+  addr_shift:      { type: integer, default: 1, min: 0, max: 3, source: MODEL,
+                     doc: "FPGA adresi = fpga_base + (dış kelime adresi << addr_shift). 1 = bayt adresli konteyner (her 16 bit register 2 bayt)" }
+  split_order:     { type: string, default: low_first, enum: [low_first, high_first], source: E-9,
+                     doc: "32 bit CPU erişiminin iki 16 bit çevriminin sırası (alt yarım alt adreste kalır)" }
+  word_swap:       { type: boolean, default: false, source: MODEL,
+                     doc: "32 bit erişimde üst yarımı alt kelime adresine koy (FPGA 32 bit register'ı ters bölmüşse)" }
+  swap_bytes:      { type: boolean, default: false, source: MODEL,
+                     doc: "D[15:8] ile D[7:0]'ı değiştir (FPGA veri hattı ters bağlıysa)" }
+  on_fpga_error:   { type: string, default: float, enum: [float, propagate], source: "E-7, MODEL",
+                     doc: "FPGA'da cevap yoksa: float = okuma float_value, yazma kaybolur, CPU hata görmez (gerçek davranış); propagate = CPU'ya GENERIC_ERROR (hata ayıklama için)" }
+  float_value:     { type: integer, default: 0xFFFF, min: 0, max: 0xFFFF, source: E-7,
+                     doc: "Cevap vermeyen adresten ya da zaman aşımında okunan değer" }
+  cs_cr:           { type: integer, default: 0x3FFFFFFD, source: "AEMIF, E-1, E-3",
+                     doc: "ASYNC_CSx_CR. cs_cr portu bağlıysa yerine o kullanılır. Alanlar: SS 31, EW 30, W_SETUP 29:26, W_STROBE 25:20, W_HOLD 19:17, R_SETUP 16:13, R_STROBE 12:7, R_HOLD 6:4, TA 3:2, ASIZE 1:0 (1 = 16 bit). Süre = alan + 1 EMxCLK" }
+  wccr:            { type: integer, default: 0x80, source: "DL, E-3",
+                     doc: "ASYNC_WCCR. MAX_EXT_WAIT 7:0, WP0 28 (EMxWAIT kutbu). wccr portu bağlıysa o kullanılır" }
+  fpga_wait_cycles: { type: integer, default: 0, min: 0, source: MODEL,
+                     doc: "FPGA'nın her çevrimde EMxWAIT'i tuttuğu EMxCLK sayısı (EW = 1 ister)" }
+  latency_as_wait: { type: boolean, default: true, source: MODEL,
+                     doc: "FPGA bloğunun TLM gecikmesi de EMxWAIT çevrimine çevrilir. EW = 0 iken gecikme varsa emif_timing_violation olayı" }
+  emif_clk_hz:     { type: number, unit: Hz, default: 100000000, min: 0, source: E-10,
+                     doc: "emif_clk portu bağlı değilse EMxCLK frekansı" }
+
+ports:
+  cpu:       { iface: bus, dir: target, protocol: tlm_lt, width: 16, optional: false,
+               doc: "CPU tarafı. CPU modelinin EMIF penceresi bir BusRouter ile buraya eşlenir (ofset görür, B2). 1/2/4 bayt ve çift uzunluklu erişim; transport_dbg zaman ve yan etki olmadan" }
+  fpga:      { iface: bus, dir: initiator, protocol: tlm_lt, width: 16, optional: false,
+               doc: "FPGA tarafı: fpga_container.bridge'e bağlanır. Her 16 bit çevrim 2 baytlık LE erişim; kısmi yazmada byte enable (blok desteklemiyorsa oku-değiştir-yaz)" }
+  emif_clk:  { iface: clock, dir: in, unit: Hz, doc: "EMxCLK (C1). 0 = durmuş: erişim GENERIC_ERROR" }
+  cs_cr:     { iface: signal, dir: in, width: 32, doc: "CPU tarafı EMIF denetleyicisinden canlı ASYNC_CSx_CR değeri" }
+  wccr:      { iface: signal, dir: in, width: 32, doc: "Canlı ASYNC_WCCR değeri" }
+  at_pulse:  { iface: signal, dir: out, doc: "Uzatılmış bekleme zaman aşımında bir delta yüksek; CPU tarafı EMIF denetleyicisi INT_RAW.AT'ye kilitler" }
+  reset:     { iface: reset, dir: in, doc: "true iken erişim GENERIC_ERROR; yükselen kenarda turnaround durumu ve sayaçlar sıfırlanır" }
+
+events:
+  - emif_access            # Trace: her CPU erişimi (ofset, yön, çevrim sayıları)
+  - emif_timeout           # Warn: EMxWAIT, MAX_EXT_WAIT'i aştı
+  - emif_timing_violation  # Warn: FPGA bekleme istedi ama EW = 0 (gerçek kartta veri bozuk okunabilir)
+  - emif_fpga_error        # Warn: FPGA tarafı cevap vermedi / hata döndü
+  - emif_config_mismatch   # Warn: ASIZE 16 bit değil
+
+test_hooks:
+  - "core().access(write, off, data, len, be, be_len, hz, port)   # SystemC'siz çekirdek"
+  - "core().stats()   # okuma/yazma, çevrim, zaman aşımı sayaçları"
+  - "EmifMasterStim   # F28379D modeli yokken EMIF ana uyaranı (emif_master_stim.hpp)"
+
+verification:
+  sources:
+    - "TI C2000 driverlib API guide f2837xd, EMIF module (CS ofsetleri, ASIZE kodları, SS, WP0, MAX_EXT_WAIT)"
+    - "TI AEMIF (Linux ti-aemif.h): zaman alanları döngü - 1"
+  verified: [CS ofsetleri 0x8/0xA/0xC, "ASIZE 0/1/2 = 8/16/32 bit", SS bit 31, WP0 bit 28, MAX_EXT_WAIT 0..255]
+  assumed: [E-1 .. E-10 (EMIF_NOTLARI.md)]
+  tests: "tests/test_emif16_core.cpp (16), tests/test_emif16_sc.cpp (uçtan uca)"
+
+example: |
+  # Mimari belgedeki bağlantı biçimi:
+  connections:
+    - { from: mcu.emif1, to: fpga.bridge, via: emif_bridge,
+        params: { base: 0x100000, width: 16, split_order: low_first, emif_clk_hz: 100000000 } }
+    - { from: fpga.irq0, to: mcu.xint1 }

@@ -1,0 +1,50 @@
+# İzleme sözleşmesi: cortex_m4f (library/monitor/README.md).
+# CPU monitör aracı: bu klasör. probe.cpp değerleri dt::cpu::cortex_m4f::Core'un gözlem API'sinden okur
+# (modelin koduna dokunmaz), view.js işlemci penceresindeki register panelini çizer.
+# Başka bir işlemci (ör. c28x) aynı biçimde kendi klasörüne monitor/ ekler.
+type: cortex_m4f
+tool: cpu
+plugin: view.js
+values:
+  - { name: r0, type: u32, group: core, fmt: hex }
+  - { name: r1, type: u32, group: core, fmt: hex }
+  - { name: r2, type: u32, group: core, fmt: hex }
+  - { name: r3, type: u32, group: core, fmt: hex }
+  - { name: r4, type: u32, group: core, fmt: hex }
+  - { name: r5, type: u32, group: core, fmt: hex }
+  - { name: r6, type: u32, group: core, fmt: hex }
+  - { name: r7, type: u32, group: core, fmt: hex }
+  - { name: r8, type: u32, group: core, fmt: hex }
+  - { name: r9, type: u32, group: core, fmt: hex }
+  - { name: r10, type: u32, group: core, fmt: hex }
+  - { name: r11, type: u32, group: core, fmt: hex }
+  - { name: r12, type: u32, group: core, fmt: hex }
+  - { name: sp, type: u32, group: core, fmt: hex, doc: "R13, geçerli yığın göstergesi" }
+  - { name: lr, type: u32, group: core, fmt: hex, doc: "R14, dönüş adresi" }
+  - { name: pc, type: u32, group: core, fmt: hex, doc: "Sıradaki komutun adresi" }
+  - { name: xpsr, type: u32, group: core, fmt: hex, doc: "APSR|IPSR|EPSR", fields: [{ name: N, lsb: 31, width: 1 }, { name: Z, lsb: 30, width: 1 }, { name: C, lsb: 29, width: 1 }, { name: V, lsb: 28, width: 1 }, { name: Q, lsb: 27, width: 1 }, { name: T, lsb: 24, width: 1 }, { name: GE, lsb: 16, width: 4 }, { name: ISR, lsb: 0, width: 9 }] }
+  - { name: msp, type: u32, group: core, fmt: hex, doc: "Ana yığın göstergesi" }
+  - { name: psp, type: u32, group: core, fmt: hex, doc: "Süreç yığın göstergesi" }
+  - { name: control, type: u32, group: core, fmt: hex, fields: [{ name: nPRIV, lsb: 0, width: 1 }, { name: SPSEL, lsb: 1, width: 1 }, { name: FPCA, lsb: 2, width: 1 }] }
+  - { name: primask, type: u32, group: core, fmt: hex }
+  - { name: basepri, type: u32, group: core, fmt: hex }
+  - { name: faultmask, type: u32, group: core, fmt: hex }
+  - { name: state, type: u32, group: status, enum: [running, sleeping, lockup, halted], doc: "Çekirdek durumu (sleeping = WFI/WFE)" }
+  - { name: exception, type: u32, group: status, fmt: dec, doc: "Çalışan istisna numarası (IPSR); 0 = thread modu, 15 = SysTick, 16+n = IRQ n" }
+  - { name: cycles, type: u64, group: status, fmt: dec, doc: "Toplam çevrim" }
+  - { name: instructions, type: u64, group: status, fmt: dec, doc: "Çalışan komut sayısı" }
+  - { name: cpu_hz, type: f64, group: status, unit: Hz, doc: "Çekirdek saati" }
+  - { name: pending, type: u32, group: nvic, count: 8, fmt: hex, doc: "Bekleyen istisnalar, 32'şer bitlik kelimeler (bit n = istisna 32*i+n)" }
+  - { name: active, type: u32, group: nvic, count: 8, fmt: hex, doc: "Aktif istisnalar, 32'şer bitlik kelimeler" }
+  - { name: enabled, type: u32, group: nvic, count: 8, fmt: hex, doc: "NVIC_ISER0..7 (bit n = IRQ 32*i+n)" }
+  - { name: icsr, type: u32, group: scb, fmt: hex, doc: "0xE000ED04", fields: [{ name: NMIPENDSET, lsb: 31, width: 1 }, { name: PENDSVSET, lsb: 28, width: 1 }, { name: PENDSTSET, lsb: 26, width: 1 }, { name: ISRPENDING, lsb: 22, width: 1 }, { name: VECTPENDING, lsb: 12, width: 9 }, { name: RETTOBASE, lsb: 11, width: 1 }, { name: VECTACTIVE, lsb: 0, width: 9 }] }
+  - { name: vtor, type: u32, group: scb, fmt: hex, doc: "0xE000ED08" }
+  - { name: cfsr, type: u32, group: scb, fmt: hex, doc: "0xE000ED28 MMFSR|BFSR|UFSR", fields: [{ name: DIVBYZERO, lsb: 25, width: 1 }, { name: UNALIGNED, lsb: 24, width: 1 }, { name: NOCP, lsb: 19, width: 1 }, { name: INVPC, lsb: 18, width: 1 }, { name: INVSTATE, lsb: 17, width: 1 }, { name: UNDEFINSTR, lsb: 16, width: 1 }, { name: BFARVALID, lsb: 15, width: 1 }, { name: PRECISERR, lsb: 9, width: 1 }, { name: IMPRECISERR, lsb: 10, width: 1 }, { name: IBUSERR, lsb: 8, width: 1 }, { name: MMARVALID, lsb: 7, width: 1 }, { name: DACCVIOL, lsb: 1, width: 1 }, { name: IACCVIOL, lsb: 0, width: 1 }] }
+  - { name: hfsr, type: u32, group: scb, fmt: hex, doc: "0xE000ED2C", fields: [{ name: DEBUGEVT, lsb: 31, width: 1 }, { name: FORCED, lsb: 30, width: 1 }, { name: VECTTBL, lsb: 1, width: 1 }] }
+  - { name: bfar, type: u32, group: scb, fmt: hex, doc: "0xE000ED38" }
+  - { name: mmfar, type: u32, group: scb, fmt: hex, doc: "0xE000ED34" }
+  - { name: systick_ctrl, type: u32, group: systick, fmt: hex, doc: "0xE000E010", fields: [{ name: COUNTFLAG, lsb: 16, width: 1 }, { name: CLKSOURCE, lsb: 2, width: 1 }, { name: TICKINT, lsb: 1, width: 1 }, { name: ENABLE, lsb: 0, width: 1 }] }
+  - { name: systick_load, type: u32, group: systick, fmt: hex, doc: "0xE000E014" }
+  - { name: systick_val, type: u32, group: systick, fmt: hex, doc: "0xE000E018" }
+  - { name: s, type: u32, group: fpu, count: 32, fmt: f32, doc: "S0..S31 (ham bitler, f32 olarak gösterilir)" }
+  - { name: fpscr, type: u32, group: fpu, fmt: hex, fields: [{ name: N, lsb: 31, width: 1 }, { name: Z, lsb: 30, width: 1 }, { name: C, lsb: 29, width: 1 }, { name: V, lsb: 28, width: 1 }, { name: RMode, lsb: 22, width: 2 }, { name: IDC, lsb: 7, width: 1 }, { name: IXC, lsb: 4, width: 1 }, { name: UFC, lsb: 3, width: 1 }, { name: OFC, lsb: 2, width: 1 }, { name: DZC, lsb: 1, width: 1 }, { name: IOC, lsb: 0, width: 1 }] }

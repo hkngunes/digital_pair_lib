@@ -1,0 +1,108 @@
+# library/soc/tm4c123/udma/manifest.yaml  (şema: library/common/manifest.schema.json)
+# source: TW = TivaWare tm4c123gh6pm.h / hw_udma.h / driverlib udma.c, udma.h; D-n = VERI_SAYFASI_NOTLARI.md
+name: tm4c123_udma
+kind: peripheral
+description: >
+  TI TM4C123GH6PM µDMA denetleyicisi (ARM PL230 türevi). 32 kanal, kanal kontrol tablosu sistem
+  belleğinde (DMACTLBASE, 1 KiB hizalı; birincil + alternatif yapılar), stop/basic/auto/ping-pong/
+  bellek ve çevre birimi scatter-gather kipleri, iki öncelik seviyesi, 2^ARBSIZE aktarımda bir
+  hakemlik, burst (req) ve tekli (sreq) istekler, USEBURST, REQMASK, yazılım isteği (SWREQ),
+  kanal eşleme (DMACHMAP0..3, eski DMACHASGN), tamamlanma durumu (DMACHIS) ve veri yolu hatası
+  (DMAERRCLR). Bus initiator'dır: kontrol sözcüklerini ve verileri ortak BusRouter üzerinden okur/
+  yazar, böylece TivaWare'in uDMAChannelSizeGet/ModeGet çağrıları gerçek karttaki gibi çalışır.
+part_numbers: [TM4C123GH6PM, TM4C123GXL]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::udma::Udma
+  core_class: dt::soc::tm4c123::udma::Core
+  header: dt/soc/tm4c123/udma/udma_sc.hpp
+  cmake_target: dt_tm4c123_udma
+
+params:
+  clk_hz:              { type: number, unit: Hz, default: 16000000, min: 0, source: MODEL,
+                         doc: "clk_hz portu bağlı değilken sistem saati (resetten sonra PIOSC)" }
+  arb_overhead_cycles: { type: integer, min: 0, default: 4, source: D-9, doc: "Hakemlik başına sabit çevrim (veri yolu gecikmeleri ayrıca eklenir)" }
+  element_cycles:      { type: integer, min: 0, default: 1, source: D-9, doc: "Aktarılan öğe başına sabit çevrim" }
+  master_id:           { type: integer, min: 0, default: 1, source: MODEL, doc: "Erişimlerdeki BusAttr.master_id (CPU = 0)" }
+  reserved_access:     { type: string, enum: [raz, fault], default: raz, source: MODEL, doc: "Ayrılmış ofset davranışı" }
+  access_latency_ns:   { type: number, unit: ns, default: 0, min: 0, source: MODEL }
+  pulse_ns:            { type: number, unit: ns, default: 12.5, min: 0, source: MODEL, doc: "done ve irq_sw darbe genişliği" }
+
+ports:
+  bus:     { iface: bus, dir: target, protocol: tlm_lt, window_size: 4096, doc: "0x400FF000 (TW)" }
+  master:  { iface: bus, dir: initiator, protocol: tlm_lt, doc: "Kontrol tablosu ve veri. Sistem BusRouter'ının target soketine (CPU ile aynı yönlendirici)" }
+  req:     { iface: signal, dir: in, protocol: dma_req, count: 68,
+             doc: "Kaynak başına burst isteği (seviye veya darbe, R1/R2). İndeks = Source sırası (aşağıda); C++'ta req_port(\"uart0_rx\")" }
+  sreq:    { iface: signal, dir: in, protocol: dma_sreq, count: 68, doc: "Kaynak başına tekli istek (USEBURST=1 iken yok sayılır)" }
+  done:    { iface: signal, dir: out, protocol: dma_done, count: 68,
+             doc: "Kanal tamamlanınca o kaynağın darbesi (R3). Kartta çevre biriminin NVIC hattına IrqMerge ile OR'lanır" }
+  irq_sw:  { iface: irq, dir: out, doc: "Yazılım kanalı tamamlandı: darbe -> NVIC 46 (TW: INT_UDMA = 62)" }
+  irq_err: { iface: irq, dir: out, doc: "Veri yolu hatası: DMAERRCLR yazılana kadar seviye -> NVIC 47 (TW: INT_UDMAERR = 63)" }
+  clk_hz:  { iface: clock, dir: in, unit: Hz, doc: "sysctl.sysclk_hz" }
+  clk_en:  { iface: signal, dir: in, doc: "sysctl dma_clk_en[0] (RCGCDMA, C2). false: register erişimi GENERIC_ERROR, aktarım durur" }
+  reset:   { iface: reset, dir: in, doc: "sysctl dma_rst[0] (SRDMA / sistem reseti)" }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: DMASTAT,        offset: 0x000, reset: 0x001F0000, access: ro, doc: "DMACHANS=31, STATE hep idle (D-6), MASTEN" }
+    - { name: DMACFG,         offset: 0x004, access: wo, doc: "MASTEN" }
+    - { name: DMACTLBASE,     offset: 0x008, reset: 0, access: rw, doc: "[31:10]" }
+    - { name: DMAALTBASE,     offset: 0x00C, reset: 0x200, access: ro, doc: "CTLBASE + 0x200" }
+    - { name: DMAWAITSTAT,    offset: 0x010, reset: 0x03C3CF00, access: ro, source: D-7 }
+    - { name: DMASWREQ,       offset: 0x014, access: wo, doc: "Kapalı kanala istek düşer (D-4)" }
+    - { name: DMAUSEBURSTSET, offset: 0x018, reset: 0, access: rw }
+    - { name: DMAUSEBURSTCLR, offset: 0x01C, access: wo }
+    - { name: DMAREQMASKSET,  offset: 0x020, reset: 0, access: rw }
+    - { name: DMAREQMASKCLR,  offset: 0x024, access: wo }
+    - { name: DMAENASET,      offset: 0x028, reset: 0, access: rw, doc: "Döngü bitince kanal kendini kapatır" }
+    - { name: DMAENACLR,      offset: 0x02C, access: wo }
+    - { name: DMAALTSET,      offset: 0x030, reset: 0, access: rw }
+    - { name: DMAALTCLR,      offset: 0x034, access: wo }
+    - { name: DMAPRIOSET,     offset: 0x038, reset: 0, access: rw }
+    - { name: DMAPRIOCLR,     offset: 0x03C, access: wo }
+    - { name: DMAERRCLR,      offset: 0x04C, reset: 0, access: w1c }
+    - { name: DMACHASGN,      offset: 0x500, reset: 0, access: rw, source: D-3, doc: "Eski görünüm: bit = CHMAP kodu 1 mi" }
+    - { name: DMACHIS,        offset: 0x504, reset: 0, access: w1c }
+    - { name: DMACHMAP0,      offset: 0x510, reset: 0, access: rw, doc: "Kanal başına 4 bit kod (0..4); TivaWare uDMAChannelAssign" }
+    - { name: DMACHMAP1,      offset: 0x514, reset: 0, access: rw }
+    - { name: DMACHMAP2,      offset: 0x518, reset: 0, access: rw }
+    - { name: DMACHMAP3,      offset: 0x51C, reset: 0, access: rw }
+    - { name: DMAPeriphID4..PCellID3, offset: 0xFD0, access: ro, source: D-8, doc: "PL230: 04 / 30 B2 0B 00 / 0D F0 05 B1" }
+
+test_hooks:
+  - "core().set_burst_request(src, level), set_single_request, pulse_burst_request, pulse_single_request"
+  - "core().step(now_ps) -> {did, channel, transfers, duration}; core().has_work()"
+  - "core().enabled(), alt(), useburst(), chis(), error(), source_of(ch), transfers_done()"
+  - "req_port(name), sreq_port(name), done_port(name)  # kaynak adıyla bağlama"
+  - "dt::dma::IrqMerge(n): çevre birimi irq + done -> tek NVIC hattı"
+
+events:
+  - "dma_done (Info): channel, source"
+  - "dma_arbitration (Debug): channel, mode, alt, remaining, count"
+  - "dma_error (Error): channel, addr"
+  - "ping_pong_end (Warn): channel   # diğer yarı zamanında doldurulmadı"
+  - "master_enable (Info): on"
+  - "swreq_disabled_channel (Warn), write_read_only (Warn), bus_error (Error), reserved_access (Warn), register_write (Trace)"
+
+verification:
+  sources: "TivaWare tm4c123gh6pm.h, hw_udma.h, driverlib/udma.c, udma.h (yuvadm/tiva-c GitHub aynası)"
+  verified: "Taban adres, register ofsetleri, CHCTL alanları, kip kodları, ARBSIZE/XFERSIZE genişlikleri, CHMAP biçimi, NVIC 46/47, uDMAChannelSizeGet/ModeGet'in beklediği geri yazım"
+  assumed: "D-1..D-12 (VERI_SAYFASI_NOTLARI.md); TI veri sayfası PDF'i bu ortamdan okunamadı"
+  tests: "tests/test_core.cpp (14), tests/test_sc.cpp (seviye istekli UART benzeri FIFO, yazılım memcpy + NVIC 46, hata + NVIC 47, saat kapısı)"
+  sources_order: >
+    Source indeksleri: 0..5 usb0_ep1_rx, usb0_ep1_tx, usb0_ep2_rx, usb0_ep2_tx, usb0_ep3_rx, usb0_ep3_tx;
+    6..21 uart0_rx, uart0_tx ... uart7_rx, uart7_tx; 22..29 ssi0_rx, ssi0_tx ... ssi3_tx;
+    30..37 adc0_ss0..adc0_ss3, adc1_ss0..adc1_ss3; 38..49 timer0a, timer0b ... timer5b;
+    50..61 wtimer0a ... wtimer5b; 62..67 gpioa..gpiof
+
+example: |
+  - id: udma
+    type: tm4c123_udma
+    params: {}
+  # connections:
+  # cpu bus router: bus.map(0x400FF000, 0x1000, udma.bus); udma.master -> bus.target
+  # udma.clk_hz <- sysctl.sysclk_hz, udma.clk_en <- sysctl.dma_clk_en[0], udma.reset <- sysctl.dma_rst[0]
+  # udma.irq_sw -> nvic.irq[46], udma.irq_err -> nvic.irq[47]
+  # adc0.dma_req[3] -> udma.req[adc0_ss3]; udma.done[adc0_ss3] + adc0.irq[3] -> IrqMerge -> nvic.irq[17]
+  # Diğer çevre birimleri için bkz. example_board.yaml

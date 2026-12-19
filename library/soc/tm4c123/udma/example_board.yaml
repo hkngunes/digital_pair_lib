@@ -1,0 +1,31 @@
+# EK-TM4C123GXL: µDMA bağlantıları. İstek kuralı R1..R6: library/common/PROPOSALS_udma_hib.md P-1.
+# done darbeleri çevre biriminin NVIC hattına IrqMerge (dt::dma::IrqMerge) ile OR'lanır.
+# NVIC: UART0 5, UART1 6, SSI0 7, ADC0 SS0..3 14..17, Timer0A 19, GPIOF 30, uDMA yazılım 46, hata 47.
+components:
+  - { id: udma, type: tm4c123_udma, params: {} }
+connections:
+  - { from: bus,                  to: udma.bus, at: 0x400FF000 }
+  - { from: udma.master,          to: bus }                 # CPU ile aynı BusRouter
+  - { from: sysctl.sysclk_hz,     to: udma.clk_hz }
+  - { from: "sysctl.dma_clk_en[0]", to: udma.clk_en }
+  - { from: "sysctl.dma_rst[0]",    to: udma.reset }
+  - { from: udma.irq_sw,          to: "nvic.irq[46]" }
+  - { from: udma.irq_err,         to: "nvic.irq[47]" }
+  # UART: model tekli istek veriyor (U-13) -> sreq. Burst isteği eklenince req'e de bağlanır.
+  - { from: uart0.dma_rx_req,     to: "udma.sreq[uart0_rx]" }
+  - { from: uart0.dma_tx_req,     to: "udma.sreq[uart0_tx]" }
+  - { from: [uart0.irq, "udma.done[uart0_rx]", "udma.done[uart0_tx]"], to: "nvic.irq[5]", via: IrqMerge }
+  # SSI: aynı durum (S-13)
+  - { from: ssi0.dma_rx_req,      to: "udma.sreq[ssi0_rx]" }
+  - { from: ssi0.dma_tx_req,      to: "udma.sreq[ssi0_tx]" }
+  - { from: [ssi0.irq, "udma.done[ssi0_rx]", "udma.done[ssi0_tx]"], to: "nvic.irq[7]", via: IrqMerge }
+  # ADC: SS başına darbe (V-24) -> burst isteği
+  - { from: "adc0.dma_req[0]",    to: "udma.req[adc0_ss0]" }
+  - { from: "adc0.dma_req[3]",    to: "udma.req[adc0_ss3]" }
+  - { from: ["adc0.irq[3]", "udma.done[adc0_ss3]"], to: "nvic.irq[17]", via: IrqMerge }
+  # Zamanlayıcı: ham olay darbesi (T-12)
+  - { from: timer0.dma_req_a,     to: "udma.req[timer0a]" }
+  - { from: [timer0.irq_a, "udma.done[timer0a]"], to: "nvic.irq[19]", via: IrqMerge }
+  # GPIO: GPIODMACTL seviyesi (G-9)
+  - { from: gpiof.dma_req,        to: "udma.req[gpiof]" }
+  - { from: [gpiof.irq, "udma.done[gpiof]"], to: "nvic.irq[30]", via: IrqMerge }

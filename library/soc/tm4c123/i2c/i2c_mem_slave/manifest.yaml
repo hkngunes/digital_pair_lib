@@ -1,0 +1,25 @@
+# Genel register dosyası I2C slave'i. Kaynak: i2c/include/dt/i2c/i2c_mem_slave.hpp
+name: i2c_mem_slave
+kind: test
+description: >
+  EEPROM / sensör register haritası kalıbında genel I2C slave: yazmada ilk bayt(lar)
+  register işaretçisi, sonrakiler veri; okumada işaretçiden otomatik artan okuma.
+  Henüz modeli olmayan I2C sensörlerinin yerine ve testlerde kullanılır. İsteğe bağlı saat uzatma.
+model_level: behavioral
+implementation:
+  cpp_class: dt::i2c::I2cMemSlave
+  header: dt/i2c/i2c_mem_slave.hpp
+  cmake_target: dt_tm4c123_i2c_sc
+params:
+  address:       { type: integer, default: 80, min: 8, max: 119, source: MODEL, doc: "7 bit adres (varsayılan 0x50)" }
+  size:          { type: integer, default: 256, min: 1, max: 65536, source: MODEL }
+  pointer_bytes: { type: integer, default: 1, enum: [0, 1, 2], source: MODEL, doc: "Register işaretçisi bayt sayısı (büyük endian)" }
+  stretch_s:     { type: number, unit: s, default: 0, min: 0, source: MODEL, doc: "Her veri baytında saat uzatma süresi" }
+  max_scl_hz:    { type: number, unit: Hz, default: 1000000, source: MODEL, doc: "Daha hızlı SCL'de scl_too_fast olayı" }
+ports:
+  i2c: { iface: bus, dir: target, protocol: i2c_link, doc: "i2cbus.slaves'ten" }
+test_hooks: ["mem()   # içerik vektörü, test sistemi önceden doldurur/okur", "pointer()"]
+events: [mem_write, scl_too_fast]
+example: |
+  - { id: eeprom, type: i2c_mem_slave, params: { address: 0x50, size: 256 } }
+  # i2cbus0.slaves -> eeprom.i2c

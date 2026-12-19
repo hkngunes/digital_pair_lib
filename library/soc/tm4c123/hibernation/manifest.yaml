@@ -1,0 +1,92 @@
+# library/soc/tm4c123/hibernation/manifest.yaml  (şema: library/common/manifest.schema.json)
+# source: TW = TivaWare tm4c123gh6pm.h / hw_hibernate.h / driverlib hibernate.c; H-n = VERI_SAYFASI_NOTLARI.md
+name: tm4c123_hibernation
+kind: peripheral
+description: >
+  TI TM4C123GH6PM hibernation modülü. Pil (VBAT) güç alanında: RTC (32-bit saniye + 15-bit alt
+  saniye, RTCLD ile yükleme, RTCM0 + RTCSSM eşleşmesi, 64 saniyede bir trim), 16 sözcük pille
+  korunan bellek, 32.768 kHz osilatör (CLK32EN), yazma tamamlanma zamanlaması (WRC, RIS.WC),
+  hibernate isteği (HIBREQ) ile ana gücün kesilmesi, WAKE pini / RTC eşleşmesi / düşük pil ile
+  uyanma ve ardından çipin güç açılış reseti; durum korunur, uyanma nedeni RIS'te. VDD3ON
+  (pinler korunur), pil denetimi (BATCHK, VBATSEL).
+part_numbers: [TM4C123GH6PM, TM4C123GXL]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::hibernation::Hibernation
+  core_class: dt::soc::tm4c123::hibernation::Core
+  header: dt/soc/tm4c123/hibernation/hib_sc.hpp
+  cmake_target: dt_tm4c123_hibernation
+
+params:
+  osc_hz:           { type: number, unit: Hz, default: 32768, min: 0, source: "UG (LaunchPad Y1)", doc: "clk32_hz portu bağlı değilken" }
+  wrc_cycles:       { type: integer, min: 0, default: 3, source: H-2, doc: "Yazma tamamlanma süresi, 32.768 kHz periyodu" }
+  drop_busy_writes: { type: boolean, default: false, source: H-2, doc: "WRC=0 iken gelen yazma atılsın mı (false: kabul + uyarı olayı)" }
+  osc_startup_s:    { type: number, unit: s, default: 0, min: 0, source: H-5, doc: "CLK32EN sonrası RTC sayımı başlayana kadar" }
+  bat_check_s:      { type: number, unit: s, default: 0.0005, min: 0, source: H-6 }
+  vbat_v:           { type: number, unit: V, default: 3.3, min: 0, source: "UG", doc: "vbat portu bağlı değilken (LaunchPad'de VBAT 3.3 V'a bağlı)" }
+  wake_pullup:      { type: boolean, default: true, source: H-10, doc: "WAKE teline zayıf pull-up sür" }
+  por_hold_s:       { type: number, unit: s, default: 0.00001, min: 0, source: MODEL, doc: "Uyanmadan sonra sys_por'un tutulma süresi" }
+  reset_clears:     { type: boolean, default: false, source: H-11, doc: "reset portu VBAT güç açılışı gibi davransın mı" }
+  reserved_access:  { type: string, enum: [raz, fault], default: raz, source: MODEL,
+                      doc: "TM4C129'a özgü ofsetler (HIBLOCK 0x360 vb.) TivaWare'den yazılabilir: raz önerilir" }
+  access_latency_ns: { type: number, unit: ns, default: 0, min: 0, source: MODEL }
+
+ports:
+  bus:         { iface: bus, dir: target, protocol: tlm_lt, window_size: 4096, doc: "0x400FC000 (TW)" }
+  irq:         { iface: irq, dir: out, doc: "MIS != 0 seviyesi -> NVIC 43 (TW: INT_HIBERNATE = 59)" }
+  wake:        { iface: net, dir: inout, doc: "WAKE pini, aktif düşük. LaunchPad: SW2 teli (PF0 ile ortak)" }
+  vbat:        { iface: analog, dir: in, unit: V, doc: "Pil gerilimi (H-6)" }
+  clk32_hz:    { iface: clock, dir: in, unit: Hz, doc: "sysctl.hib_clk_hz (32.768 kHz kristal)" }
+  clk_en:      { iface: signal, dir: in, doc: "sysctl hib_clk_en[0] (RCGCHIB). false: register erişimi GENERIC_ERROR; RTC çalışmaya devam eder" }
+  reset:       { iface: reset, dir: in, doc: "sysctl hib_rst[0]. Pille korunan durumu silmez (H-11)" }
+  vdd_on:      { iface: signal, dir: out, doc: "Ana güç var (hibernate sırasında false)" }
+  sys_por:     { iface: reset, dir: out, doc: "Çipin geri kalanının güç açılış reseti: hibernate boyunca ve uyanınca por_hold_s kadar true" }
+  gpio_retain: { iface: signal, dir: out, doc: "VDD3ON ile hibernate: pinler durumunu korur (H-7)" }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: HIBRTCC,  offset: 0x000, reset: 0, access: ro }
+    - { name: HIBRTCM0, offset: 0x004, reset: 0, access: rw }
+    - { name: HIBRTCLD, offset: 0x00C, reset: 0, access: wo, doc: "RTCC'yi yükler, alt saniyeyi sıfırlar (H-9)" }
+    - { name: HIBCTL,   offset: 0x010, reset: 0x80002000, access: rw, source: H-3, doc: "WRC 31 (salt okunur), OSCDRV 17, OSCBYP 16, VBATSEL 14:13, BATCHK 10, BATWKEN 9, VDD3ON 8, VABORT 7, CLK32EN 6, PINWEN 4, RTCWEN 3, HIBREQ 1, RTCEN 0" }
+    - { name: HIBIM,    offset: 0x014, reset: 0, access: rw, doc: "WC 4, EXTW 3, LOWBAT 2, RTCALT0 0" }
+    - { name: HIBRIS,   offset: 0x018, reset: 0, access: ro }
+    - { name: HIBMIS,   offset: 0x01C, reset: 0, access: ro }
+    - { name: HIBIC,    offset: 0x020, access: w1c }
+    - { name: HIBRTCT,  offset: 0x024, reset: 0x7FFF, access: rw, source: H-4 }
+    - { name: HIBRTCSS, offset: 0x028, reset: 0, access: rw, doc: "RTCSSM 30:16 (rw), RTCSSC 14:0 (ro)" }
+    - { name: HIBDATA,  offset: 0x030, access: rw, source: H-1, doc: "16 sözcük, 0x030..0x06F" }
+
+test_hooks:
+  - "core().read/peek/write(offset, now_ps), advance(now_ps), next_deadline()"
+  - "core().power(), retain_gpio(), wakes(), rtc_seconds(), rtc_subseconds(), data(i), write_busy()"
+  - "power_on_vbat()  # pil takıldı: her şey reset değerine"
+  - "set_wake_pin(level)  # WAKE teli olmayan kartlar için"
+
+events:
+  - "hibernate (Info): vdd3on, wake_en"
+  - "wake (Info): cause = pin | rtc | low_battery"
+  - "rtc_match (Info): rtcc, ss"
+  - "rtc_load / rtc_enable / clk32_enable (Info)"
+  - "battery_check (Info): vbat, low"
+  - "irq_change (Info): level"
+  - "hibernate_no_wake_source / hibernate_without_clk32 (Warn)"
+  - "write_while_busy (Warn): offset, dropped"
+  - "reset (Info): clears"
+  - "bus_error (Error), reserved_access (Warn), write_read_only (Warn), register_write (Trace), ris (Debug)"
+
+verification:
+  sources: "TivaWare tm4c123gh6pm.h, hw_hibernate.h, driverlib/hibernate.c (yuvadm/tiva-c GitHub aynası)"
+  verified: "Taban adres, register ofsetleri, HIBCTL/IM/RIS/RTCSS bit alanları, NVIC 43, TivaWare'in her yazmadan sonra WRC beklemesi"
+  assumed: "H-1..H-11 (VERI_SAYFASI_NOTLARI.md); TI veri sayfası PDF'i bu ortamdan okunamadı"
+  tests: "tests/test_core.cpp (11), tests/test_sc.cpp (RTC eşleşme kesmesi, hibernate + SW2 ile uyanma ve POR, pille korunan bellek, saat kapısı)"
+
+example: |
+  - id: hib
+    type: tm4c123_hibernation
+    params: { osc_hz: 32768 }
+  # connections: bus.map(0x400FC000, 0x1000, hib.bus); hib.irq -> nvic.irq[43]
+  # hib.wake <-> sw2 teli (PF0 ile ortak), hib.clk32_hz <- sysctl.hib_clk_hz,
+  # hib.clk_en <- sysctl.hib_clk_en[0], hib.reset <- sysctl.hib_rst[0],
+  # hib.sys_por -> sistemin güç açılış reseti (sysctl'de por girişi önerildi: PROPOSALS_udma_hib.md P-3)

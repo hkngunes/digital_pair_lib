@@ -1,0 +1,73 @@
+# TM4C123GH6PM, 64 bacaklı LQFP: işlemci pin görünümü için bacak tablosu.
+# Güven: CIKARIM. Bacak numaraları ve alternatif fonksiyon kodları (GPIOPCTL) veri sayfası SPMS376E
+# "Pin Diagram" ve "GPIO Pins and Alternate Functions" tablolarından hafızayla yazıldı; ikizin gerçekte
+# bağladığı fonksiyonlar kart dosyasındaki alt[]/din[] bağlantılarından okunur (bu tablo yalnız ad verir).
+# Doğrulama: veri sayfası Tablo 23-5 ile karşılaştırın; fark olursa bu dosyayı düzeltin.
+package: LQFP-64
+part: TM4C123GH6PM
+side_pins: 16          # her kenarda 16 bacak; 1 sol üstten başlar, saat yönünün tersine
+pins:
+  - { n: 1, name: PB6, port: B, bit: 6, af: {2: SSI2Rx, 4: M0PWM0, 7: T0CCP0} }
+  - { n: 2, name: VDDA, kind: power }
+  - { n: 3, name: GNDA, kind: power }
+  - { n: 4, name: PB7, port: B, bit: 7, af: {2: SSI2Tx, 4: M0PWM1, 7: T0CCP1} }
+  - { n: 5, name: PF4, port: F, bit: 4, af: {5: M1FAULT0, 6: IDX0, 7: T2CCP0, 8: USB0EPEN} }
+  - { n: 6, name: PE3, port: E, bit: 3, analog: AIN0 }
+  - { n: 7, name: PE2, port: E, bit: 2, analog: AIN1 }
+  - { n: 8, name: PE1, port: E, bit: 1, af: {1: U7Tx}, analog: AIN2 }
+  - { n: 9, name: PE0, port: E, bit: 0, af: {1: U7Rx}, analog: AIN3 }
+  - { n: 10, name: PD7, port: D, bit: 7, af: {1: U2Tx, 6: PhB0, 7: WT5CCP1, 8: NMI}, locked: true }
+  - { n: 11, name: VDD, kind: power }
+  - { n: 12, name: GND, kind: power }
+  - { n: 13, name: PC7, port: C, bit: 7, af: {1: U3Tx, 7: WT1CCP1, 8: USB0PFLT}, analog: C0- }
+  - { n: 14, name: PC6, port: C, bit: 6, af: {1: U3Rx, 6: PhB1, 7: WT1CCP0, 8: USB0EPEN}, analog: C0+ }
+  - { n: 15, name: PC5, port: C, bit: 5, af: {1: U4Tx, 2: U1Tx, 4: M0PWM7, 6: PhA1, 7: WT0CCP1, 8: U1CTS}, analog: C1+ }
+  - { n: 16, name: PC4, port: C, bit: 4, af: {1: U4Rx, 2: U1Rx, 4: M0PWM6, 6: IDX1, 7: WT0CCP0, 8: U1RTS}, analog: C1- }
+  - { n: 17, name: PA0, port: A, bit: 0, af: {1: U0Rx, 8: CAN1Rx} }
+  - { n: 18, name: PA1, port: A, bit: 1, af: {1: U0Tx, 8: CAN1Tx} }
+  - { n: 19, name: PA2, port: A, bit: 2, af: {2: SSI0Clk} }
+  - { n: 20, name: PA3, port: A, bit: 3, af: {2: SSI0Fss} }
+  - { n: 21, name: PA4, port: A, bit: 4, af: {2: SSI0Rx} }
+  - { n: 22, name: PA5, port: A, bit: 5, af: {2: SSI0Tx} }
+  - { n: 23, name: PA6, port: A, bit: 6, af: {3: I2C1SCL, 5: M1PWM2} }
+  - { n: 24, name: PA7, port: A, bit: 7, af: {3: I2C1SDA, 5: M1PWM3} }
+  - { n: 25, name: VDDC, kind: power }
+  - { n: 26, name: VDD, kind: power }
+  - { n: 27, name: GND, kind: power }
+  - { n: 28, name: PF0, port: F, bit: 0, af: {1: U1RTS, 2: SSI1Rx, 3: CAN0Rx, 5: M1PWM4, 6: PhA0, 7: T0CCP0, 8: NMI, 9: C0o}, locked: true }
+  - { n: 29, name: PF1, port: F, bit: 1, af: {1: U1CTS, 2: SSI1Tx, 5: M1PWM5, 6: PhB0, 7: T0CCP1, 9: C1o, 14: TRD1} }
+  - { n: 30, name: PF2, port: F, bit: 2, af: {2: SSI1Clk, 4: M0FAULT0, 5: M1PWM6, 7: T1CCP0, 14: TRD0} }
+  - { n: 31, name: PF3, port: F, bit: 3, af: {2: SSI1Fss, 3: CAN0Tx, 5: M1PWM7, 7: T1CCP1, 14: TRCLK} }
+  - { n: 32, name: WAKE, kind: special }
+  - { n: 33, name: HIB, kind: special }
+  - { n: 34, name: XOSC0, kind: special }
+  - { n: 35, name: GNDX, kind: power }
+  - { n: 36, name: XOSC1, kind: special }
+  - { n: 37, name: VBAT, kind: power }
+  - { n: 38, name: RST, kind: special }
+  - { n: 39, name: GND, kind: power }
+  - { n: 40, name: OSC0, kind: special }
+  - { n: 41, name: OSC1, kind: special }
+  - { n: 42, name: VDD, kind: power }
+  - { n: 43, name: PD4, port: D, bit: 4, af: {1: U6Rx, 7: WT4CCP0}, analog: USB0DM }
+  - { n: 44, name: PD5, port: D, bit: 5, af: {1: U6Tx, 7: WT4CCP1}, analog: USB0DP }
+  - { n: 45, name: PB0, port: B, bit: 0, af: {1: U1Rx, 7: T2CCP0}, analog: USB0ID }
+  - { n: 46, name: PB1, port: B, bit: 1, af: {1: U1Tx, 7: T2CCP1}, analog: USB0VBUS }
+  - { n: 47, name: PB2, port: B, bit: 2, af: {3: I2C0SCL, 7: T3CCP0} }
+  - { n: 48, name: PB3, port: B, bit: 3, af: {3: I2C0SDA, 7: T3CCP1} }
+  - { n: 49, name: PC3, port: C, bit: 3, af: {1: "TDO/SWO", 7: T5CCP1}, note: "JTAG/SWD; dokunmayın" }
+  - { n: 50, name: PC2, port: C, bit: 2, af: {1: TDI, 7: T5CCP0}, note: "JTAG/SWD; dokunmayın" }
+  - { n: 51, name: PC1, port: C, bit: 1, af: {1: "TMS/SWDIO", 7: T4CCP1}, note: "JTAG/SWD; dokunmayın" }
+  - { n: 52, name: PC0, port: C, bit: 0, af: {1: "TCK/SWCLK", 7: T4CCP0}, note: "JTAG/SWD; dokunmayın" }
+  - { n: 53, name: PD6, port: D, bit: 6, af: {1: U2Rx, 4: M0FAULT0, 6: PhA0, 7: WT5CCP0} }
+  - { n: 54, name: VDD, kind: power }
+  - { n: 55, name: GND, kind: power }
+  - { n: 56, name: VDDC, kind: power }
+  - { n: 57, name: PB4, port: B, bit: 4, af: {2: SSI2Clk, 4: M0PWM2, 7: T1CCP0, 8: CAN0Rx}, analog: AIN10 }
+  - { n: 58, name: PB5, port: B, bit: 5, af: {2: SSI2Fss, 4: M0PWM3, 7: T1CCP1, 8: CAN0Tx}, analog: AIN11 }
+  - { n: 59, name: PE4, port: E, bit: 4, af: {1: U5Rx, 3: I2C2SCL, 4: M0PWM4, 5: M1PWM2, 8: CAN0Rx}, analog: AIN9 }
+  - { n: 60, name: PE5, port: E, bit: 5, af: {1: U5Tx, 3: I2C2SDA, 4: M0PWM5, 5: M1PWM3, 8: CAN0Tx}, analog: AIN8 }
+  - { n: 61, name: PD0, port: D, bit: 0, af: {1: SSI3Clk, 2: SSI1Clk, 3: I2C3SCL, 4: M0PWM6, 5: M1PWM0, 7: WT2CCP0}, analog: AIN7 }
+  - { n: 62, name: PD1, port: D, bit: 1, af: {1: SSI3Fss, 2: SSI1Fss, 3: I2C3SDA, 4: M0PWM7, 5: M1PWM1, 7: WT2CCP1}, analog: AIN6 }
+  - { n: 63, name: PD2, port: D, bit: 2, af: {1: SSI3Rx, 2: SSI1Rx, 4: M0FAULT0, 7: WT3CCP0, 8: USB0EPEN}, analog: AIN5 }
+  - { n: 64, name: PD3, port: D, bit: 3, af: {1: SSI3Tx, 2: SSI1Tx, 6: IDX0, 7: WT3CCP1, 8: USB0PFLT}, analog: AIN4 }

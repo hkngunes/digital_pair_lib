@@ -1,0 +1,38 @@
+# library/soc/tm4c123/usb/usb_host/manifest.yaml — test sistemi USB host'u (ortak katmana önerildi).
+name: usb_host
+kind: test
+description: >
+  usb_txn bağlantısı üzerinden PC gibi davranan USB host test ucu. Cihaz bağlanınca (D+)
+  hat reset'i, aygıt/yapılandırma/dize tanımlayıcıları, SET_ADDRESS, SET_CONFIGURATION ile
+  sayar; her 1 ms SOF gönderir; uzaktan uyandırmaya Resume ile yanıt verir. Kontrol, bulk ve
+  interrupt aktarımları; CDC-ACM (satır kodlaması, DTR/RTS, veri) ve HID (rapor tanımlayıcısı,
+  rapor okuma) yardımcıları.
+model_level: behavioral
+implementation:
+  cpp_class: dt::usb::UsbHost
+  core_class: dt::usb::HostStub
+  header: dt/usb/usb_host.hpp
+  cmake_target: dt_tm4c123_usb_sc
+params:
+  auto_enumerate:     { type: boolean, default: true, source: MODEL, doc: "Bağlanınca otomatik say" }
+  sof:                { type: boolean, default: true, source: MODEL, doc: "Her 1 ms SOF gönder" }
+  address:            { type: integer, default: 7, min: 1, max: 127, source: MODEL, doc: "SET_ADDRESS ile verilen adres" }
+  nak_retry_s:        { type: number, unit: s, default: 0.00002, source: MODEL, doc: "NAK sonrası yeniden deneme aralığı" }
+  transfer_timeout_s: { type: number, unit: s, default: 0.5, source: MODEL, doc: "İşlem başına zaman aşımı (USB 2.0: kontrol 500 ms)" }
+  attach_debounce_s:  { type: number, unit: s, default: 0.01, source: MODEL, doc: "Bağlanma sonrası bekleme (standart 100 ms, kısaltıldı)" }
+ports:
+  usb:           { iface: bus, dir: initiator, protocol: usb_txn, doc: "Cihazın usb soketine" }
+  attach:        { iface: signal, dir: in, doc: "Cihazın D+ çekme direnci" }
+  remote_wakeup: { iface: signal, dir: in, doc: "Cihaz uyandırma sinyali" }
+test_hooks:
+  - "wait(host.enumerated_event()); host.enumerated(); host.host().is_cdc(), product(), vid(), pid()"
+  - "host.host().cdc_set_line_coding(115200); cdc_write(\"..\"); cdc_read(64, 0.01)"
+  - "host.host().hid_report_descriptor(); hid_read_report(0.01); control(SetupPacket, data)"
+  - "host.suspend_bus(); host.resume_bus(); host.host().log()"
+events: []
+verification:
+  not_modelled: "Hub, birden çok aygıt, düşük/yüksek hız, izokron aktarım, gerçek PC'ye köprü (USB/IP) yok"
+example: |
+  - id: pc
+    type: usb_host
+    params: { address: 7 }

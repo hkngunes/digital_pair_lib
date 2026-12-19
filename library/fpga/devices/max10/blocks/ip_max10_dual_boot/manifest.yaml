@@ -1,0 +1,25 @@
+name: ip_max10_dual_boot
+kind: peripheral
+description: >
+  MAX 10 Dual Configuration IP: yazılımdan yeniden yapılandırmayı tetikler, CONFIG_SEL'i ezer, önceki
+  yapılandırmaların durumunu okur. Flash (F) ya da analog (A) parça ve dual_compressed modu gerekir.
+model_level: behavioral
+implementation: { cpp_class: dt::fpga::max10::IpMax10DualBoot, header: dt/fpga/max10/blocks.hpp, cmake_target: dt_fpga_max10 }
+params:
+  busy_cycles: { type: integer, default: 531, min: 0, source: CFG, doc: "Her işlemden sonra busy süresi (en çok 531 saat)" }
+  latency_ns:  { type: number, unit: ns, default: 0, min: 0, source: MODEL }
+ports:
+  bus: { iface: bus, dir: target, protocol: tlm_lt, window_size: 32, optional: false }
+registers:
+  window_size: 32
+  list:
+    - { name: trigger,  offset: 0x00, access: wo, source: CFG, doc: "0 yeniden yapılandır, 1 watchdog reset" }
+    - { name: input,    offset: 0x04, access: wo, source: CFG, doc: "0 config_sel_overwrite, 1 config_sel (sonraki tetikte)" }
+    - { name: read_req, offset: 0x08, access: wo, source: CFG, doc: "0 watchdog/msm_cs, 1 önceki durum 1, 2 önceki durum 2, 3 input register" }
+    - { name: busy,     offset: 0x0C, access: ro, source: CFG }
+    - { name: wd_state, offset: 0x10, access: ro, source: CFG, doc: "11:0 watchdog (0), 12 enable (0), 16:13 msm_cs (M-12: imaj + 1)" }
+    - { name: prev1,    offset: 0x14, access: ro, source: M-12, doc: "3:0 kaynak (0 nCONFIG, 1 tetik, 2 watchdog, 3 CRC/yedek), 7:4 msm_cs" }
+    - { name: prev2,    offset: 0x18, access: ro, source: M-12 }
+    - { name: input_rb, offset: 0x1C, access: ro, source: CFG, doc: "0 overwrite, 1 config_sel" }
+example: |
+  - { id: dboot, type: ip_max10_dual_boot, base: 0x0100 }

@@ -1,0 +1,44 @@
+# Intel (Altera) MAX 10 10M50 aygıt verisi. Tek kaynak: C++ kaydı (tools/gen_device.py) ve
+# Python denetleyicisi bu dosyayı okur. Şema: ../device.schema.json
+# Kaynak kodları MAX10_NOTLARI.md'de: OV = Device Overview 683658, UFM = UFM UG 683180,
+# CFG = Configuration UG 683865, ADC = ADC UG 683596. M-n = doğrulanmamış varsayım.
+device: 10M50
+family: max10
+les: 49760            # M-19: OV "50K LE" diyor; 49760 Quartus raporlarındaki kesin sayı (bellekten)
+les_nominal_k: 50     # OV
+m9k_blocks: 182       # OV 1638 Kb / 9 Kb
+m9k_kbits: 1638       # OV
+mult18: 144           # OV
+plls: 4               # OV
+gpio_max: 500         # OV
+adc_blocks: 2         # OV (paket bazında 1 olabilir: packages[].adc_blocks, ADC UG)
+adc:
+  dedicated_inputs: 1           # ADC başına (ANAIN1, ANAIN2), ADC UG
+  dual_function_inputs: 16      # iki ADC toplamı, ADC başına 8 (ADC UG "ADC Channel Counts")
+  resolution_bits: 12           # OV
+  max_sample_rate_hz: 1000000   # OV
+  tsd_max_sample_rate_hz: 50000 # OV
+config_images: 2      # OV
+flash:                # UFM "UFM and CFM Array Size" (10M40 ile aynı)
+  page_kbits: 64
+  ufm1_pages: 4
+  ufm0_pages: 4
+  cfm2_pages: 48
+  cfm1_pages: 36
+  cfm0_pages: 84
+  max_ufm_kbits: 5888
+  config_kbits: 10752
+config_time_ms:       # CFG "Internal Configuration Time", şifresiz (M-20: sayfadaki ikinci, birleşik tablo 2.6/66.1 ve 3.2/82.2)
+  no_meminit: { min: 2.6, max: 6.9 }
+  meminit:    { min: 3.2, max: 9.8 }
+options: [SC, SA, DC, DF, DA]   # OV sıra kodu (aile geneli; 10M50 için hangi kombinasyonların satıldığı M-2)
+temperature_grades: [C, I, A]   # OV
+speed_grades: [6, 7, 8]         # OV (A6 Quartus'ta varsayılan olarak yok)
+packages:             # OV "I/O Resources Per Package" (tablo 1 tek, tablo 2 çift besleme); ADC: ADC UG; plls M-3
+  E144: { gpio: 101, supply: [S],    plls: 4, adc_blocks: 1, adc_dual_function_inputs: 8 }
+  F256: { gpio: 178, supply: [D],    plls: 4, adc_blocks: 2, adc_dual_function_inputs: 16 }
+  F484: { gpio: 360, supply: [D],    plls: 4, adc_blocks: 2, adc_dual_function_inputs: 16 }
+  F672: { gpio: 500, supply: [D],    plls: 4, adc_blocks: 2, adc_dual_function_inputs: 16 }
+  B610: { gpio: 485, supply: [S, D], plls: 4, adc_blocks: 2, adc_dual_function_inputs: 16,
+          single_supply_adc: { adc_blocks: 1, adc_dual_function_inputs: 8 } }   # OV dipnot: B610'da I/O yerleşim kısıtı
+lvds: { dedicated_tx: 30, emulated_tx: 241, dedicated_rx: 241 }   # OV (bilgi; modelde kullanılmaz)

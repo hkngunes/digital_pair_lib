@@ -1,0 +1,76 @@
+# library/cpu/cortex_m4f/manifest.yaml
+# Biçim: library/common/manifest.schema.json. "source": ARM = ARMv7-M ARM (DDI 0403E),
+# TRM = Cortex-M4 TRM (DDI 0439B), DS = TM4C123GH6PM veri sayfası (SPMS376E),
+# TW = TivaWare hw_nvic.h, A-n = varsayım (DOGRULAMA_NOTLARI.md), MODEL = modelin kendi özelliği.
+name: cortex_m4f
+kind: cpu
+description: >
+  ARM Cortex-M4F komut seviyesi simülatörü (ARMv7E-M Thumb/Thumb-2 + DSP, FPv4-SP-D16 tek
+  hassasiyetli FPU, NVIC, SysTick, MPU, bit-band, istisna giriş/dönüşü, tembel FP yığınlama).
+  Varsayılanlar TI TM4C123GH6PM (EK-TM4C123GXL LaunchPad) içindir. Gerçek karta yüklenen
+  binary değişmeden çalışır.
+part_numbers: [TM4C123GH6PM, TM4C123GH6PZ, TM4C123GXL-LaunchPad, generic-cortex-m4f]
+model_level: instruction
+implementation:
+  cpp_class: dt::cpu::cortex_m4f::CortexM4F        # include/dt/cpu/cortex_m4f/cortex_m4f_sc.hpp
+  core_class: dt::cpu::cortex_m4f::Core            # include/dt/cpu/cortex_m4f/core.hpp (SystemC'siz)
+  header: dt/cpu/cortex_m4f/cortex_m4f_sc.hpp
+  cmake_target: dt_cortex_m4f_sc
+
+params:
+  cpu_hz:          { type: number, unit: Hz, default: 16000000, min: 1, source: DS,
+                     doc: "clk_hz portu bağlı değilse kullanılan çekirdek saati. TM4C reset saati PIOSC 16 MHz (A-3)" }
+  num_irq:         { type: integer, default: 139, min: 1, max: 240, source: DS,
+                     doc: "Harici kesme girişi sayısı. TM4C123: PRI34 = kesme 136-138 -> 139 giriş" }
+  prio_bits:       { type: integer, default: 3, min: 2, max: 8, source: TW,
+                     doc: "Uygulanan öncelik biti (8 seviye). TivaWare NVIC_PRI0_INT0_M = 0xE0" }
+  fpu:             { type: boolean, default: true, source: ARM, doc: "FPv4-SP-D16 var mı (Cortex-M4F)" }
+  mpu:             { type: boolean, default: true, source: ARM }
+  mpu_regions:     { type: integer, default: 8, min: 0, max: 16, source: TRM }
+  systick_ref_hz:  { type: number, unit: Hz, default: 4000000, source: A-1,
+                     doc: "STCTRL.CLKSOURCE=0 iken SysTick referans saati. TM4C: PIOSC/4 = 4 MHz" }
+  systick_calib:   { type: integer, default: 0, source: A-2, doc: "STCALIB okuma değeri" }
+  reset_vtor:      { type: integer, default: 0, source: ARM, doc: "Reset sonrası VTOR (vektör tablosu adresi)" }
+  bitband:         { type: boolean, default: true, source: TRM, doc: "0x22000000 ve 0x42000000 bit-band takma alanları" }
+  semihosting:     { type: boolean, default: false, source: MODEL,
+                     doc: "BKPT 0xAB semihosting (test/hata ayıklama). Kapalıyken BKPT gerçek çip gibi HardFault üretir" }
+  quantum_s:       { type: number, unit: s, default: 1.0e-6, min: 1.0e-9, source: MODEL,
+                     doc: "LT quantum. Kesme gecikmesi en çok bu kadar kayabilir; küçültmek doğruluğu artırır, hızı düşürür" }
+  master_id:       { type: integer, default: 0, min: 0, source: MODEL, doc: "BusAttr.master_id" }
+  reset_on_sysresetreq: { type: boolean, default: true, source: MODEL,
+                     doc: "AIRCR.SYSRESETREQ yazılınca çekirdek kendini resetler; sysresetreq çıkışı yine darbe verir" }
+  unaligned_trap_reset: { type: boolean, default: false, source: ARM, doc: "CCR.UNALIGN_TRP reset değeri" }
+  trace_instructions: { type: boolean, default: false, source: MODEL, doc: "Her komut için 'insn' olayı (Trace seviyesi, çok yavaş)" }
+  sync_on_periph_write: { type: boolean, default: true, source: MODEL, doc: "0x40000000-0x5FFFFFFF bölgesine her yazmadan sonra quantum'u bitir; kesmeyi temizleyen yazma, istisna dönüşünden önce görülür (2026-12-18, kart entegrasyonu)" }
+
+ports:
+  bus:         { iface: bus, dir: initiator, protocol: tlm_lt, width: 32,
+                 doc: "0xE0000000-0xE00FFFFF (PPB) ve bit-band alanları hariç tüm erişimler. BusAttr ekler; DMI destekler" }
+  irq:         { iface: irq, dir: in, count: 139,
+                 doc: "irq[n] = NVIC girişi n (TM4C Table 2-9 sırası). Seviye; yükselen kenar pending kilitler (I1/I2)" }
+  nmi:         { iface: irq, dir: in, doc: "NMI girişi (yükselen kenar)" }
+  clk_hz:      { iface: clock, dir: in, unit: Hz, doc: "Sistem saati (sysctl bileşeninden). 0 = çekirdek durur" }
+  rst:         { iface: reset, dir: in, doc: "true iken resette; düşen kenarda SP/PC vektör tablosundan yüklenir" }
+  sysresetreq: { iface: signal, dir: out, doc: "AIRCR.SYSRESETREQ yazılınca true darbesi (reset denetleyicisi için)" }
+  lockup:      { iface: signal, dir: out, doc: "HardFault/NMI içinde hata -> kilitlenme (true)" }
+  sleeping:    { iface: signal, dir: out, doc: "WFI/WFE ile uykuda (true)" }
+
+events: [cpu_reset, cpu_reset_done, cpu_exception, cpu_fault, cpu_lockup, cpu_sleep, cpu_sysresetreq,
+         cpu_bkpt, irq_change, semihost_write, semihost_exit, insn]
+
+test_hooks:
+  - "core()  # Core: r(n), set_r, xpsr(), s(n), fpscr(), cycle_count(), instruction_count(), debug_read/debug_write"
+  - "set_irq(n, level)   # kesme hattını doğrudan sür"
+  - "request_reset()"
+  - "halted_event(), exit_code()   # semihosting SYS_EXIT"
+
+verification:
+  instruction_semantics: "QEMU mps2-an386 (Cortex-M4F) ile 2500+ rastgele blok bit bit aynı; 60 blok tests/golden içinde"
+  exceptions: "tests/programs/exc_test*.c QEMU ile aynı çıktı"
+  unverified: "DOGRULAMA_NOTLARI.md: A-1..A-8"
+
+example: |
+  - id: mcu
+    type: cortex_m4f
+    params: { cpu_hz: 16000000, quantum_s: 1.0e-6 }
+  # connections: mcu.bus -> bus.target ; sysctl.sysclk_hz -> mcu.clk_hz ; uart0.irq -> mcu.irq[5]

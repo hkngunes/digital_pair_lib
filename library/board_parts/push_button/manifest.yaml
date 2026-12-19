@@ -1,0 +1,34 @@
+# library/board_parts/push_button/manifest.yaml
+name: push_button
+kind: board_part
+description: >
+  Anlık buton. Basılıyken teli bir raya bağlar (active_low: Low, değilse High), bırakılınca
+  açık devredir (HiZ); bu yüzden MCU'nun pull direnci gerekir. Test sistemi aynı simülasyon
+  saatinde basar/bırakır. İsteğe bağlı, tohumlu (tekrarlanabilir) kontak sıçraması (B-3).
+model_level: behavioral
+implementation:
+  cpp_class: dt::board_parts::PushButton
+  header: dt/board_parts/push_button.hpp
+  cmake_target: dt_board_parts
+params:
+  active_low:    { type: boolean, default: true, source: "S-5, B-2",
+                   doc: "true: basılınca toprağa bağlar (LaunchPad SW1/SW2)" }
+  bounce_s:      { type: number, unit: s, default: 0, min: 0, source: MODEL,
+                   doc: "Her basma/bırakmadan sonraki sıçrama penceresi. 0 = temiz kontak" }
+  bounce_edges:  { type: integer, default: 0, min: 0, source: MODEL,
+                   doc: "Pencere içindeki ek kontak kenarı sayısı (çift sayı son durumu korur)" }
+  seed:          { type: integer, default: 1, min: 0, source: MODEL }
+  start_pressed: { type: boolean, default: false, source: MODEL }
+ports:
+  out: { iface: net, dir: out, doc: "Butonun bağlı olduğu pin teli (birden çok tel gerekiyorsa kartta aynı tel kullanılır, ör. LaunchPad SW2 = PF0 ve WAKE)" }
+test_hooks:
+  - "press(), release(), set_pressed(bool)"
+  - "click(hold_s)   # şimdi bas, hold_s sonra bırak"
+  - "pressed(), contact_closed(), contact_edges()"
+events:
+  - "button (Info): state=pressed|released"
+  - "contact (Debug): closed=0|1   # sıçrama dahil her kontak kenarı"
+example: |
+  - id: sw1
+    type: push_button
+    params: { active_low: true, bounce_s: 0.002, bounce_edges: 4 }

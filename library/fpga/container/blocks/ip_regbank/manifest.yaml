@@ -1,0 +1,39 @@
+# library/fpga/container/blocks/ip_regbank/manifest.yaml — fpga_container içinde takılan blok.
+name: ip_regbank
+kind: peripheral
+description: >
+  FPGA içinde basit 16 bit register bankası: kimlik ve sürüm register'ı, kontrol register'ı,
+  kesme durum/etkin/tetik register'ları ve N adet karalama (scratch) register'ı. Köprü ve
+  konteyner testleri ile yeni IP bloklarına şablon olarak kullanılır.
+model_level: register
+implementation:
+  cpp_class: dt::fpga::IpRegBank
+  header: dt/fpga/container/blocks.hpp
+  cmake_target: dt_fpga_container
+params:
+  id_value:      { type: integer, default: 0x5A17, min: 0, max: 0xFFFF, source: MODEL, doc: "ID register değeri" }
+  version:       { type: integer, default: 0x0100, min: 0, max: 0xFFFF, source: MODEL, doc: "VERSION register değeri" }
+  scratch_count: { type: integer, default: 8, min: 0, max: 1024, source: MODEL, doc: "Karalama register sayısı (0x10'dan başlar)" }
+  window_size:   { type: integer, default: 0x100, min: 16, source: MODEL, doc: "Adres penceresi (bayt)" }
+  reserved:      { type: string, default: raz, enum: [raz, error], source: MODEL, doc: "Pencere içinde register olmayan ofset" }
+  latency_ns:    { type: number, unit: ns, default: 0, min: 0, source: MODEL, doc: "Erişim başına cevap süresi (EMIF köprüsünde EMxWAIT'e çevrilir)" }
+ports:
+  bus: { iface: bus, dir: target, protocol: tlm_lt, window_size: 256, optional: false,
+         doc: "Konteyner adres haritasından. 8/16/32 bit ve çift uzunluklu erişim, byte enable destekli" }
+  irq: { iface: irq, dir: out, doc: "(IRQ_STATUS & IRQ_ENABLE) != 0 iken yüksek (I1). Konteynerde blocks[].irq ile hatta bağlanır" }
+  clk: { iface: clock, dir: in, unit: Hz, doc: "Konteyner saati (kullanılmıyor, şablon için)" }
+registers:
+  window_size: 256
+  list:
+    - { name: ID,           offset: 0x00, reset: 0x5A17, access: ro,  source: MODEL, doc: "id_value" }
+    - { name: VERSION,      offset: 0x02, reset: 0x0100, access: ro,  source: MODEL, doc: "version" }
+    - { name: CTRL,         offset: 0x04, reset: 0,      access: rw,  source: MODEL, doc: "Serbest kullanım" }
+    - { name: IRQ_STATUS,   offset: 0x06, reset: 0,      access: w1c, source: MODEL }
+    - { name: IRQ_ENABLE,   offset: 0x08, reset: 0,      access: rw,  source: MODEL }
+    - { name: IRQ_SET,      offset: 0x0A, reset: 0,      access: wo,  source: MODEL, doc: "1 yazılan bitler IRQ_STATUS'u kurar" }
+    - { name: WRITE_COUNT,  offset: 0x0C, reset: 0,      access: ro,  source: MODEL, doc: "Alınan yazma işlemi sayısı (16 bit sarar)" }
+    - { name: LAST_WR_ADDR, offset: 0x0E, reset: 0,      access: ro,  source: MODEL, doc: "Son yazılan register ofseti (çevrim sırasını gösterir)" }
+    - { name: SCRATCH0,     offset: 0x10, reset: 0,      access: rw,  source: MODEL, doc: "SCRATCHk = 0x10 + 2k" }
+events: [irq_change]
+example: |
+  - { id: regs, type: ip_regbank, base: 0x0000, irq: 0, params: { id_value: 0x5A17, scratch_count: 8 } }

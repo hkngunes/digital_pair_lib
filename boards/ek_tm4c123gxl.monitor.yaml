@@ -1,0 +1,63 @@
+# EK-TM4C123GXL - canlı izleme dosyası (kart dosyası ek_tm4c123gxl.yaml'ın yanında).
+# Kart dosyası kartı KURAR; bu dosya kartın nasıl İZLENECEĞİNİ söyler. İkisi birbirine yalnız
+# bileşen kimlikleriyle (mcu, gpiof, sw1 ...) bağlıdır; birimlerin kodu bu dosyayı bilmez.
+# Biçim: library/monitor/README.md "İzleme dosyası". Çalıştırma: dijital-ikiz/README.md bölüm 5.
+#   dt_board_sim boards/ek_tm4c123gxl.yaml --monitor boards/ek_tm4c123gxl.monitor.yaml
+
+monitor:
+  board: ek_tm4c123gxl.yaml
+  sample_hz: 30            # izleme penceresine saniyede kaç anlık görüntü (duvar saati)
+  speed: 1.0               # 1 = gerçek zaman, 0 = olabildiğince hızlı (pencereden değişir)
+  tick_ms: 1               # simülasyon zamanında komut/örnek kontrol aralığı
+  levels:                  # olay penceresine düşen olaylar (bileşen: seviye)
+    sw1: info
+    sw2: info
+    sw_rst: info
+    mcu: warn
+
+sample:                    # örneklenen bileşenler (boş = probu olan hepsi)
+  exclude: [pc_usb]
+
+# ---- kart penceresi: kartın üstten görünümü (birim 0.1 mm; şematik, ölçekli değil) -------------
+# Konumlar CIKARIM: LaunchPad fotoğrafına göre yaklaşık. Başlık pinleri UG "BoosterPack" tablosu.
+board_view:
+  title: EK-TM4C123GXL LaunchPad
+  size: [508, 572]
+  pcb_color: "#b8202a"
+  items:
+    - { kind: usb,    label: DEBUG,  at: [70, 0],   size: [80, 40] }
+    - { kind: switch, label: PWR SELECT, at: [170, 10], size: [70, 30] }
+    - { kind: usb,    label: DEVICE, at: [360, 0],  size: [80, 40] }
+    - { kind: led,    label: POWER,  at: [270, 25], color: "#30e030", static: true }
+    - { kind: chip,   label: "ICDI (TM4C123GH6PMI)", at: [190, 70], size: [120, 120], small: true }
+    - { kind: reset,  comp: sw_rst, label: RESET, at: [440, 70] }
+    - { kind: chip,   comp: mcu, label: TM4C123GH6PM, at: [174, 250], size: [160, 160], window: cpu }
+    - { kind: rgb_led, comp: led_rgb, label: "RGB (PF1 R, PF3 G, PF2 B)", at: [254, 470] }
+    - { kind: button, comp: sw1, label: "SW1 (PF4)", at: [40, 520] }
+    - { kind: button, comp: sw2, label: "SW2 (PF0)", at: [468, 520] }
+    - { kind: crystal, label: "16 MHz", at: [120, 300] }
+    - { kind: crystal, label: "32.768 kHz", at: [360, 300] }
+  headers:                 # pin adı Pxn ise canlı seviye gösterilir; label = pin adının yazıldığı taraf
+    - { name: J1, at: [22, 140],  label: left,  pins: [3V3, PB5, PB0, PB1, PE4, PE5, PB4, PA5, PA6, PA7] }
+    - { name: J3, at: [50, 140],  label: right, pins: [5V, GND, PD0, PD1, PD2, PD3, PE1, PE2, PE3, PF1] }
+    - { name: J4, at: [458, 140], label: left,  pins: [PF2, PF3, PB3, PC4, PC5, PC6, PC7, PD6, PD7, PF4] }
+    - { name: J2, at: [486, 140], label: right, pins: [GND, PB2, PE0, PF0, RST, PB7, PB6, PA4, PA3, PA2] }
+
+# ---- işlemci penceresi: CPU monitör aracı + bacak görünümü --------------------------------------
+cpu_view:
+  cpu: mcu                 # aracı bileşenin tipi seçer: library/cpu/cortex_m4f/monitor/
+  package: soc/tm4c123/package/tm4c123gh6pm_lqfp64.yaml   # kütüphaneye göre
+  gpio: { A: gpioa, B: gpiob, C: gpioc, D: gpiod, E: gpioe, F: gpiof }
+
+# ---- birim penceresi: her arayüz ayrı sekmede ----------------------------------------------------
+units_view:
+  consoles: { uart0: icdi }          # uart0 sekmesinde ICDI konsolu (yaz/oku)
+  groups:
+    - { title: Sistem,          comps: [sysctl, mem, mcu, udma, hib, wdt0, wdt1] }
+    - { title: GPIO,            comps: [gpioa, gpiob, gpioc, gpiod, gpioe, gpiof] }
+    - { title: UART,            comps: [uart0, uart1, uart2, uart3, uart4, uart5, uart6, uart7, icdi] }
+    - { title: Zamanlayıcılar,  comps: [timer0, timer1, timer2, timer3, timer4, timer5, wtimer0, wtimer1, wtimer2, wtimer3, wtimer4, wtimer5] }
+    - { title: SSI / I2C,       comps: [ssi0, ssi1, ssi2, ssi3, i2c0, i2c1, i2c2, i2c3] }
+    - { title: Analog / Motor,  comps: [adc0, adc1, pwm0, pwm1, qei0, qei1] }
+    - { title: CAN / USB,       comps: [can0, can1, usb0] }
+    - { title: Kart,            comps: [led_rgb, sw1, sw2, sw_rst] }

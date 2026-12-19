@@ -1,0 +1,26 @@
+# Örnek kart parçası: EK-TM4C123GXL üzerinde sistem kontrol bileşeni.
+# DİKKAT: cpu.* ve bus.* adları yer tutucudur; gerçek adlar cortex_m4f ve
+# bus router manifestlerinden alınmalıdır. gpio/uart port adları ilgili manifestlerden.
+components:
+  - id: sysctl
+    type: tm4c123_sysctl
+    params:
+      mosc_hz: 16000000        # Y2, LaunchPad UG 2.2.3
+      hib_osc_hz: 32768        # Y1
+
+connections:
+  - { from: bus.sysctl, to: sysctl.bus }              # 0x400FE000, 4 KB
+  - { from: sysctl.sysclk_hz, to: cpu.clk }
+  - { from: sysctl.sys_reset, to: cpu.reset }
+  - { from: cpu.sysresetreq, to: sysctl.sysresetreq }
+  - { from: sysctl.irq, to: "cpu.nvic_irq[28]" }         # System Control kesmesi (A-13)
+  - { from: board.reset_button, to: sysctl.ext_reset } # LaunchPad RESET düğmesi
+  # GPIO port F (LED'ler ve düğmeler)
+  - { from: "sysctl.gpio_clk_en[5]", to: gpiof.clk_en }
+  - { from: "sysctl.gpio_rst[5]", to: gpiof.reset }
+  - { from: sysctl.gpiohbctl, to: gpiof.hbctl }
+  # UART0 (ICDI sanal seri port)
+  - { from: sysctl.sysclk_hz, to: uart0.clk }
+  - { from: sysctl.piosc_hz, to: uart0.alt_clk }
+  - { from: "sysctl.uart_clk_en[0]", to: uart0.clk_en }
+  - { from: "sysctl.uart_rst[0]", to: uart0.reset }

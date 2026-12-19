@@ -1,0 +1,18 @@
+# EK-TM4C123GXL: USB0 aygıt portu (kart dosyasının USB kısmı). Gerçek kartta "Device" USB
+# konnektörü PD4/PD5 (USB0DM/DP), VBUS PB1, ID PB0'a bağlıdır; analog işlev (AMSEL) modelde
+# denetlenmez. Host, test sisteminin USB ucu (PC yerine).
+components:
+  - { id: usb0, type: tm4c123_usb }
+  - { id: pc,   type: usb_host, params: { address: 7 } }
+
+connections:
+  - { from: bus.usb0, to: usb0.bus }               # 0x40050000, 4 KB
+  - { from: usb0.irq, to: "nvic.irq[44]" }         # USB0 = IRQ 44
+  - { from: "sysctl.usb_clk_en[0]", to: usb0.clk_en }
+  - { from: "sysctl.usb_rst[0]", to: usb0.reset }
+  # - { from: sysctl.usbpll_hz, to: usb0.usbclk_hz } # sysctl'de henüz yok (PROPOSALS_can_usb.md P-5)
+  - { from: pc.usb, to: usb0.usb }
+  - { from: usb0.attach, to: pc.attach }
+  - { from: usb0.remote_wakeup, to: pc.remote_wakeup }
+
+# Test sisteminden: wait(pc.enumerated_event()); pc.host().cdc_write("..."); pc.host().cdc_read(64, 0.01)

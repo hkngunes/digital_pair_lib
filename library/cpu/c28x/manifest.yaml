@@ -1,0 +1,56 @@
+# library/cpu/c28x/manifest.yaml
+# Şema: library/common/manifest.schema.json. "source": SPRU430 = TMS320C28x CPU and Instruction
+# Set Reference Guide, SPRUEO2/SPRUHS1 = FPU/TMU kılavuzları (ikisine de Apache-2.0 SLEIGH
+# modülleri üzerinden ulaşıldı, DOGRULAMA_NOTLARI.md), A-n = varsayım, MODEL = modelin özelliği.
+name: c28x
+kind: cpu
+description: >
+  TI TMS320C28x komut seviyesi simülatörü (nesne modu, AMODE=0) + FPU32 + TMU0. Tamsayı
+  komut setinin tamamı (RPT, MAC ailesi, 64 bit kaydırma, SUBCU/SUBCUL bölme), otomatik
+  bağlam saklamalı kesmeler (INT1..14, DLOGINT, RTOSINT, NMI, TRAP, ITRAP), RPTB, FPU
+  SAVE/RESTORE. Kelime (16 bit) adreslemeli; program adresi 22 bit, veri adresi 32 bit.
+  Tam TMS320F28379D (bellek haritası, boot, çevre birimleri) için ti_f28379d bileşenini kullanın.
+part_numbers: [TMS320C28x, TMS320F2837xD-CPU1, TMS320F2837xD-CPU2]
+model_level: instruction
+implementation:
+  cpp_class: dt::cpu::c28x::C28x
+  core_class: dt::cpu::c28x::Core
+  header: dt/cpu/c28x/c28x_sc.hpp
+  cmake_target: dt_c28x_sc
+
+params:
+  clk_hz:     { type: number, unit: Hz, default: 200000000, min: 1, source: MODEL,
+                doc: "Çekirdek saati (SYSCLK). Komut çevrim sayıları basitleştirilmiş modeldir (A-K1)" }
+  fpu32:      { type: boolean, default: true, source: SPRUEO2, doc: "FPU32 + TMU0 komutları (F2837xD'de var)" }
+  reset_pc:   { type: integer, default: 0, min: 0, max: 4194303, source: MODEL,
+                doc: "0 = reset vektörü 0x3FFFC0'dan okunur. Başka değer: o adresten nesne modunda başlar (boot ROM'suz kartlar)" }
+  quantum_s:  { type: number, unit: s, default: 1.0e-6, min: 1.0e-9, source: MODEL,
+                doc: "LT quantum: kesme girişleri bu aralıkla okunur" }
+  trace:      { type: boolean, default: false, source: MODEL, doc: "Her komut için 'insn' olayı (Trace seviyesi)" }
+
+ports:
+  bus:     { iface: bus, dir: initiator, protocol: tlm_lt, width: 16,
+             doc: "TLM bayt adresi = C28x kelime adresi x 2, 16/32 bit little-endian. BusAttr (instruction, debug) ve C28xAccess (vektör okuma, EALLOW) ekleri" }
+  int_in:  { iface: irq, dir: in, count: 16,
+             doc: "int_in[0..13] = INT1..INT14, [14] = DLOGINT, [15] = RTOSINT. Yükselen kenar IFR bitini kurar" }
+  nmi:     { iface: irq, dir: in, doc: "Yükselen kenar: NMI (vektör 18)" }
+
+events: [cpu_exception, cpu_illegal, cpu_unsupported, cpu_bus_error, cpu_estop, insn]
+
+test_hooks:
+  - "core().regs() / step() / run(cycles) / raise_int(n)   # SystemC'siz çekirdek (dt::cpu::c28x::Core)"
+  - "disassemble(mem, addr) ve tools/c28x_dis   # TI dis2000 biçimine yakın çıktı"
+  - "tools/asm28.py   # testler için tablo tabanlı kodlayıcı (cl2000 yerine)"
+
+verification:
+  sources: "SPRU430 kodlamaları ve SPRUEO2/SPRUHS1 FPU/TMU: Apache-2.0 SLEIGH modülleri mwdmwd/ghidra-c28x ve outlandnish/ghidra-tms320c28x (TI dis2000 ile kısmen doğrulanmış test vektörleri)"
+  verified: "212 referans kodlama birebir; C2000Ware driverlib_eabi.lib'deki cl2000 çıktısı 8126 komutun hepsi çözülüyor; TI'nin SysCtl_getClock ve SCI_setBaud (FPU32) makine kodu doğru sonuç veriyor; 57 çekirdek testi"
+  not_verified: "cl2000 ve gerçek kart erişilemedi: çevrim sayıları, LVF/LUF ayrıntıları, EINVF32/EISQRTF32 yaklaşık değerleri (A-F*); TI PDF'leri (SPRU430/SPRUEO2) doğrudan okunamadı"
+  not_modelled: "AMODE=1 (C2xLP) adresleme, OBJMODE=0 (C27x), VCU-II, CLA, boru hattı gecikmeleri, IN/OUT/UOUT, QUADF32"
+  tests: "tests/test_core.cpp (57), tests/test_sc.cpp"
+
+example: |
+  - id: cpu
+    type: c28x
+    params: { clk_hz: 200000000, reset_pc: 0x080000 }
+  # bağlantılar: cpu.bus -> bus.main (kelime adresi x 2), pie.int_out[0] -> cpu.int_in[0]

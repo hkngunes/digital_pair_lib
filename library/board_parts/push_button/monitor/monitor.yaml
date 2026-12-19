@@ -1,0 +1,10 @@
+# İzleme sözleşmesi: push_button. Kod: library/board_parts/monitor/probes.cpp
+type: push_button
+values:
+  - { name: pressed, type: bool, group: state, doc: "İstenen durum (basılı)" }
+  - { name: contact, type: bool, group: state, doc: "Kontak kapalı (sıçrama dahil)" }
+  - { name: edges,   type: u32,  group: state, fmt: dec, doc: "Kontak kenarı sayısı" }
+actions:
+  - { name: press,   doc: "Bas (bırakılana kadar basılı kalır)" }
+  - { name: release, doc: "Bırak" }
+  - { name: click,   doc: "Bas ve <s> saniye sonra bırak (varsayılan 0.2)" }

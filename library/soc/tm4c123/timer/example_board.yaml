@@ -1,0 +1,32 @@
+# EK-TM4C123GXL: timer0 periyodik kesme, timer1 PWM -> PF2 (mavi LED, T1CCP0), wtimer0,
+# watchdog'lar. Bağlantı biçimi mimari belgede henüz kesinleşmedi; GPIO örneğiyle aynı yazım.
+components:
+  - { id: timer0,  type: tm4c123_gptm,     params: { index: 0 } }
+  - { id: timer1,  type: tm4c123_gptm,     params: { index: 1 } }
+  - { id: timer2,  type: tm4c123_gptm,     params: { index: 2 } }
+  - { id: wtimer0, type: tm4c123_gptm,     params: { index: 6 } }
+  - { id: wdt0,    type: tm4c123_watchdog, params: { index: 0 } }
+  - { id: wdt1,    type: tm4c123_watchdog, params: { index: 1 } }
+connections:
+  - { from: bus,                   to: timer0.bus,  at: 0x40030000 }
+  - { from: bus,                   to: timer1.bus,  at: 0x40031000 }
+  - { from: bus,                   to: wtimer0.bus, at: 0x40036000 }
+  - { from: bus,                   to: wdt0.bus,    at: 0x40000000 }
+  - { from: bus,                   to: wdt1.bus,    at: 0x40001000 }
+  - { from: sysctl.sysclk_hz,      to: [timer0.sysclk_hz, timer1.sysclk_hz, wtimer0.sysclk_hz, wdt0.clk_hz] }
+  - { from: sysctl.piosc_hz,       to: wdt1.clk_hz }
+  - { from: "sysctl.timer_clk_en[0]", to: timer0.clk_en }
+  - { from: "sysctl.timer_clk_en[1]", to: timer1.clk_en }
+  - { from: "sysctl.wtimer_clk_en[0]", to: wtimer0.clk_en }
+  - { from: "sysctl.wd_clk_en[0]",   to: wdt0.clk_en }
+  - { from: "sysctl.wd_clk_en[1]",   to: wdt1.clk_en }
+  - { from: timer0.irq_a,          to: "nvic.irq[19]" }
+  - { from: timer1.irq_a,          to: "nvic.irq[21]" }
+  - { from: wtimer0.irq_a,         to: "nvic.irq[94]" }
+  - { from: [wdt0.irq, wdt1.irq],  to: "nvic.irq[18]", via: IrqOr2 }
+  - { from: [wdt0.nmi, wdt1.nmi],  to: cpu.nmi }
+  - { from: wdt0.reset_req,        to: sysctl.wdt0_reset }
+  - { from: wdt1.reset_req,        to: sysctl.wdt1_reset }
+  - { from: timer0.sync_out,       to: [timer1.sync_in, wtimer0.sync_in] }
+  - { from: timer1.ccp_out_a,      to: "gpiof.alt[2]", pctl: 7 }   # PF2 = T1CCP0
+  - { from: "gpiof.din[4]",          to: timer2.ccp_in_a }         # PF4 = T2CCP0 (SW1) örnek yakalama

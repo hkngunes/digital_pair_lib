@@ -1,0 +1,27 @@
+# EK-TM4C123GXL: QEI bağlantıları (kart dosyasının QEI kısmı). PCTL kodu 6.
+# QEI0: PhA0 PD6 ya da PF0, PhB0 PD7 ya da PF1, IDX0 PD3 ya da PF4.
+# QEI1: PhA1 PC5, PhB1 PC6, IDX1 PC4.
+# DİKKAT: PD7 ve PF0 kilitli pinlerdir (GPIOLOCK/GPIOCR ile açılmalı); PF0/PF4 LaunchPad
+# butonlarına, PF1 kırmızı LED'e bağlıdır. Harici enkoder için PD6/PD7/PD3 daha uygundur.
+components:
+  - { id: qei0, type: tm4c123_qei, params: { index: 0 } }
+  - { id: qei1, type: tm4c123_qei, params: { index: 1 } }
+  - { id: motor_enc, type: quadrature_encoder, params: { lines: 1024, index: true } }
+connections:
+  - { from: bus.qei0, to: qei0.bus }            # 0x4002C000
+  - { from: bus.qei1, to: qei1.bus }            # 0x4002D000
+  - { from: sysctl.sysclk_hz, to: qei0.sysclk_hz }
+  - { from: sysctl.sysclk_hz, to: qei1.sysclk_hz }
+  - { from: "sysctl.qei_clk_en[0]", to: qei0.clk_en }
+  - { from: "sysctl.qei_clk_en[1]", to: qei1.clk_en }
+  - { from: "sysctl.qei_rst[0]", to: qei0.reset }
+  - { from: "sysctl.qei_rst[1]", to: qei1.reset }
+  - { from: qei0.irq, to: "nvic.irq[13]" }
+  - { from: qei1.irq, to: "nvic.irq[38]" }
+  # Enkoder -> pinler (Net, itme-çekme) -> GPIO din -> QEI0
+  - { from: motor_enc.a_pad, to: "gpiod.pad[6]" }
+  - { from: motor_enc.b_pad, to: "gpiod.pad[7]" }
+  - { from: motor_enc.idx_pad, to: "gpiod.pad[3]" }
+  - { from: "gpiod.din[6]", to: qei0.pha }
+  - { from: "gpiod.din[7]", to: qei0.phb }
+  - { from: "gpiod.din[3]", to: qei0.idx }

@@ -1,0 +1,21 @@
+# library/fpga/container/blocks/ip_scratch_ram/manifest.yaml — fpga_container içinde takılan blok.
+name: ip_scratch_ram
+kind: memory
+description: >
+  FPGA içinde bayt adresli karalama RAM'i (blok RAM'in davranışsal modeli). İsteğe bağlı
+  erişim gecikmesiyle EMIF uzatılmış bekleme (EMxWAIT) senaryolarını test etmeye yarar.
+model_level: behavioral
+implementation:
+  cpp_class: dt::fpga::IpScratchRam
+  header: dt/fpga/container/blocks.hpp
+  cmake_target: dt_fpga_container
+params:
+  size_bytes: { type: integer, unit: byte, default: 4096, min: 1, max: 67108864, source: MODEL, doc: "RAM boyu = pencere boyu" }
+  init:       { type: integer, default: 0, min: 0, max: 255, source: MODEL, doc: "Başlangıç ve reset dolgu baytı" }
+  latency_ns: { type: number, unit: ns, default: 0, min: 0, source: MODEL, doc: "Erişim başına cevap süresi" }
+ports:
+  bus: { iface: bus, dir: target, protocol: tlm_lt, optional: false,
+         doc: "Konteyner adres haritasından; her uzunluk, byte enable destekli; transport_dbg yan etkisiz" }
+  clk: { iface: clock, dir: in, unit: Hz, doc: "Konteyner saati (kullanılmıyor)" }
+example: |
+  - { id: ram, type: ip_scratch_ram, base: 0x1000, params: { size_bytes: 4096, latency_ns: 0 } }

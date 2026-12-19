@@ -1,0 +1,49 @@
+# library/sensors/quadrature_encoder/manifest.yaml
+# "source": MODEL = modelin kendi tanımı (genel artımlı enkoder, belirli bir parça değil).
+name: quadrature_encoder
+kind: sensor
+description: >
+  Genel artımlı (kuadratür) enkoder uyaranı: mil açısından A, B ve indeks çıkışları.
+  Hız (rpm) sabit, belirli açıya rampa ya da anlık atlama. Pozitif hızda A, B'nin önündedir.
+  Test sistemi ya da kart parçası olarak QEI/GPIO girişlerini sürer.
+model_level: behavioral
+implementation:
+  cpp_class: dt::sensors::quadrature_encoder::QuadratureEncoder
+  core_class: dt::sensors::quadrature_encoder::Core
+  header: dt/sensors/quadrature_encoder/encoder_sc.hpp
+  cmake_target: dt_quadrature_encoder_sc
+
+params:
+  lines:      { type: integer, default: 1024, min: 1, source: MODEL, doc: "Kanal başına devir başına darbe (PPR). Sayım = 4 * lines / devir" }
+  index:      { type: boolean, default: true, source: MODEL, doc: "İndeks (Z) kanalı var. Devirde bir çeyrek periyot yüksek (A=0, B=0 durumunda)" }
+  reverse:    { type: boolean, default: false, source: MODEL, doc: "Yön kuralını çevir (pozitif hızda B önde)" }
+  angle0_deg: { type: number, unit: deg, default: 0, source: MODEL, doc: "Başlangıç açısı" }
+
+ports:
+  a:         { iface: signal, dir: out, doc: "A kanalı (doğrudan QEI/test bağlantısı)" }
+  b:         { iface: signal, dir: out }
+  idx:       { iface: signal, dir: out }
+  a_pad:     { iface: net, dir: out, doc: "Kart teli, itme-çekme sürüş (ör. gpiod.pad[6])" }
+  b_pad:     { iface: net, dir: out }
+  idx_pad:   { iface: net, dir: out }
+  speed_rpm: { iface: analog, dir: in, unit: rpm, doc: "Bağlıysa mil bu hızı izler (ör. motor modeli)" }
+  angle_deg: { iface: analog, dir: out, unit: deg, doc: "Mil açısı, her sayım değişiminde güncellenir" }
+
+events:
+  - encoder_speed   # Debug
+  - encoder_step    # Trace
+
+test_hooks:
+  - "set_speed_rpm(rpm) / set_angle_deg(deg) / move_to_deg(deg, sure_s)"
+  - "core().count() / core().angle_deg(t)"
+
+verification:
+  tests: "4 çekirdek testi (Gray dizisi, geri yön, indeks, rampa, ters çevirme) + SystemC Net testi; QEI senaryosunda uyaran olarak kullanılıyor"
+
+example: |
+  components:
+    - { id: motor_enc, type: quadrature_encoder, params: { lines: 1024 } }
+  connections:
+    - { from: motor_enc.a_pad, to: gpiod.pad[6] }
+    - { from: motor_enc.b_pad, to: gpiod.pad[7] }
+    - { from: motor_enc.idx_pad, to: gpiod.pad[3] }

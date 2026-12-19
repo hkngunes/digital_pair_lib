@@ -1,0 +1,19 @@
+name: ip_max10_onchip_flash_csr
+kind: peripheral
+description: >
+  MAX 10 On-Chip Flash IP kontrol/durum arayüzü (CSR). Sektör yazma koruması (wp), sayfa ve sektör silme,
+  meşgul ve başarı bitleri. Control register'ı en üst baytı yazıldığında işlenir (iki 16 bit EMIF yazması, M-15).
+model_level: behavioral
+implementation: { cpp_class: dt::fpga::max10::IpMax10OnchipFlashCsr, header: dt/fpga/max10/blocks.hpp, cmake_target: dt_fpga_max10 }
+params:
+  latency_ns: { type: number, unit: ns, default: 0, min: 0, source: MODEL }
+ports:
+  bus: { iface: bus, dir: target, protocol: tlm_lt, window_size: 8, optional: false }
+registers:
+  window_size: 8
+  list:
+    - { name: status,  offset: 0x0, access: ro, source: UFM, doc: "1:0 busy (0 boşta, 1 silme, 2 yazma, 3 okuma), 2 rs, 3 ws, 4 es, 9:5 sp (sektör 1-5 korumalı), 31:10 = 1" }
+    - { name: control, offset: 0x4, access: rw, reset: 0xFFFFFFFF, source: UFM,
+        doc: "19:0 pe sayfa silme adresi (32 bit kelime adresi, M-11), 22:20 se sektör silme (1-5), 27:23 wp sektör 1-5 yazma koruması. Meşgulken silme adresi yok sayılır" }
+example: |
+  - { id: ufm_csr, type: ip_max10_onchip_flash_csr, base: 0x0200 }

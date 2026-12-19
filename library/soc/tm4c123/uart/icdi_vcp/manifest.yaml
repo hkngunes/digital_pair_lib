@@ -1,0 +1,62 @@
+# library/soc/tm4c123/uart/icdi_vcp/manifest.yaml
+# Kod: ../include/dt/serial/serial_endpoint.hpp, ../src/serial_endpoint.cpp (CMake hedefi dt_tm4c123_uart_sc).
+# Kaynak: EK-TM4C123GXL kullanıcı kılavuzu (SPMU296): UART0 (PA0/PA1) kart üstü ICDI üzerinden
+# USB sanal COM portuna gider. V-n = varsayım (../VERI_SAYFASI_NOTLARI.md).
+name: icdi_vcp
+kind: board_part
+description: >
+  EK-TM4C123GXL hata ayıklayıcısının (Stellaris ICDI) sanal COM portu: UART hattının PC
+  tarafı. Her zaman test sistemine bağlıdır (aynı simülasyon saati: gönder, bekle, hata
+  enjekte et). İsteğe bağlı olarak hostta bir sözde terminale (pty) ya da TCP soketine
+  köprülenir; böylece bir kişi ya da araç (screen, minicom, pyserial, nc) yazılımla konuşur.
+  Genel bir seri uç olarak başka kartlarda da kullanılabilir.
+part_numbers: [EK-TM4C123GXL]
+model_level: behavioral
+implementation:
+  cpp_class: dt::serial::SerialEndpoint
+  header: dt/serial/serial_endpoint.hpp
+  cmake_target: dt_tm4c123_uart_sc
+
+params:
+  mode:            { type: string, enum: [test, pty, tcp], default: test, source: MODEL,
+                     doc: "test: yalnız test sistemi. pty: /dev/pts/N açar (yolu stderr'e ve host_ready olayına yazar). tcp: tcp_host:tcp_port dinler" }
+  baud:            { type: number, unit: baud, default: 0, min: 0, source: MODEL,
+                     doc: "0 = otomatik: karttan gelen çerçevenin hızını benimser (doğru ayarlanmış PC terminali gibi). Sabit değerde yanlış hız bozuk veri üretir" }
+  default_baud:    { type: number, unit: baud, default: 115200, min: 1, source: MODEL,
+                     doc: "Otomatik modda karttan çerçeve gelmeden gönderilen ve sinyal seviyesinde kullanılan hız" }
+  data_bits:       { type: integer, default: 8, min: 5, max: 9 }
+  parity:          { type: string, enum: [N, E, O, M, S], default: N }
+  stop_bits:       { type: integer, default: 1, min: 1, max: 2 }
+  char_gap_s:      { type: number, unit: s, default: 0, min: 0, doc: "Karta gönderilen karakterler arası boşluk" }
+  tcp_host:        { type: string, default: "127.0.0.1" }
+  tcp_port:        { type: integer, default: 5000, min: 0, max: 65535, doc: "0 = boş port seç (host_port())" }
+  pty_link:        { type: string, default: "", doc: "pty için sabit sembolik bağ, ör. /tmp/tm4c_uart0" }
+  poll_interval_s: { type: number, unit: s, default: 0.001, min: 0.000001, doc: "Host'u yoklama aralığı (simülasyon zamanı)" }
+  realtime:        { type: boolean, default: false,
+                     doc: "Etkileşimli kullanım: simülasyonu duvar saatine yavaşlatır (simülasyon zamanı <= gerçek zaman)" }
+  log_bytes:       { type: boolean, default: true, doc: "vcp_rx / vcp_tx olaylarını yayınla" }
+
+ports:
+  rx_frame: { iface: bus, dir: target, protocol: uart_frame, doc: "Karttan gelen karakterler (UART TX -> ICDI RXD), çerçeve seviyesi" }
+  tx_frame: { iface: bus, dir: initiator, protocol: uart_frame, doc: "Karta giden karakterler (ICDI TXD -> UART RX), çerçeve seviyesi" }
+  vcp_txd:  { iface: net, dir: out, doc: "Sinyal seviyesi: ICDI TXD, kart teli PA0 (U0RX). Boşta güçlü 1 sürer" }
+  vcp_rxd:  { iface: net, dir: in,  doc: "Sinyal seviyesi: ICDI RXD, kart teli PA1 (U0TX). Zayıf pull-up ekler (V-1); bit ortasından örnekler" }
+
+test_hooks:
+  - "send(\"metin\"), send_bytes({...})          # hat hızında karta gönderir"
+  - "send_frame(make_frame(c, baud, bits, parity, stop)) | send_break(s)   # hata enjeksiyonu"
+  - "wait_for(\"desen\", sc_time)                 # SC_THREAD içinden; desen gelene ya da süre dolana kadar"
+  - "received(), clear_received(), rx_errors(), line_baud(), tx_idle()"
+  - "on_byte = [](uint8_t c, bool hata){...}"
+  - "pty_path(), host_port(), host_connected()"
+
+events: [vcp_rx, vcp_tx, vcp_rx_error, vcp_break_rx, vcp_break_tx, vcp_baud, host_ready, host_connected, host_disconnected]
+
+verification:
+  sources: "EK-TM4C123GXL kullanıcı kılavuzu: UART0 -> ICDI sanal COM portu (genel bilgi, tablo numarası doğrulanmadı)"
+  not_modelled: "ICDI'nin USB tarafı, PC'deki baud ayarının ICDI'ye iletilmesi (otomatik mod bunun yerine geçer), DTR/RTS"
+
+example: |
+  - id: icdi
+    type: icdi_vcp
+    params: { mode: pty, pty_link: /tmp/tm4c_uart0, realtime: true }

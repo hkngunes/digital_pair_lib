@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>Birimler</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  #nav { width:200px; flex:0 0 200px; max-height:calc(100vh - 70px); overflow:auto; }
+  #nav .grp { color:var(--muted); font-size:11px; text-transform:uppercase; margin:8px 0 2px; }
+  #nav button { display:block; width:100%; text-align:left; margin:1px 0; border:0; background:transparent; }
+  #nav button.on { background:#24496e; }
+  #nav button .dot { float:right; color:var(--muted); font-size:11px; }
+  #main { flex:1; min-width:0; }
+  .sec { margin-bottom:12px; }
+  td.n { white-space:nowrap; }
+  td.d { color:var(--muted); font-size:12px; }
+</style></head>
+<body>
+<div class="wrap">
+  <div class="panel" id="nav"></div>
+  <div class="panel" id="main"><div class="muted">Simülatör bekleniyor…</div></div>
+</div>
+<script src="/static/common.js"></script>
+<script>
+DT.bar("Birimler");
+let cur = localStorage.getItem("dt_unit") || null, rows = [], termComp = null, filter = "";
+const nav = document.getElementById("nav"), main = document.getElementById("main");
+
+function groups() {
+  const uv = DT.view().units_view || {};
+  const have = new Set(DT.layout.channels.map((c) => c.c));
+  DT.layout.rings.forEach((r) => r.c && have.add(r.c));
+  const used = new Set(), out = [];
+  for (const g of uv.groups || []) {
+    const comps = (g.comps || []).filter((c) => have.has(c)); comps.forEach((c) => used.add(c));
+    if (comps.length) out.push({ title: g.title, comps });
+  }
+  const rest = [...have].filter((c) => !used.has(c)).sort();
+  if (rest.length) out.push({ title: "Diğer", comps: rest });
+  out.push({ title: "Simülasyon", comps: ["#events"] });
+  return out;
+}
+function buildNav() {
+  nav.innerHTML = "";
+  for (const g of groups()) {
+    const d = document.createElement("div"); d.className = "grp"; d.textContent = g.title; nav.appendChild(d);
+    for (const c of g.comps) {
+      const b = document.createElement("button");
+      const t = c === "#events" ? "Olaylar" : c;
+      const ty = DT.comps[c] ? DT.comps[c].type.replace("tm4c123_", "") : "";
+      b.innerHTML = `${t}<span class="dot">${ty}</span>`; b.dataset.c = c;
+      b.onclick = () => { cur = c; localStorage.setItem("dt_unit", c); buildMain(); markNav(); };
+      nav.appendChild(b);
+    }
+  }
+  markNav();
+}
+function markNav() { nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.c === cur)); }
+
+function consoleFor(c) {
+  const uv = DT.view().units_view || {};
+  const ep = (uv.consoles || {})[c] || c;
+  return DT.ring(ep + ".console") !== null ? ep : null;
+}
+function buildMain() {
+  rows = []; termComp = null;
+  if (!DT.layout) return;
+  if (!cur || (cur !== "#events" && !DT.layout.channels.some((ch) => ch.c === cur) && !consoleFor(cur))) cur = groups()[0].comps[0];
+  if (cur === "#events") {
+    main.innerHTML = `<h3>Olaylar</h3><div class="muted">Bileşenlerin yayınladığı olaylar (seviyeler izleme dosyasının monitor.levels bölümünde).</div>
+      <div id="ev" class="term" style="height:calc(100vh - 160px)"></div>`;
+    const ev = document.getElementById("ev"); ev.textContent = DT.rings[DT.ring("events")] || ""; ev.scrollTop = ev.scrollHeight;
+    return;
+  }
+  const info = DT.comps[cur] || {};
+  const chans = DT.layout.channels.filter((c) => c.c === cur);
+  const grp = {};
+  for (const c of chans) (grp[c.g] = grp[c.g] || []).push(c);
+  let h = `<h3>${cur} <span class="muted">· ${info.type || ""}${info.base ? " · " + DT.hex(info.base) : ""}</span></h3>`;
+  if (info.actions && info.actions.length)
+    h += `<div class="sec">${info.actions.map((a) => `<button data-a="${a}">${a}</button>`).join(" ")}</div>`;
+  termComp = consoleFor(cur);
+  if (termComp)
+    h += `<div class="sec"><div class="muted">Seri konsol (${termComp})</div><div id="term" class="term" style="height:220px"></div>
+      <form id="send" style="display:flex;gap:6px;margin-top:6px"><input id="line" style="flex:1" placeholder="Gönder (Enter = CR)"><button>Gönder</button></form></div>`;
+  const order = Object.keys(grp).sort((a, b) => (a === "registers") - (b === "registers") || (a === "signals") - (b === "signals"));
+  for (const g of order) {
+    const title = { registers: "Register'lar (yan etkisiz debug okuma)", signals: "Sinyaller (portlar)" }[g] || g;
+    h += `<div class="sec"><div class="muted" style="display:flex;justify-content:space-between"><b>${title}</b>${g === "registers" ? `<input id="flt" placeholder="süz" style="width:120px" value="${DT.esc(filter)}">` : ""}</div><table>`;
+    // probe arrays (name[i]) of the same base become one row with a cell per index
+    const arrays = {}, single = [];
+    if (g !== "registers" && g !== "signals")
+      for (const c of grp[g]) { const m = /^(.*)\[(\d+)\]$/.exec(c.n); if (m) (arrays[m[1]] = arrays[m[1]] || []).push(c); else single.push(c); }
+    else single.push(...grp[g]);
+    for (const [base, list] of Object.entries(arrays)) {
+      h += `<tr><td class="n">${DT.esc(base)}</td><td colspan="2"><div style="display:flex;gap:4px;flex-wrap:wrap">`;
+      for (const c of list) {
+        const id = "r" + rows.length;
+        rows.push({ id, key: c.c + "." + c.n, c, g, name: c.n, cell: true });
+        h += `<span id="${id}" class="chip mono" title="${DT.esc(c.n)}"><span class="muted">${c.n.slice(base.length + 1, -1)}</span> <span class="v"></span></span>`;
+      }
+      h += `</div></td><td class="d" title="${DT.esc(list[0].d || "")}">${DT.esc((list[0].d || "").slice(0, 90))}</td></tr>`;
+    }
+    for (const c of single) {
+      const name = g === "registers" ? c.n.slice(4) : g === "signals" ? c.n.slice(4) : c.n;
+      const id = "r" + rows.length;
+      rows.push({ id, key: c.c + "." + c.n, c, g, name });
+      h += `<tr id="${id}" data-name="${DT.esc(name.toLowerCase())}"><td class="n">${DT.esc(name)}</td>${c.a ? `<td class="muted mono">${DT.hex(c.a)}</td>` : ""}<td class="v"></td><td class="f"></td>
+            <td class="d" title="${DT.esc(c.d || "")}">${DT.esc((c.d || "").slice(0, 90))}${(c.d || "").length > 90 ? "…" : ""}</td></tr>`;
+    }
+    h += "</table></div>";
+  }
+  main.innerHTML = h;
+  main.querySelectorAll("button[data-a]").forEach((b) => b.onclick = () => DT.cmd(cur + " " + b.dataset.a));
+  const f = document.getElementById("flt");
+  if (f) f.oninput = () => { filter = f.value; applyFilter(); };
+  applyFilter();
+  if (termComp) {
+    const t = document.getElementById("term"); t.textContent = DT.rings[DT.ring(termComp + ".console")] || ""; t.scrollTop = t.scrollHeight;
+    document.getElementById("send").onsubmit = (e) => {
+      e.preventDefault();
+      const s = document.getElementById("line").value + "\r";
+      DT.cmd(termComp + " send " + Array.from(new TextEncoder().encode(s)).map((b) => b.toString(16).padStart(2, "0")).join(""));
+      document.getElementById("line").value = "";
+    };
+  }
+  for (const r of rows) r.el = document.getElementById(r.id);
+  update(true);
+}
+function applyFilter() {
+  const q = filter.toLowerCase();
+  rows.filter((r) => r.g === "registers").forEach((r) => { const e = document.getElementById(r.id); if (e) e.style.display = !q || e.dataset.name.includes(q) ? "" : "none"; });
+}
+function update(first) {
+  if (cur === "#events") {
+    const ev = document.getElementById("ev"), t = DT.newText && DT.newText[DT.ring("events")];
+    if (ev && t) { const end = ev.scrollTop + ev.clientHeight >= ev.scrollHeight - 20; ev.textContent = (ev.textContent + t).slice(-60000); if (end) ev.scrollTop = ev.scrollHeight; }
+    return;
+  }
+  for (const r of rows) {
+    const v = DT.v[r.key];
+    if (!first && DT.prev[r.key] === v) continue;
+    const td = r.el.querySelector(".v");
+    td.textContent = DT.fmt(r.c, v);
+    if (r.c.fl && !r.cell) r.el.querySelector(".f").innerHTML = DT.fields(r.c, v);
+    if (!first) { td.classList.remove("flash"); void td.offsetWidth; td.classList.add("flash"); }
+  }
+  if (termComp && DT.newText) {
+    const t = DT.newText[DT.ring(termComp + ".console")], el = document.getElementById("term");
+    if (t && el) { const end = el.scrollTop + el.clientHeight >= el.scrollHeight - 20; el.textContent = (el.textContent + t).slice(-40000); if (end) el.scrollTop = el.scrollHeight; }
+  }
+}
+DT.connect(() => { if (!DT.layout) return; buildNav(); buildMain(); }, () => update(false));
+</script></body></html>

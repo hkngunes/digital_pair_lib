@@ -1,0 +1,14 @@
+# EK-TM4C123GXL: hibernation modülü. WAKE pini SW2 teline bağlı (PF0 ile ortak); Y1 32.768 kHz.
+components:
+  - { id: hib, type: tm4c123_hibernation, params: { osc_hz: 32768 } }
+connections:
+  - { from: bus,                    to: hib.bus, at: 0x400FC000 }
+  - { from: hib.irq,                to: "nvic.irq[43]" }
+  - { from: sw2.out,                to: hib.wake }          # gpio/example_board.yaml ile aynı tel
+  - { from: sysctl.hib_clk_hz,      to: hib.clk32_hz }
+  - { from: "sysctl.hib_clk_en[0]", to: hib.clk_en }
+  - { from: "sysctl.hib_rst[0]",    to: hib.reset }
+  # Uyanınca çipin geri kalanı güç açılış resetinden geçer. sysctl'de 'por' girişi önerildi
+  # (PROPOSALS_udma_hib.md P-3); o gelene kadar kart sys_por'u sysctl.power_on_reset() çağıran
+  # küçük bir yapıştırıcıya ya da ext_reset'e bağlar (RESC'de EXT görünür).
+  - { from: hib.sys_por,            to: sysctl.ext_reset }

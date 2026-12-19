@@ -1,0 +1,13 @@
+# İzleme sözleşmesi: tm4c123_gpio_port. Kod: monitor/probe.cpp (Port'un gözlem API'si, yan etkisiz).
+# İşlemci pin görünümü bu değerleri kullanır (pin seviyesi, yön, fonksiyon).
+type: tm4c123_gpio_port
+values:
+  - { name: pad,   type: u32, count: 8, group: pins, enum: [low, high, floating, conflict], doc: "Pin telinin çözülmüş durumu" }
+  - { name: drive, type: u32, count: 8, group: pins, enum: [hiz, pulldown, pullup, low, high], doc: "MCU'nun pine sürdüğü" }
+  - { name: mode,  type: u32, count: 8, group: pins, enum: [off, in, out, alt, analog], doc: "off = DEN 0; in/out = GPIODIR; alt = AFSEL; analog = AMSEL" }
+  - { name: pmc,   type: u32, count: 8, group: pins, fmt: dec, doc: "GPIOPCTL kodu (alt fonksiyon)" }
+  - { name: clock, type: bool, group: port, doc: "RCGCGPIO saati açık" }
+  - { name: data,  type: u32, group: port, fmt: bin8, doc: "GPIODATA" }
+  - { name: din,   type: u32, group: port, fmt: bin8, doc: "DEN sonrası dijital giriş" }
+  - { name: ris,   type: u32, group: port, fmt: bin8, doc: "Ham kesme durumu" }
+  - { name: mis,   type: u32, group: port, fmt: bin8, doc: "Maskeli kesme durumu" }

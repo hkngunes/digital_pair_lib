@@ -1,0 +1,25 @@
+# library/common/bus_router/manifest.yaml
+# Kod: ../include/dt/common/bus_router.hpp (dt_common, başlık). 2026-12-18, kart entegrasyonu.
+name: bus_router
+kind: interconnect
+description: >
+  Sistem veri yolu: adres çözücü (B2: hedef kendi penceresinin başından ofset görür). Kart
+  dosyasında initiator'lar (CPU, DMA) bileşenin kendisine bağlanır ({ from: mcu.bus, to: bus }),
+  hedefler pencereyle eşlenir ({ from: bus, to: uart0.bus, at: 0x4000C000, size: 0x1000 }).
+  size verilmezse hedef portun manifestindeki window_size kullanılır. Pencereler çakışamaz.
+  Boş adres ADDRESS_ERROR (CPU'da bus fault) döner. DMI ve debug erişimini iletir.
+model_level: behavioral
+implementation:
+  cpp_class: dt::common::BusRouter
+  header: dt/common/bus_router.hpp
+  cmake_target: dt_common
+params: {}
+ports:
+  target:    { iface: bus, dir: target, doc: "Initiator'lar buraya bağlanır (kart dosyasında bileşen adının kendisi)" }
+  initiator: { iface: bus, dir: initiator, doc: "Pencere başına bir bağlantı (kart dosyasında at/size ile)" }
+example: |
+  components:
+    - { id: bus, type: bus_router }
+  connections:
+    - { from: mcu.bus, to: bus }
+    - { from: bus, to: uart0.bus, at: 0x4000C000, size: 0x1000 }

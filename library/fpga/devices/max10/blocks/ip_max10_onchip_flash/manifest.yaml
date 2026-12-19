@@ -1,0 +1,16 @@
+name: ip_max10_onchip_flash
+kind: memory
+description: >
+  MAX 10 On-Chip Flash IP veri arayüzü. Pencere = kullanıcı flash'ı (config_mode'a göre UFM1, UFM0 ve serbest
+  CFM sektörleri; bayt adresi = flash adresi). Flash dizisi aygıtın (Max10Fpga) içindedir; içerik yeniden
+  yapılandırmada korunur. Yazma yalnız korumasız UFM sektörüne ve yalnız 1->0 programlar.
+model_level: behavioral
+implementation: { cpp_class: dt::fpga::max10::IpMax10OnchipFlash, header: dt/fpga/max10/blocks.hpp, cmake_target: dt_fpga_max10 }
+params:
+  latency_ns: { type: number, unit: ns, default: 0, min: 0, source: MODEL, doc: "Okuma süresine eklenen gecikme" }
+ports:
+  bus: { iface: bus, dir: target, protocol: tlm_lt, optional: false, doc: "Her uzunluk; meşgulken erişim bekler (gecikmeye eklenir). transport_dbg yazması kuralsız (yükleyici)" }
+verification:
+  sources: "UFM UG 683180: dizi boyutları, sektör kimlikleri; M-6 sektör sırası, M-11 süreler"
+example: |
+  - { id: ufm, type: ip_max10_onchip_flash, base: 0x80000 }

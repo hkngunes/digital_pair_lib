@@ -1,0 +1,34 @@
+# library/soc/tm4c123/can/can_bus/manifest.yaml — genel CAN hattı (ortak katmana önerildi).
+name: can_bus
+kind: interconnect
+description: >
+  Çerçeve seviyesi CAN hattı (protokol can_frame, kurallar K1..K8). Düğümler (TM4C123 CAN,
+  başka denetleyiciler, SocketCAN köprüsü, test sistemi düğümleri) bağlanır. SOF anında bit
+  bit hakemlik (ID, SRR/RTR, IDE), bit doldurma dahil kesin çerçeve süresi (CRC-15 hesaplanır),
+  ACK yuvası, ACK hatası, hata bayrağıyla bozulan çerçeve ve hata enjeksiyonu. Hat idealdir
+  (yayılma gecikmesi yok).
+model_level: behavioral
+implementation:
+  cpp_class: dt::can::CanBus
+  core_class: dt::can::BusCore
+  header: dt/can/can_bus.hpp
+  cmake_target: dt_tm4c123_can_sc
+params: {}
+ports:
+  nodes:    { iface: bus, dir: target, protocol: can_frame, count: 32,
+              doc: "Her düğümün can_tx'i (Offer/Withdraw). K8: k'inci bağlanan = to_nodes[k]" }
+  to_nodes: { iface: bus, dir: initiator, protocol: can_frame, count: 32,
+              doc: "Her düğümün can_rx'i (Query/FrameStart/FrameEnd), nodes ile aynı sırada" }
+test_hooks:
+  - "add_test_node(name, ack) -> id; send(id, CanFrame); set_test_node_ack(id, bool); test_node(id).received"
+  - "on_frame = [](const CanFrame&, const FrameOutcome&){}   # hat izleyici"
+  - "core().inject_error(FrameError::Crc|Stuff|Form|Ack|Bit0|Bit1, n)   # sonraki n çerçeveyi boz"
+  - "core().frames_ok(), frames_error(), busy_time_s()   # hat yükü"
+events: [frame, frame_error, frame_start]
+verification:
+  sources: "CAN 2.0B çerçeve biçimi, bit doldurma ve hakemlik kuralları; CRC-15 polinomu 0x4599"
+  not_modelled: "Bit seviyesi senkronizasyon ve yayılma gecikmesi; hata bayraklarının üst üste binmesi (süre yaklaşık); aşırı yük çerçeveleri"
+example: |
+  - id: canbus
+    type: can_bus
+  # can0.can_tx -> canbus.nodes, canbus.to_nodes -> can0.can_rx (her düğüm için, aynı sırada)

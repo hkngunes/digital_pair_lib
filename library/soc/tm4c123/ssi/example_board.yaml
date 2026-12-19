@@ -1,0 +1,31 @@
+# EK-TM4C123GXL + AS5048A manyetik enkoder SSI0'da (kart dosyasının SSI kısmı).
+# Port adları sysctl/nvic/gpio manifestlerinden (2026-12-18): sysctl.ssi_clk_en[n], sysctl.ssi_rst[n], nvic.irq[n].
+# İki bağlama seçeneği vardır; bir kartta yalnız birini kullanın.
+#  A) Çerçeve seviyesi (hızlı): ssi0.spi_out -> enc.spi. PA2..PA5 pin ayarı denetlenmez.
+#  B) Pin seviyesi (gerçeğe en yakın): GPIOA alt fonksiyonları üzerinden; pin ayarı unutulursa sensör cevap vermez.
+components:
+  - { id: ssi0, type: tm4c123_ssi, params: { index: 0 } }
+  - { id: enc,  type: as5048a, params: { angle_mode: static, angle_deg: 90 } }
+
+connections:
+  - { from: bus.ssi0, to: ssi0.bus }               # 0x40008000, 4 KB
+  - { from: ssi0.irq, to: "nvic.irq[7]" }            # SSI0 = IRQ 7
+  - { from: sysctl.sysclk_hz, to: ssi0.sysclk_hz }
+  - { from: sysctl.piosc_hz, to: ssi0.piosc_hz }
+  - { from: "sysctl.ssi_clk_en[0]", to: ssi0.clk_en }
+  - { from: "sysctl.ssi_rst[0]", to: ssi0.reset }
+  # A) çerçeve seviyesi
+  - { from: ssi0.spi_out, to: enc.spi }
+  # B) pin seviyesi (A yerine)
+  # - { from: ssi0.clk_out, to: gpioa.alt[2], pmc: 2, oe: ssi0.clk_oe }   # PA2 = SSI0Clk
+  # - { from: ssi0.fss_out, to: gpioa.alt[3], pmc: 2, oe: ssi0.fss_oe }   # PA3 = SSI0Fss
+  # - { from: ssi0.tx,      to: gpioa.alt[5], pmc: 2, oe: ssi0.tx_oe }    # PA5 = SSI0Tx (MOSI)
+  # - { from: gpioa.din[4], to: ssi0.rx }                                  # PA4 = SSI0Rx (MISO)
+  # - { from: gpioa.pad[2], to: enc.sclk }
+  # - { from: gpioa.pad[3], to: enc.cs_n }
+  # - { from: gpioa.pad[5], to: enc.mosi }
+  # - { from: enc.miso, to: gpioa.pad[4] }
+
+# Yazılım tarafı (TivaWare): SSIConfigSetExpClk(SSI0_BASE, SysCtlClockGet(), SSI_FRF_MOTO_MODE_1,
+#   SSI_MODE_MASTER, 1000000, 16); SSIEnable(SSI0_BASE); SSIDataPut(SSI0_BASE, 0xFFFF); SSIDataGet(...)
+# Birden çok SPI cihazı GPIO ile seçiliyorsa spi_cs_demux kullanın (spi_cs_demux/manifest.yaml).

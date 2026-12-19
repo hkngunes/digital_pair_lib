@@ -1,0 +1,27 @@
+# library/board_parts/led/manifest.yaml
+name: led
+kind: board_part
+description: >
+  Tek LED (doğrudan veya transistör arkasında). Teli hiç sürmez, yalnızca çözülmüş seviyeyi izler
+  ve yandı/söndü olayı yayınlar. Floating veya çakışan tel sönük sayılır (B-1).
+model_level: behavioral
+implementation:
+  cpp_class: dt::board_parts::Led
+  header: dt/board_parts/led.hpp
+  cmake_target: dt_board_parts
+params:
+  active_high: { type: boolean, default: true, source: MODEL,
+                 doc: "true: tel High iken yanar (anot GPIO'da ya da NPN transistör). false: tel Low iken yanar (GPIO akım çeker)" }
+  color:       { type: string, default: red, source: MODEL, doc: "Yalnız olay etiketi" }
+ports:
+  in: { iface: net, dir: in, doc: "LED'i süren pin teli" }
+test_hooks:
+  - "on() -> bool"
+  - "on_time_s() -> toplam yanık kalma süresi (PWM ile karartma ölçümü için)"
+  - "turn_on_count()"
+events:
+  - "led (Info): state=on|off, color"
+example: |
+  - id: led_status
+    type: led
+    params: { active_high: false, color: green }

@@ -1,0 +1,567 @@
+# EK-TM4C123GXL LaunchPad (TM4C123GH6PM) - dijital ikiz kart dosyası
+# Durum: HAZIR (doğrulandı: library/common/tools/validate_board.py). Açık sorular ENGELLEYİCİ değil;
+# hepsi boards/ek_tm4c123gxl.kesif.md içinde (S-xx). Yazan: kart entegrasyonu iş parçacığı, 2026-12-18.
+# Biçim: library/sim/README.md 'Kart dosyası' ve library/common/board.schema.json.
+# Güven etiketleri (rehber bölüm 1): KESIN | CIKARIM | VARSAYILAN. Kaynak kısaltmaları:
+#   REGS = firmware/tm4c123gxl-tests/include/tm4c123_regs.h (test yazılımının register başlığı)
+#   UG   = EK-TM4C123GXL kullanıcı kılavuzu SPMU296 (GPIO iş parçacığının okuduğu kopya)
+#   MAN  = ilgili bileşenin manifest.yaml dosyası (port belgesi, kaynağı orada)
+#   TW   = TivaWare tm4c123gh6pm.h (birim iş parçacıklarının okuduğu GitHub kopyası)
+
+board:
+  name: ek_tm4c123gxl            # KESIN | UG kapak; firmware/tm4c123gxl-tests/README.md
+  description: TI EK-TM4C123GXL LaunchPad, TM4C123GH6PM (Cortex-M4F 80 MHz, 256 KB flash, 32 KB SRAM), RGB LED, iki düğme, ICDI sanal COM portu
+
+flash:
+  dir: ek_tm4c123gxl/flash      # bu dosyaya göre; tek .elf/.bin/.hex konur (mem manifesti flash_dir)
+  target: mem                    # flash'ı tutan bileşen
+
+components:
+  # ---- işlemci, veri yolu, bellek -------------------------------------------------------------
+  - id: bus
+    type: bus_router             # sistem veri yolu (adres çözücü), library/common/bus_router
+  - id: mcu
+    type: cortex_m4f             # KESIN | Makefile:12 -mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard
+    params:
+      num_irq: 139               # KESIN | MAN cortex_m4f (TM4C123 vektör tablosu IRQ 0..138)
+      prio_bits: 3               # KESIN | MAN cortex_m4f (TI hw_nvic.h)
+      fpu: true                  # KESIN | Makefile:12 -mfpu=fpv4-sp-d16
+      systick_ref_hz: 4000000    # CIKARIM | MAN cortex_m4f A-1: SysTick CLKSOURCE=0 = PIOSC/4 (S-03)
+  - id: mem
+    type: tm4c123_memory         # 256 KB flash, 32 KB SRAM, 2 KB EEPROM, ROM | KESIN | link.ld:4-5
+    params:
+      rom_mode: trap             # VARSAYILAN | ROM içeriği yok; ROM_xxx çağrıları rom_api_call olayı verir (S-05)
+  - id: sysctl
+    type: tm4c123_sysctl
+    params:
+      mosc_hz: 16000000          # KESIN | UG Y2 16 MHz kristal; firmware clock_init_80mhz XTAL=16 MHz (src/board.c)
+      hib_osc_hz: 32768          # KESIN | UG Y1 32.768 kHz
+
+  # ---- GPIO portları (TM4C123GH6PM: A..F) -----------------------------------------------------
+  - { id: gpioa, type: tm4c123_gpio_port, params: { port: A } }   # KESIN | REGS GPIOA
+  - { id: gpiob, type: tm4c123_gpio_port, params: { port: B } }   # KESIN | REGS GPIOB
+  - { id: gpioc, type: tm4c123_gpio_port, params: { port: C } }   # KESIN | REGS GPIOC
+  - { id: gpiod, type: tm4c123_gpio_port, params: { port: D } }   # KESIN | REGS GPIOD
+  - { id: gpioe, type: tm4c123_gpio_port, params: { port: E } }   # KESIN | REGS GPIOE
+  - { id: gpiof, type: tm4c123_gpio_port, params: { port: F } }   # KESIN | REGS GPIOF
+
+  # ---- seri birimler ---------------------------------------------------------------------------
+  - { id: uart0, type: tm4c123_uart, params: { index: 0 } }
+  - { id: uart1, type: tm4c123_uart, params: { index: 1 } }
+  - { id: uart2, type: tm4c123_uart, params: { index: 2 } }
+  - { id: uart3, type: tm4c123_uart, params: { index: 3 } }
+  - { id: uart4, type: tm4c123_uart, params: { index: 4 } }
+  - { id: uart5, type: tm4c123_uart, params: { index: 5 } }
+  - { id: uart6, type: tm4c123_uart, params: { index: 6 } }
+  - { id: uart7, type: tm4c123_uart, params: { index: 7 } }
+  - { id: ssi0, type: tm4c123_ssi, params: { index: 0 } }
+  - { id: ssi1, type: tm4c123_ssi, params: { index: 1 } }
+  - { id: ssi2, type: tm4c123_ssi, params: { index: 2 } }
+  - { id: ssi3, type: tm4c123_ssi, params: { index: 3 } }
+  - { id: i2c0, type: tm4c123_i2c, params: { index: 0 } }
+  - { id: i2c1, type: tm4c123_i2c, params: { index: 1 } }
+  - { id: i2c2, type: tm4c123_i2c, params: { index: 2 } }
+  - { id: i2c3, type: tm4c123_i2c, params: { index: 3 } }
+  - { id: can0, type: tm4c123_can, params: { index: 0 } }
+  - { id: can1, type: tm4c123_can, params: { index: 1 } }
+  - { id: usb0, type: tm4c123_usb }   # KESIN | UG: USB aygıt konnektörü PD4/PD5 (USB0DM/DP)
+
+  # ---- zamanlayıcılar ve watchdog'lar -----------------------------------------------------------
+  - { id: timer0, type: tm4c123_gptm, params: { index: 0 } }
+  - { id: timer1, type: tm4c123_gptm, params: { index: 1 } }
+  - { id: timer2, type: tm4c123_gptm, params: { index: 2 } }
+  - { id: timer3, type: tm4c123_gptm, params: { index: 3 } }
+  - { id: timer4, type: tm4c123_gptm, params: { index: 4 } }
+  - { id: timer5, type: tm4c123_gptm, params: { index: 5 } }
+  - { id: wtimer0, type: tm4c123_gptm, params: { index: 6 } }
+  - { id: wtimer1, type: tm4c123_gptm, params: { index: 7 } }
+  - { id: wtimer2, type: tm4c123_gptm, params: { index: 8 } }
+  - { id: wtimer3, type: tm4c123_gptm, params: { index: 9 } }
+  - { id: wtimer4, type: tm4c123_gptm, params: { index: 10 } }
+  - { id: wtimer5, type: tm4c123_gptm, params: { index: 11 } }
+  - { id: wdt0, type: tm4c123_watchdog, params: { index: 0 } }
+  - { id: wdt1, type: tm4c123_watchdog, params: { index: 1 } }
+
+  # ---- analog, motor kontrol, DMA, hibernation -------------------------------------------------
+  - { id: adc0, type: tm4c123_adc, params: { instance: 0 } }
+  - { id: adc1, type: tm4c123_adc, params: { instance: 1 } }
+  - { id: pwm0, type: tm4c123_pwm, params: { index: 0 } }
+  - { id: pwm1, type: tm4c123_pwm, params: { index: 1 } }
+  - { id: qei0, type: tm4c123_qei, params: { index: 0 } }
+  - { id: qei1, type: tm4c123_qei, params: { index: 1 } }
+  - { id: udma, type: tm4c123_udma }
+  - { id: hib,  type: tm4c123_hibernation, params: { osc_hz: 32768 } }   # KESIN | UG Y1
+
+  # ---- kart üstü parçalar ---------------------------------------------------------------------
+  - id: icdi
+    type: icdi_vcp               # KESIN | UG: UART0 (PA0/PA1) -> ICDI -> USB sanal COM portu
+    params: { mode: test }       # dt_board_sim UART'ı ekrana yazar; terminal için --set icdi.mode=tcp
+  - id: pc_usb
+    type: usb_host               # PC tarafı (test sistemi): aygıt bağlanınca sayar (enumerate)
+    params: { address: 7 }
+  - { id: led_rgb, type: rgb_led, params: { active_high: true } }   # KESIN | UG D1 + NPN sürücüler
+  - { id: sw1, type: push_button, params: { active_low: true } }    # KESIN | UG USR_SW1 PF4, GND'ye
+  - { id: sw2, type: push_button, params: { active_low: true } }    # KESIN | UG USR_SW2 PF0 + WAKE
+  - { id: sw_rst, type: reset_button }                               # KESIN | UG SW0 RESET -> RST pini (2026-12-19)
+
+connections:
+  # ---- veri yolu: CPU ve uDMA initiator, geri kalanı hedef ----------------------------------------
+  - { from: mcu.bus, to: bus }
+  - { from: udma.master, to: bus }
+  - { from: sysctl.nv_forward, to: mem.sysctl_nv }   # RMCTL/BOOTCFG/USER_REG/FMP* sysctl penceresinde
+  - { from: bus, to: mem.flash, at: 0x00000000 }   # KESIN | link.ld:4 FLASH 0x00000000 (256 KB)
+  - { from: bus, to: mem.rom, at: 0x01000000 }   # KESIN | MAN tm4c123_memory (ROM_APITABLE 0x01000010)
+  - { from: bus, to: mem.sram, at: 0x20000000 }   # KESIN | link.ld:5 SRAM 0x20000000 (32 KB)
+  - { from: bus, to: mem.eeprom, at: 0x400AF000 }   # KESIN | REGS:98 EEPROM
+  - { from: bus, to: mem.flash_ctrl, at: 0x400FD000 }   # KESIN | REGS:87 FLASHC
+  - { from: bus, to: sysctl.bus, at: 0x400FE000, size: 0x1000 }   # KESIN | REGS:55 SYSCTL
+  - { from: bus, to: wdt0.bus, at: 0x40000000, size: 0x1000 }   # KESIN | REGS:188
+  - { from: bus, to: wdt1.bus, at: 0x40001000, size: 0x1000 }   # KESIN | REGS:189
+  - { from: bus, to: gpioa.apb, at: 0x40004000, size: 0x1000 }   # KESIN | REGS GPIOA
+  - { from: bus, to: gpioa.ahb, at: 0x40058000, size: 0x1000 }   # KESIN | MAN gpio (AHB açıklığı, TW)
+  - { from: bus, to: gpiob.apb, at: 0x40005000, size: 0x1000 }   # KESIN | REGS GPIOB
+  - { from: bus, to: gpiob.ahb, at: 0x40059000, size: 0x1000 }   # KESIN | MAN gpio (AHB açıklığı, TW)
+  - { from: bus, to: gpioc.apb, at: 0x40006000, size: 0x1000 }   # KESIN | REGS GPIOC
+  - { from: bus, to: gpioc.ahb, at: 0x4005A000, size: 0x1000 }   # KESIN | MAN gpio (AHB açıklığı, TW)
+  - { from: bus, to: gpiod.apb, at: 0x40007000, size: 0x1000 }   # KESIN | REGS GPIOD
+  - { from: bus, to: gpiod.ahb, at: 0x4005B000, size: 0x1000 }   # KESIN | MAN gpio (AHB açıklığı, TW)
+  - { from: bus, to: gpioe.apb, at: 0x40024000, size: 0x1000 }   # KESIN | REGS GPIOE
+  - { from: bus, to: gpioe.ahb, at: 0x4005C000, size: 0x1000 }   # KESIN | MAN gpio (AHB açıklığı, TW)
+  - { from: bus, to: gpiof.apb, at: 0x40025000, size: 0x1000 }   # KESIN | REGS GPIOF
+  - { from: bus, to: gpiof.ahb, at: 0x4005D000, size: 0x1000 }   # KESIN | MAN gpio (AHB açıklığı, TW)
+  - { from: bus, to: ssi0.bus, at: 0x40008000, size: 0x1000 }   # KESIN | REGS:219
+  - { from: bus, to: ssi1.bus, at: 0x40009000, size: 0x1000 }   # KESIN | REGS:219
+  - { from: bus, to: ssi2.bus, at: 0x4000A000, size: 0x1000 }   # KESIN | MAN ssi (TW)
+  - { from: bus, to: ssi3.bus, at: 0x4000B000, size: 0x1000 }   # KESIN | MAN ssi (TW)
+  - { from: bus, to: uart0.bus, at: 0x4000C000, size: 0x1000 }   # KESIN | REGS:144
+  - { from: bus, to: uart1.bus, at: 0x4000D000, size: 0x1000 }   # KESIN | REGS:144
+  - { from: bus, to: uart2.bus, at: 0x4000E000, size: 0x1000 }   # KESIN | MAN uart (TW)
+  - { from: bus, to: uart3.bus, at: 0x4000F000, size: 0x1000 }   # KESIN | MAN uart (TW)
+  - { from: bus, to: uart4.bus, at: 0x40010000, size: 0x1000 }   # KESIN | MAN uart (TW)
+  - { from: bus, to: uart5.bus, at: 0x40011000, size: 0x1000 }   # KESIN | MAN uart (TW)
+  - { from: bus, to: uart6.bus, at: 0x40012000, size: 0x1000 }   # KESIN | MAN uart (TW)
+  - { from: bus, to: uart7.bus, at: 0x40013000, size: 0x1000 }   # KESIN | MAN uart (TW)
+  - { from: bus, to: i2c0.bus, at: 0x40020000, size: 0x1000 }   # KESIN | REGS:230
+  - { from: bus, to: i2c1.bus, at: 0x40021000, size: 0x1000 }   # KESIN | MAN i2c (TW)
+  - { from: bus, to: i2c2.bus, at: 0x40022000, size: 0x1000 }   # KESIN | MAN i2c (TW)
+  - { from: bus, to: i2c3.bus, at: 0x40023000, size: 0x1000 }   # KESIN | MAN i2c (TW)
+  - { from: bus, to: pwm0.bus, at: 0x40028000, size: 0x1000 }   # KESIN | MAN pwm (TW)
+  - { from: bus, to: pwm1.bus, at: 0x40029000, size: 0x1000 }   # KESIN | REGS:243
+  - { from: bus, to: qei0.bus, at: 0x4002C000, size: 0x1000 }   # KESIN | REGS:262
+  - { from: bus, to: qei1.bus, at: 0x4002D000, size: 0x1000 }   # KESIN | REGS:263
+  - { from: bus, to: timer0.bus, at: 0x40030000, size: 0x1000 }   # KESIN | REGS:168
+  - { from: bus, to: timer1.bus, at: 0x40031000, size: 0x1000 }   # KESIN | REGS:168
+  - { from: bus, to: timer2.bus, at: 0x40032000, size: 0x1000 }   # KESIN | MAN timer (TW)
+  - { from: bus, to: timer3.bus, at: 0x40033000, size: 0x1000 }   # KESIN | MAN timer (TW)
+  - { from: bus, to: timer4.bus, at: 0x40034000, size: 0x1000 }   # KESIN | MAN timer (TW)
+  - { from: bus, to: timer5.bus, at: 0x40035000, size: 0x1000 }   # KESIN | MAN timer (TW)
+  - { from: bus, to: wtimer0.bus, at: 0x40036000, size: 0x1000 }   # KESIN | REGS:170
+  - { from: bus, to: wtimer1.bus, at: 0x40037000, size: 0x1000 }   # KESIN | MAN timer (TW)
+  - { from: bus, to: wtimer2.bus, at: 0x4004C000, size: 0x1000 }   # KESIN | MAN timer (TW)
+  - { from: bus, to: wtimer3.bus, at: 0x4004D000, size: 0x1000 }   # KESIN | MAN timer (TW)
+  - { from: bus, to: wtimer4.bus, at: 0x4004E000, size: 0x1000 }   # KESIN | MAN timer (TW)
+  - { from: bus, to: wtimer5.bus, at: 0x4004F000, size: 0x1000 }   # KESIN | MAN timer (TW)
+  - { from: bus, to: adc0.bus, at: 0x40038000, size: 0x1000 }   # KESIN | REGS:201
+  - { from: bus, to: adc1.bus, at: 0x40039000, size: 0x1000 }   # KESIN | MAN adc (TW)
+  - { from: bus, to: can0.bus, at: 0x40040000, size: 0x1000 }   # KESIN | REGS:275
+  - { from: bus, to: can1.bus, at: 0x40041000, size: 0x1000 }   # KESIN | MAN can (TW)
+  - { from: bus, to: usb0.bus, at: 0x40050000, size: 0x1000 }   # KESIN | REGS:281
+  - { from: bus, to: hib.bus, at: 0x400FC000, size: 0x1000 }   # KESIN | REGS:279
+  - { from: bus, to: udma.bus, at: 0x400FF000, size: 0x1000 }   # KESIN | REGS:277
+  # Analog karşılaştırıcı 0x4003C000: kütüphanede model yok (S-07); erişim bus fault verir.
+
+  # ---- saat, reset, uyku (System Control) ------------------------------------------------------
+  - from: sysctl.sysclk_hz           # WDT0 sistem saatiyle sayar (MAN watchdog)
+    to: [mcu.clk_hz, uart0.sysclk_hz, uart1.sysclk_hz, uart2.sysclk_hz, uart3.sysclk_hz, uart4.sysclk_hz, uart5.sysclk_hz, uart6.sysclk_hz, uart7.sysclk_hz, ssi0.sysclk_hz, ssi1.sysclk_hz, ssi2.sysclk_hz, ssi3.sysclk_hz, i2c0.sysclk_hz, i2c1.sysclk_hz, i2c2.sysclk_hz, i2c3.sysclk_hz, can0.sysclk_hz, can1.sysclk_hz, timer0.sysclk_hz, timer1.sysclk_hz, timer2.sysclk_hz, timer3.sysclk_hz, timer4.sysclk_hz, timer5.sysclk_hz, wtimer0.sysclk_hz, wtimer1.sysclk_hz, wtimer2.sysclk_hz, wtimer3.sysclk_hz, wtimer4.sysclk_hz, wtimer5.sysclk_hz, wdt0.clk_hz, qei0.sysclk_hz, qei1.sysclk_hz, udma.clk_hz]
+  - from: sysctl.piosc_hz           # WDT1 PIOSC ile sayar (MAN watchdog)
+    to: [wdt1.clk_hz, adc0.piosc_hz, adc1.piosc_hz, uart0.piosc_hz, uart1.piosc_hz, uart2.piosc_hz, uart3.piosc_hz, uart4.piosc_hz, uart5.piosc_hz, uart6.piosc_hz, uart7.piosc_hz, ssi0.piosc_hz, ssi1.piosc_hz, ssi2.piosc_hz, ssi3.piosc_hz]
+  - from: sysctl.adc_clk_hz           # ADCCC.CS=0: PLL/25 (MAN adc K-1)
+    to: [adc0.cs0_clk_hz, adc1.cs0_clk_hz]
+  - from: sysctl.pwm_clk_hz
+    to: [pwm0.pwm_clk_hz, pwm1.pwm_clk_hz]
+  - { from: sysctl.usbpll_hz, to: usb0.usbclk_hz }   # USB PLL 60 MHz
+  - from: sysctl.hib_clk_hz           # 32.768 kHz (RTC modu)
+    to: [hib.clk32_hz, timer0.rtc_clk_hz, timer1.rtc_clk_hz, timer2.rtc_clk_hz, timer3.rtc_clk_hz, timer4.rtc_clk_hz, timer5.rtc_clk_hz, wtimer0.rtc_clk_hz, wtimer1.rtc_clk_hz, wtimer2.rtc_clk_hz, wtimer3.rtc_clk_hz, wtimer4.rtc_clk_hz, wtimer5.rtc_clk_hz]
+  - from: sysctl.sys_reset
+    to: [mcu.rst, mem.sys_reset]
+  - { from: mcu.sysresetreq, to: sysctl.sysresetreq }
+  - { from: mcu.sleeping, to: sysctl.sleeping }
+  - { from: wdt0.reset_req, to: sysctl.wdt0_reset }
+  - { from: wdt1.reset_req, to: sysctl.wdt1_reset }
+  - { from: hib.sys_por, to: sysctl.por }          # hibernation'dan uyanış = güç açılış reseti
+  - { from: "sysctl.eeprom_clk_en[0]", to: mem.eeprom_clk_en }
+  - { from: "sysctl.eeprom_rst[0]", to: mem.eeprom_reset }
+  - from: sysctl.gpiohbctl
+    to: [gpioa.hbctl, gpiob.hbctl, gpioc.hbctl, gpiod.hbctl, gpioe.hbctl, gpiof.hbctl]
+  - { from: "sysctl.gpio_clk_en[0]", to: gpioa.clk_en }
+  - { from: "sysctl.gpio_clk_en[1]", to: gpiob.clk_en }
+  - { from: "sysctl.gpio_clk_en[2]", to: gpioc.clk_en }
+  - { from: "sysctl.gpio_clk_en[3]", to: gpiod.clk_en }
+  - { from: "sysctl.gpio_clk_en[4]", to: gpioe.clk_en }
+  - { from: "sysctl.gpio_clk_en[5]", to: gpiof.clk_en }
+  - { from: "sysctl.uart_clk_en[0]", to: uart0.clk_en }
+  - { from: "sysctl.uart_rst[0]", to: uart0.reset }
+  - { from: "sysctl.uart_clk_en[1]", to: uart1.clk_en }
+  - { from: "sysctl.uart_rst[1]", to: uart1.reset }
+  - { from: "sysctl.uart_clk_en[2]", to: uart2.clk_en }
+  - { from: "sysctl.uart_rst[2]", to: uart2.reset }
+  - { from: "sysctl.uart_clk_en[3]", to: uart3.clk_en }
+  - { from: "sysctl.uart_rst[3]", to: uart3.reset }
+  - { from: "sysctl.uart_clk_en[4]", to: uart4.clk_en }
+  - { from: "sysctl.uart_rst[4]", to: uart4.reset }
+  - { from: "sysctl.uart_clk_en[5]", to: uart5.clk_en }
+  - { from: "sysctl.uart_rst[5]", to: uart5.reset }
+  - { from: "sysctl.uart_clk_en[6]", to: uart6.clk_en }
+  - { from: "sysctl.uart_rst[6]", to: uart6.reset }
+  - { from: "sysctl.uart_clk_en[7]", to: uart7.clk_en }
+  - { from: "sysctl.uart_rst[7]", to: uart7.reset }
+  - { from: "sysctl.ssi_clk_en[0]", to: ssi0.clk_en }
+  - { from: "sysctl.ssi_rst[0]", to: ssi0.reset }
+  - { from: "sysctl.ssi_clk_en[1]", to: ssi1.clk_en }
+  - { from: "sysctl.ssi_rst[1]", to: ssi1.reset }
+  - { from: "sysctl.ssi_clk_en[2]", to: ssi2.clk_en }
+  - { from: "sysctl.ssi_rst[2]", to: ssi2.reset }
+  - { from: "sysctl.ssi_clk_en[3]", to: ssi3.clk_en }
+  - { from: "sysctl.ssi_rst[3]", to: ssi3.reset }
+  - { from: "sysctl.i2c_clk_en[0]", to: i2c0.clk_en }
+  - { from: "sysctl.i2c_rst[0]", to: i2c0.reset }
+  - { from: "sysctl.i2c_clk_en[1]", to: i2c1.clk_en }
+  - { from: "sysctl.i2c_rst[1]", to: i2c1.reset }
+  - { from: "sysctl.i2c_clk_en[2]", to: i2c2.clk_en }
+  - { from: "sysctl.i2c_rst[2]", to: i2c2.reset }
+  - { from: "sysctl.i2c_clk_en[3]", to: i2c3.clk_en }
+  - { from: "sysctl.i2c_rst[3]", to: i2c3.reset }
+  - { from: "sysctl.can_clk_en[0]", to: can0.clk_en }
+  - { from: "sysctl.can_rst[0]", to: can0.reset }
+  - { from: "sysctl.can_clk_en[1]", to: can1.clk_en }
+  - { from: "sysctl.can_rst[1]", to: can1.reset }
+  - { from: "sysctl.timer_clk_en[0]", to: timer0.clk_en }
+  - { from: "sysctl.timer_rst[0]", to: timer0.reset }
+  - { from: "sysctl.timer_clk_en[1]", to: timer1.clk_en }
+  - { from: "sysctl.timer_rst[1]", to: timer1.reset }
+  - { from: "sysctl.timer_clk_en[2]", to: timer2.clk_en }
+  - { from: "sysctl.timer_rst[2]", to: timer2.reset }
+  - { from: "sysctl.timer_clk_en[3]", to: timer3.clk_en }
+  - { from: "sysctl.timer_rst[3]", to: timer3.reset }
+  - { from: "sysctl.timer_clk_en[4]", to: timer4.clk_en }
+  - { from: "sysctl.timer_rst[4]", to: timer4.reset }
+  - { from: "sysctl.timer_clk_en[5]", to: timer5.clk_en }
+  - { from: "sysctl.timer_rst[5]", to: timer5.reset }
+  - { from: "sysctl.wtimer_clk_en[0]", to: wtimer0.clk_en }
+  - { from: "sysctl.wtimer_rst[0]", to: wtimer0.reset }
+  - { from: "sysctl.wtimer_clk_en[1]", to: wtimer1.clk_en }
+  - { from: "sysctl.wtimer_rst[1]", to: wtimer1.reset }
+  - { from: "sysctl.wtimer_clk_en[2]", to: wtimer2.clk_en }
+  - { from: "sysctl.wtimer_rst[2]", to: wtimer2.reset }
+  - { from: "sysctl.wtimer_clk_en[3]", to: wtimer3.clk_en }
+  - { from: "sysctl.wtimer_rst[3]", to: wtimer3.reset }
+  - { from: "sysctl.wtimer_clk_en[4]", to: wtimer4.clk_en }
+  - { from: "sysctl.wtimer_rst[4]", to: wtimer4.reset }
+  - { from: "sysctl.wtimer_clk_en[5]", to: wtimer5.clk_en }
+  - { from: "sysctl.wtimer_rst[5]", to: wtimer5.reset }
+  - { from: "sysctl.wd_clk_en[0]", to: wdt0.clk_en }
+  - { from: "sysctl.wd_rst[0]", to: wdt0.reset }
+  - { from: "sysctl.wd_clk_en[1]", to: wdt1.clk_en }
+  - { from: "sysctl.wd_rst[1]", to: wdt1.reset }
+  - { from: "sysctl.adc_clk_en[0]", to: adc0.clk_en }
+  - { from: "sysctl.adc_rst[0]", to: adc0.rst }
+  - { from: "sysctl.adc_clk_en[1]", to: adc1.clk_en }
+  - { from: "sysctl.adc_rst[1]", to: adc1.rst }
+  - { from: "sysctl.pwm_clk_en[0]", to: pwm0.clk_en }
+  - { from: "sysctl.pwm_rst[0]", to: pwm0.reset }
+  - { from: "sysctl.pwm_clk_en[1]", to: pwm1.clk_en }
+  - { from: "sysctl.pwm_rst[1]", to: pwm1.reset }
+  - { from: "sysctl.qei_clk_en[0]", to: qei0.clk_en }
+  - { from: "sysctl.qei_rst[0]", to: qei0.reset }
+  - { from: "sysctl.qei_clk_en[1]", to: qei1.clk_en }
+  - { from: "sysctl.qei_rst[1]", to: qei1.reset }
+  - { from: "sysctl.dma_clk_en[0]", to: udma.clk_en }
+  - { from: "sysctl.dma_rst[0]", to: udma.reset }
+  - { from: "sysctl.hib_clk_en[0]", to: hib.clk_en }
+  - { from: "sysctl.hib_rst[0]", to: hib.reset }
+  - { from: "sysctl.usb_clk_en[0]", to: usb0.clk_en }
+  - { from: "sysctl.usb_rst[0]", to: usb0.reset }
+  - { from: sw_rst.rst, to: sysctl.ext_reset }   # KESIN | UG RESET düğmesi -> RST (RESC.EXT). 2026-12-19
+  - { from: "sysctl.gpio_rst[0]", to: gpioa.reset }   # S-09 kapandı: GPIO reset girişi 2026-12-19 eklendi
+  - { from: "sysctl.gpio_rst[1]", to: gpiob.reset }
+  - { from: "sysctl.gpio_rst[2]", to: gpioc.reset }
+  - { from: "sysctl.gpio_rst[3]", to: gpiod.reset }
+  - { from: "sysctl.gpio_rst[4]", to: gpioe.reset }
+  - { from: "sysctl.gpio_rst[5]", to: gpiof.reset }
+
+  # ---- kesmeler (NVIC giriş = IRQ numarası) ---------------------------------------------------
+  # KESIN | TW INT_xxx (vektör - 16) ve birim manifestleri; test yazılımı REGS IRQ_ tanımları aynı
+  - { from: gpioa.irq, to: "mcu.irq[0]" }
+  - { from: gpiob.irq, to: "mcu.irq[1]" }
+  - { from: gpioc.irq, to: "mcu.irq[2]" }
+  - { from: gpiod.irq, to: "mcu.irq[3]" }
+  - { from: gpioe.irq, to: "mcu.irq[4]" }
+  - { from: uart0.irq, to: "mcu.irq[5]" }
+  - { from: uart1.irq, to: "mcu.irq[6]" }
+  - { from: ssi0.irq, to: "mcu.irq[7]" }
+  - { from: i2c0.irq, to: "mcu.irq[8]" }
+  - { from: pwm0.irq_fault, to: "mcu.irq[9]" }
+  - { from: "pwm0.irq_gen[0]", to: "mcu.irq[10]" }
+  - { from: "pwm0.irq_gen[1]", to: "mcu.irq[11]" }
+  - { from: "pwm0.irq_gen[2]", to: "mcu.irq[12]" }
+  - { from: qei0.irq, to: "mcu.irq[13]" }
+  - { from: "adc0.irq[0]", to: "mcu.irq[14]" }
+  - { from: "adc0.irq[1]", to: "mcu.irq[15]" }
+  - { from: "adc0.irq[2]", to: "mcu.irq[16]" }
+  - { from: "adc0.irq[3]", to: "mcu.irq[17]" }
+  - { from: timer0.irq_a, to: "mcu.irq[19]" }
+  - { from: timer0.irq_b, to: "mcu.irq[20]" }
+  - { from: timer1.irq_a, to: "mcu.irq[21]" }
+  - { from: timer1.irq_b, to: "mcu.irq[22]" }
+  - { from: timer2.irq_a, to: "mcu.irq[23]" }
+  - { from: timer2.irq_b, to: "mcu.irq[24]" }
+  - { from: sysctl.irq, to: "mcu.irq[28]" }
+  - { from: mem.flash_irq, to: "mcu.irq[29]" }
+  - { from: gpiof.irq, to: "mcu.irq[30]" }
+  - { from: uart2.irq, to: "mcu.irq[33]" }
+  - { from: ssi1.irq, to: "mcu.irq[34]" }
+  - { from: timer3.irq_a, to: "mcu.irq[35]" }
+  - { from: timer3.irq_b, to: "mcu.irq[36]" }
+  - { from: i2c1.irq, to: "mcu.irq[37]" }
+  - { from: qei1.irq, to: "mcu.irq[38]" }
+  - { from: can0.irq, to: "mcu.irq[39]" }
+  - { from: can1.irq, to: "mcu.irq[40]" }
+  - { from: hib.irq, to: "mcu.irq[43]" }
+  - { from: "pwm0.irq_gen[3]", to: "mcu.irq[45]" }
+  - { from: usb0.irq, to: "mcu.irq[44]" }
+  - { from: udma.irq_sw, to: "mcu.irq[46]" }
+  - { from: udma.irq_err, to: "mcu.irq[47]" }
+  - { from: "adc1.irq[0]", to: "mcu.irq[48]" }
+  - { from: "adc1.irq[1]", to: "mcu.irq[49]" }
+  - { from: "adc1.irq[2]", to: "mcu.irq[50]" }
+  - { from: "adc1.irq[3]", to: "mcu.irq[51]" }
+  - { from: ssi2.irq, to: "mcu.irq[57]" }
+  - { from: ssi3.irq, to: "mcu.irq[58]" }
+  - { from: uart3.irq, to: "mcu.irq[59]" }
+  - { from: uart4.irq, to: "mcu.irq[60]" }
+  - { from: uart5.irq, to: "mcu.irq[61]" }
+  - { from: uart6.irq, to: "mcu.irq[62]" }
+  - { from: uart7.irq, to: "mcu.irq[63]" }
+  - { from: i2c2.irq, to: "mcu.irq[68]" }
+  - { from: i2c3.irq, to: "mcu.irq[69]" }
+  - { from: timer4.irq_a, to: "mcu.irq[70]" }
+  - { from: timer4.irq_b, to: "mcu.irq[71]" }
+  - { from: timer5.irq_a, to: "mcu.irq[92]" }
+  - { from: timer5.irq_b, to: "mcu.irq[93]" }
+  - { from: wtimer0.irq_a, to: "mcu.irq[94]" }
+  - { from: wtimer0.irq_b, to: "mcu.irq[95]" }
+  - { from: wtimer1.irq_a, to: "mcu.irq[96]" }
+  - { from: wtimer1.irq_b, to: "mcu.irq[97]" }
+  - { from: wtimer2.irq_a, to: "mcu.irq[98]" }
+  - { from: wtimer2.irq_b, to: "mcu.irq[99]" }
+  - { from: wtimer3.irq_a, to: "mcu.irq[100]" }
+  - { from: wtimer3.irq_b, to: "mcu.irq[101]" }
+  - { from: wtimer4.irq_a, to: "mcu.irq[102]" }
+  - { from: wtimer4.irq_b, to: "mcu.irq[103]" }
+  - { from: wtimer5.irq_a, to: "mcu.irq[104]" }
+  - { from: wtimer5.irq_b, to: "mcu.irq[105]" }
+  - { from: "pwm1.irq_gen[0]", to: "mcu.irq[134]" }
+  - { from: "pwm1.irq_gen[1]", to: "mcu.irq[135]" }
+  - { from: "pwm1.irq_gen[2]", to: "mcu.irq[136]" }
+  - { from: "pwm1.irq_gen[3]", to: "mcu.irq[137]" }
+  - { from: pwm1.irq_fault, to: "mcu.irq[138]" }
+  - { from: [wdt0.irq, wdt1.irq], to: "mcu.irq[18]", via: irq_or }   # iki watchdog tek hat (MAN watchdog)
+  - { from: [wdt0.nmi, wdt1.nmi], to: mcu.nmi, via: irq_or }
+  # 25..27 analog karşılaştırıcı (model yok, S-07).
+
+  # ---- çevre birimleri arası tetikler -------------------------------------------------------------
+  - from: timer0.sync_out          # GPTMSYNC yalnız Timer0'da
+    to: [timer1.sync_in, timer2.sync_in, timer3.sync_in, timer4.sync_in, timer5.sync_in, wtimer0.sync_in, wtimer1.sync_in, wtimer2.sync_in, wtimer3.sync_in, wtimer4.sync_in, wtimer5.sync_in]
+  - { from: timer0.trig_out, to: timer1.trig_in }   # TnWOT papatya zinciri (MAN timer T-9)
+  - { from: timer1.trig_out, to: timer2.trig_in }   # TnWOT papatya zinciri (MAN timer T-9)
+  - { from: timer2.trig_out, to: timer3.trig_in }   # TnWOT papatya zinciri (MAN timer T-9)
+  - { from: timer3.trig_out, to: timer4.trig_in }   # TnWOT papatya zinciri (MAN timer T-9)
+  - { from: timer4.trig_out, to: timer5.trig_in }   # TnWOT papatya zinciri (MAN timer T-9)
+  - { from: timer5.trig_out, to: wtimer0.trig_in }   # TnWOT papatya zinciri (MAN timer T-9)
+  - { from: wtimer0.trig_out, to: wtimer1.trig_in }   # TnWOT papatya zinciri (MAN timer T-9)
+  - { from: wtimer1.trig_out, to: wtimer2.trig_in }   # TnWOT papatya zinciri (MAN timer T-9)
+  - { from: wtimer2.trig_out, to: wtimer3.trig_in }   # TnWOT papatya zinciri (MAN timer T-9)
+  - { from: wtimer3.trig_out, to: wtimer4.trig_in }   # TnWOT papatya zinciri (MAN timer T-9)
+  - { from: wtimer4.trig_out, to: wtimer5.trig_in }   # TnWOT papatya zinciri (MAN timer T-9)
+  - { from: [timer0.adc_trig_a, timer0.adc_trig_b], to: "adc0.timer_trig[0]", via: irq_or }
+  - { from: [timer1.adc_trig_a, timer1.adc_trig_b], to: "adc0.timer_trig[1]", via: irq_or }
+  - { from: [timer2.adc_trig_a, timer2.adc_trig_b], to: "adc0.timer_trig[2]", via: irq_or }
+  - { from: [timer3.adc_trig_a, timer3.adc_trig_b], to: "adc0.timer_trig[3]", via: irq_or }
+  - { from: [timer4.adc_trig_a, timer4.adc_trig_b], to: "adc0.timer_trig[4]", via: irq_or }
+  - { from: [timer5.adc_trig_a, timer5.adc_trig_b], to: "adc0.timer_trig[5]", via: irq_or }
+  - { from: [wtimer0.adc_trig_a, wtimer0.adc_trig_b], to: "adc0.timer_trig[6]", via: irq_or }
+  - { from: [wtimer1.adc_trig_a, wtimer1.adc_trig_b], to: "adc0.timer_trig[7]", via: irq_or }
+  - { from: [wtimer2.adc_trig_a, wtimer2.adc_trig_b], to: "adc0.timer_trig[8]", via: irq_or }
+  - { from: [wtimer3.adc_trig_a, wtimer3.adc_trig_b], to: "adc0.timer_trig[9]", via: irq_or }
+  - { from: [wtimer4.adc_trig_a, wtimer4.adc_trig_b], to: "adc0.timer_trig[10]", via: irq_or }
+  - { from: [wtimer5.adc_trig_a, wtimer5.adc_trig_b], to: "adc0.timer_trig[11]", via: irq_or }
+  # ADC1 aynı tetikleri alır; bir çıkış birden çok girişe gidebilir:
+  - from: adc0.gsync_out
+    to: adc1.gsync_in
+  - from: adc1.gsync_out
+    to: adc0.gsync_in
+  - { from: "pwm0.adc_trig[0]", to: ["adc0.pwm0_trig[0]", "adc1.pwm0_trig[0]"] }
+  - { from: "pwm1.adc_trig[0]", to: ["adc0.pwm1_trig[0]", "adc1.pwm1_trig[0]"] }
+  - { from: "pwm0.adc_trig[1]", to: ["adc0.pwm0_trig[1]", "adc1.pwm0_trig[1]"] }
+  - { from: "pwm1.adc_trig[1]", to: ["adc0.pwm1_trig[1]", "adc1.pwm1_trig[1]"] }
+  - { from: "pwm0.adc_trig[2]", to: ["adc0.pwm0_trig[2]", "adc1.pwm0_trig[2]"] }
+  - { from: "pwm1.adc_trig[2]", to: ["adc0.pwm1_trig[2]", "adc1.pwm1_trig[2]"] }
+  - { from: "pwm0.adc_trig[3]", to: ["adc0.pwm0_trig[3]", "adc1.pwm0_trig[3]"] }
+  - { from: "pwm1.adc_trig[3]", to: ["adc0.pwm1_trig[3]", "adc1.pwm1_trig[3]"] }
+  - { from: gpioa.adc_trigger, to: ["adc0.gpio_trig[0]", "adc1.gpio_trig[0]"] }
+  - { from: gpiob.adc_trigger, to: ["adc0.gpio_trig[1]", "adc1.gpio_trig[1]"] }
+  - { from: gpioc.adc_trigger, to: ["adc0.gpio_trig[2]", "adc1.gpio_trig[2]"] }
+  - { from: gpiod.adc_trigger, to: ["adc0.gpio_trig[3]", "adc1.gpio_trig[3]"] }
+  - { from: gpioe.adc_trigger, to: ["adc0.gpio_trig[4]", "adc1.gpio_trig[4]"] }
+  - { from: gpiof.adc_trigger, to: ["adc0.gpio_trig[5]", "adc1.gpio_trig[5]"] }
+
+  # ---- µDMA istekleri (indeks: MAN udma Source sırası) -------------------------------------------
+  - { from: uart0.dma_rx_req, to: "udma.sreq[6]" }
+  - { from: uart0.dma_tx_req, to: "udma.sreq[7]" }
+  - { from: uart0.dma_rx_burst, to: "udma.req[6]" }
+  - { from: uart0.dma_tx_burst, to: "udma.req[7]" }
+  - { from: uart1.dma_rx_req, to: "udma.sreq[8]" }
+  - { from: uart1.dma_tx_req, to: "udma.sreq[9]" }
+  - { from: uart1.dma_rx_burst, to: "udma.req[8]" }
+  - { from: uart1.dma_tx_burst, to: "udma.req[9]" }
+  - { from: uart2.dma_rx_req, to: "udma.sreq[10]" }
+  - { from: uart2.dma_tx_req, to: "udma.sreq[11]" }
+  - { from: uart2.dma_rx_burst, to: "udma.req[10]" }
+  - { from: uart2.dma_tx_burst, to: "udma.req[11]" }
+  - { from: uart3.dma_rx_req, to: "udma.sreq[12]" }
+  - { from: uart3.dma_tx_req, to: "udma.sreq[13]" }
+  - { from: uart3.dma_rx_burst, to: "udma.req[12]" }
+  - { from: uart3.dma_tx_burst, to: "udma.req[13]" }
+  - { from: uart4.dma_rx_req, to: "udma.sreq[14]" }
+  - { from: uart4.dma_tx_req, to: "udma.sreq[15]" }
+  - { from: uart4.dma_rx_burst, to: "udma.req[14]" }
+  - { from: uart4.dma_tx_burst, to: "udma.req[15]" }
+  - { from: uart5.dma_rx_req, to: "udma.sreq[16]" }
+  - { from: uart5.dma_tx_req, to: "udma.sreq[17]" }
+  - { from: uart5.dma_rx_burst, to: "udma.req[16]" }
+  - { from: uart5.dma_tx_burst, to: "udma.req[17]" }
+  - { from: uart6.dma_rx_req, to: "udma.sreq[18]" }
+  - { from: uart6.dma_tx_req, to: "udma.sreq[19]" }
+  - { from: uart6.dma_rx_burst, to: "udma.req[18]" }
+  - { from: uart6.dma_tx_burst, to: "udma.req[19]" }
+  - { from: uart7.dma_rx_req, to: "udma.sreq[20]" }
+  - { from: uart7.dma_tx_req, to: "udma.sreq[21]" }
+  - { from: uart7.dma_rx_burst, to: "udma.req[20]" }
+  - { from: uart7.dma_tx_burst, to: "udma.req[21]" }
+  - { from: ssi0.dma_rx_req, to: "udma.sreq[22]" }
+  - { from: ssi0.dma_tx_req, to: "udma.sreq[23]" }
+  - { from: ssi0.dma_rx_burst, to: "udma.req[22]" }
+  - { from: ssi0.dma_tx_burst, to: "udma.req[23]" }
+  - { from: ssi1.dma_rx_req, to: "udma.sreq[24]" }
+  - { from: ssi1.dma_tx_req, to: "udma.sreq[25]" }
+  - { from: ssi1.dma_rx_burst, to: "udma.req[24]" }
+  - { from: ssi1.dma_tx_burst, to: "udma.req[25]" }
+  - { from: ssi2.dma_rx_req, to: "udma.sreq[26]" }
+  - { from: ssi2.dma_tx_req, to: "udma.sreq[27]" }
+  - { from: ssi2.dma_rx_burst, to: "udma.req[26]" }
+  - { from: ssi2.dma_tx_burst, to: "udma.req[27]" }
+  - { from: ssi3.dma_rx_req, to: "udma.sreq[28]" }
+  - { from: ssi3.dma_tx_req, to: "udma.sreq[29]" }
+  - { from: ssi3.dma_rx_burst, to: "udma.req[28]" }
+  - { from: ssi3.dma_tx_burst, to: "udma.req[29]" }
+  - { from: "adc0.dma_req[0]", to: "udma.req[30]" }
+  - { from: "adc0.dma_req[1]", to: "udma.req[31]" }
+  - { from: "adc0.dma_req[2]", to: "udma.req[32]" }
+  - { from: "adc0.dma_req[3]", to: "udma.req[33]" }
+  - { from: "adc1.dma_req[0]", to: "udma.req[34]" }
+  - { from: "adc1.dma_req[1]", to: "udma.req[35]" }
+  - { from: "adc1.dma_req[2]", to: "udma.req[36]" }
+  - { from: "adc1.dma_req[3]", to: "udma.req[37]" }
+  - { from: timer0.dma_req_a, to: "udma.req[38]" }
+  - { from: timer0.dma_req_b, to: "udma.req[39]" }
+  - { from: timer1.dma_req_a, to: "udma.req[40]" }
+  - { from: timer1.dma_req_b, to: "udma.req[41]" }
+  - { from: timer2.dma_req_a, to: "udma.req[42]" }
+  - { from: timer2.dma_req_b, to: "udma.req[43]" }
+  - { from: timer3.dma_req_a, to: "udma.req[44]" }
+  - { from: timer3.dma_req_b, to: "udma.req[45]" }
+  - { from: timer4.dma_req_a, to: "udma.req[46]" }
+  - { from: timer4.dma_req_b, to: "udma.req[47]" }
+  - { from: timer5.dma_req_a, to: "udma.req[48]" }
+  - { from: timer5.dma_req_b, to: "udma.req[49]" }
+  - { from: wtimer0.dma_req_a, to: "udma.req[50]" }
+  - { from: wtimer0.dma_req_b, to: "udma.req[51]" }
+  - { from: wtimer1.dma_req_a, to: "udma.req[52]" }
+  - { from: wtimer1.dma_req_b, to: "udma.req[53]" }
+  - { from: wtimer2.dma_req_a, to: "udma.req[54]" }
+  - { from: wtimer2.dma_req_b, to: "udma.req[55]" }
+  - { from: wtimer3.dma_req_a, to: "udma.req[56]" }
+  - { from: wtimer3.dma_req_b, to: "udma.req[57]" }
+  - { from: wtimer4.dma_req_a, to: "udma.req[58]" }
+  - { from: wtimer4.dma_req_b, to: "udma.req[59]" }
+  - { from: wtimer5.dma_req_a, to: "udma.req[60]" }
+  - { from: wtimer5.dma_req_b, to: "udma.req[61]" }
+  - { from: gpioa.dma_req, to: "udma.req[62]" }
+  - { from: gpiob.dma_req, to: "udma.req[63]" }
+  - { from: gpioc.dma_req, to: "udma.req[64]" }
+  - { from: gpiod.dma_req, to: "udma.req[65]" }
+  - { from: gpioe.dma_req, to: "udma.req[66]" }
+  - { from: gpiof.dma_req, to: "udma.req[67]" }
+  # Tamamlandı sinyalleri (udma.done[]) çevre birimi kesmesine OR'lanmadı (S-10)
+
+  # ---- ICDI sanal COM portu: UART0 çerçeve seviyesi (PA0/PA1 pin seviyesi yerine, MAN uart A) -----
+  - { from: uart0.tx_frame, to: icdi.rx_frame }
+  - { from: icdi.tx_frame, to: uart0.rx_frame }
+
+  # ---- USB aygıt portu <-> PC (işlem seviyesi, MAN usb_txn) ----------------------------------------
+  - { from: pc_usb.usb, to: usb0.usb }
+  - { from: usb0.attach, to: pc_usb.attach }
+  - { from: usb0.remote_wakeup, to: pc_usb.remote_wakeup }
+  # VBUS (PB1) bağlı değil: USB modeli VBUS'u var sayar (MAN usb, S-08)
+
+  # ---- LED'ler, düğmeler, kart üstü köprüler ----------------------------------------------------
+  - { from: "gpiof.pad[1]", to: led_rgb.r }     # KESIN | UG PF1 kırmızı
+  - { from: "gpiof.pad[2]", to: led_rgb.b }     # KESIN | UG PF2 mavi
+  - { from: "gpiof.pad[3]", to: led_rgb.g }     # KESIN | UG PF3 yeşil
+  - { from: sw1.out, to: "gpiof.pad[4]" }        # KESIN | UG USR_SW1 = PF4 (R13)
+  - { from: sw2.out, to: ["gpiof.pad[0]", hib.wake] }   # KESIN | UG USR_SW2 = PF0 ve WAKE (R1)
+  - { from: "gpiob.pad[6]", to: "gpiod.pad[0]" }   # KESIN | UG R9 0 ohm PB6-PD0
+  - { from: "gpiob.pad[7]", to: "gpiod.pad[1]" }   # KESIN | UG R10 0 ohm PB7-PD1
+  # İsteğe bağlı kablolar (test yazılımı README): PE1-PC5, PE2-PC6. Kartta yoksa yazmayın:
+  # - { from: "gpioe.pad[1]", to: "gpioc.pad[5]" }
+  # - { from: "gpioe.pad[2]", to: "gpioc.pad[6]" }
+
+  # ---- pin çoklayıcı: çevre birimi çıkışı -> GPIO alt[pin] (pmc = GPIOPCTL kodu) ----------------
+  # KESIN | TW pin_map.h PART_TM4C123GH6PM (PWM/QEI iş parçacığı notları) ve MAN uart/pwm/timer
+  - { from: "gpiob.din[0]", to: uart1.rx }              # U1RX PB0
+  - { from: uart1.tx, to: "gpiob.alt[1]", pmc: 1 }     # U1TX PB1
+  - { from: "gpiod.din[6]", to: uart2.rx }              # U2RX PD6
+  - { from: uart2.tx, to: "gpiod.alt[7]", pmc: 1 }     # U2TX PD7
+  - { from: "gpioc.din[6]", to: uart3.rx }              # U3RX PC6
+  - { from: uart3.tx, to: "gpioc.alt[7]", pmc: 1 }     # U3TX PC7
+  - { from: "gpioc.din[4]", to: uart4.rx }              # U4RX PC4
+  - { from: uart4.tx, to: "gpioc.alt[5]", pmc: 1 }     # U4TX PC5
+  - { from: "gpioe.din[4]", to: uart5.rx }              # U5RX PE4
+  - { from: uart5.tx, to: "gpioe.alt[5]", pmc: 1 }     # U5TX PE5
+  - { from: "gpiod.din[4]", to: uart6.rx }              # U6RX PD4
+  - { from: uart6.tx, to: "gpiod.alt[5]", pmc: 1 }     # U6TX PD5
+  - { from: "gpioe.din[0]", to: uart7.rx }              # U7RX PE0
+  - { from: uart7.tx, to: "gpioe.alt[1]", pmc: 1 }     # U7TX PE1
+  - { from: "pwm1.pwm[5]", to: "gpiof.alt[1]", pmc: 5 }   # M1PWM5 PF1 (kırmızı LED)
+  - { from: "pwm1.pwm[6]", to: "gpiof.alt[2]", pmc: 5 }   # M1PWM6 PF2 (mavi LED)
+  - { from: "pwm1.pwm[7]", to: "gpiof.alt[3]", pmc: 5 }   # M1PWM7 PF3 (yeşil LED)
+  - { from: "pwm0.pwm[0]", to: "gpiob.alt[6]", pmc: 4 }   # M0PWM0 PB6
+  - { from: "pwm0.pwm[1]", to: "gpiob.alt[7]", pmc: 4 }   # M0PWM1 PB7
+  - { from: timer0.ccp_out_a, to: "gpiof.alt[0]", pmc: 7 }   # T0CCP0 PF0
+  - { from: timer0.ccp_out_b, to: "gpiof.alt[1]", pmc: 7 }   # T0CCP1 PF1
+  - { from: timer1.ccp_out_a, to: "gpiof.alt[2]", pmc: 7 }   # T1CCP0 PF2
+  - { from: timer1.ccp_out_b, to: "gpiof.alt[3]", pmc: 7 }   # T1CCP1 PF3
+  - { from: timer2.ccp_out_a, to: "gpiof.alt[4]", pmc: 7 }   # T2CCP0 PF4
+  - { from: "gpiof.din[0]", to: timer0.ccp_in_a }
+  - { from: "gpiof.din[1]", to: timer0.ccp_in_b }
+  - { from: "gpiof.din[2]", to: timer1.ccp_in_a }
+  - { from: "gpiof.din[3]", to: timer1.ccp_in_b }
+  - { from: "gpiof.din[4]", to: timer2.ccp_in_a }
+  # QEI girişleri pin seviyesinden okunur (AFSEL'e bakılmaz, S-11)
+  - { from: "gpiod.din[6]", to: qei0.pha }   # PhA0 PD6
+  - { from: "gpiod.din[7]", to: qei0.phb }   # PhB0 PD7
+  - { from: "gpiod.din[3]", to: qei0.idx }   # IDX0 PD3
+  - { from: "gpioc.din[5]", to: qei1.pha }   # PhA1 PC5
+  - { from: "gpioc.din[6]", to: qei1.phb }   # PhB1 PC6
+  - { from: "gpioc.din[4]", to: qei1.idx }   # IDX1 PC4
+  # SSI/I2C pinleri işlem seviyesinde bağlanmadı (karşı tarafta çip yok); CAN hattı yok (S-12).

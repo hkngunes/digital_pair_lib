@@ -1,0 +1,31 @@
+# LAUNCHXL-F28379D için kart dosyası parçası (TMS320F28379D, CPU1). Tam kart dosyası ayrı bir iş;
+# bu parça bileşenin nasıl bağlandığını gösterir. Biçim: library/sim/README.md 'Kart dosyası'.
+# Güven etiketleri: KESIN (C2000Ware'den) | CIKARIM | VARSAYILAN.
+board:
+  name: launchxl_f28379d
+  description: TI LAUNCHXL-F28379D, TMS320F28379D (2x C28x 200 MHz, FPU32, TMU), XDS100v2 sanal COM (SCI-A)
+
+flash:
+  dir: launchxl_f28379d/flash   # CCS'in ürettiği .out (veya hex2000 .hex) buraya konur, kart açılınca çalışır
+  target: mcu
+
+components:
+  - id: mcu
+    type: ti_f28379d
+    params:
+      xtal_hz: 10000000        # CIKARIM | C2000Ware device.h DEVICE_OSCSRC_FREQ 10 MHz (LaunchPad kristali)
+      boot: pins               # KESIN | boot pinleri GPIO72=1, GPIO84=1 -> Get modu -> flash 0x080000
+  - id: xds
+    type: icdi_vcp             # genel seri uç (SerialEndpoint): pty/tcp/test; ICDI adı TM4C'den kalma
+    params: { mode: pty, pty_link: /tmp/f28379d_scia, realtime: true }
+
+connections:
+  - { from: "mcu.sci_tx[0]", to: xds.rx_frame }   # SCI-A TX (GPIO42) -> XDS100 sanal COM | CIKARIM
+  - { from: xds.tx_frame, to: "mcu.sci_rx[0]" }   # SCI-A RX (GPIO43)
+  # FPGA (EMIF16 köprüsü, library/fpga/bridges/emif16):
+  # - { from: mcu.emif1, to: fpga.bridge, via: emif_bridge, params: { base: 0x100000, width: 16 } }
+
+# LED'ler: D9 mavi = GPIO31, D10 kırmızı = GPIO34 (düşük seviyede yanar) | CIKARIM.
+# GPIO çıkışları şimdilik 'gpio_out' olayı olarak görünür (pin, level); LED bileşenine port
+# bağlantısı GPIO modeli büyüyünce eklenecek (README 'Sırada ne var').
+# Komut satırından aynı firmware:  f28379d_run launchxl_f28379d/flash -t 2 --sci A

@@ -1,0 +1,33 @@
+# fpga_container / Max10Fpga içine takılan blok. Kaynak: Intel Embedded Peripherals IP UG, PIO core.
+name: ip_avalon_pio
+kind: peripheral
+description: >
+  Intel PIO çekirdeğinin davranışsal modeli: 1-32 pin, giriş/çıkış/çift yönlü, kenar yakalama ve kesme.
+  Pinler kart Net'lerine bağlanır (Max10Fpga pins listesi ya da pin_port("dN")->bind(net)).
+model_level: behavioral
+implementation: { cpp_class: dt::fpga::max10::IpAvalonPio, header: dt/fpga/max10/blocks.hpp, cmake_target: dt_fpga_max10 }
+params:
+  width:          { type: integer, default: 8, min: 1, max: 32, source: DS, doc: "Pin sayısı; pin sinyalleri d0..d<width-1>" }
+  direction:      { type: string, default: bidir, enum: [input, output, bidir], source: DS, doc: "bidir: direction register'ı ile" }
+  reset_value:    { type: integer, default: 0, source: DS, doc: "Çıkış register'ının reset değeri" }
+  edge:           { type: string, default: none, enum: [none, rising, falling, any], source: DS, doc: "Edge capture" }
+  irq_type:       { type: string, default: level, enum: [level, edge], source: DS, doc: "level: data & mask, edge: edgecapture & mask" }
+  edge_bit_clear: { type: boolean, default: false, source: DS, doc: "true: edgecapture'a 1 yazılan bit temizlenir; false: her yazma hepsini temizler" }
+  latency_ns:     { type: number, unit: ns, default: 0, min: 0, source: MODEL, doc: "Erişim süresi" }
+  res_le:         { type: integer, source: MODEL, doc: "Kaynak tahminini ez (varsayılan 30 + 8 x width LE)" }
+ports:
+  bus: { iface: bus, dir: target, protocol: tlm_lt, window_size: 32, optional: false, doc: "8/16/32 bit, byte enable" }
+  irq: { iface: irq, dir: out, doc: "Seviye kesme (I1)" }
+  d:   { iface: net, dir: inout, count: 32, doc: "Pinler d0..d<width-1>" }
+registers:
+  window_size: 32
+  list:
+    - { name: data,          offset: 0x00, access: rw, doc: "Okuma: pin seviyeleri (output tipinde çıkış register'ı); yazma: çıkış" }
+    - { name: direction,     offset: 0x04, access: rw, reset: 0, doc: "1 = çıkış (yalnız bidir)" }
+    - { name: interruptmask, offset: 0x08, access: rw, reset: 0 }
+    - { name: edgecapture,   offset: 0x0C, access: rw, reset: 0, doc: "Yazma temizler (edge_bit_clear)" }
+    - { name: outset,        offset: 0x10, access: wo }
+    - { name: outclear,      offset: 0x14, access: wo }
+events: []
+example: |
+  - { id: leds, type: ip_avalon_pio, base: 0x0200, params: { width: 4, direction: output } }

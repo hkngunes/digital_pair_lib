@@ -1,0 +1,125 @@
+# library/soc/tm4c123/timer/manifest.yaml  (şema: library/common/manifest.schema.json)
+# source: TW = TivaWare tm4c123gh6pm.h / hw_timer.h / driverlib timer.c; T-n = VERI_SAYFASI_NOTLARI.md
+name: tm4c123_gptm
+kind: peripheral
+description: >
+  TI TM4C123GH6PM genel amaçlı zamanlayıcı bloğu (GPTM). Bir örnek = bir blok: timer0..5
+  (16/32-bit) veya wtimer0..5 (32/64-bit geniş). A ve B yarıları ayrı (16-bit + 8-bit ön bölücü /
+  32-bit + 16-bit ön bölücü) ya da birleşik (32 / 64-bit) çalışır. Modlar: tek atış, periyodik
+  (yukarı/aşağı, eşleşme kesmesi, anlık görüntü, tetik bekleme), RTC (32.768 kHz giriş),
+  kenar sayma, kenar zamanı yakalama, PWM. Kesmeler NVIC'e, ADC tetiği, µDMA isteği,
+  papatya zinciri ve GPTM0 GPTMSYNC ile bloklar arası eşitleme. Sayım sistem saatine göre
+  çevrim hassasiyetinde; saat değişimi anında uygulanır.
+part_numbers: [TM4C123GH6PM, TM4C123GXL]
+model_level: register
+implementation:
+  cpp_class: dt::soc::tm4c123::timer::Gptm
+  core_class: dt::soc::tm4c123::timer::Core
+  header: dt/soc/tm4c123/timer/gptm_sc.hpp
+  cmake_target: dt_tm4c123_timer
+
+params:
+  index:             { type: integer, min: 0, max: 11, default: 0, source: "TW",
+                       doc: "0..5 = timer0..5 (16/32-bit), 6..11 = wtimer0..5 (32/64-bit). Taban adresi, genişlik ve IRQ numaraları bundan gelir" }
+  sysclk_hz:         { type: number, unit: Hz, default: 16000000, min: 0, source: MODEL,
+                       doc: "sysclk_hz portu bağlı değilken kullanılan sistem saati" }
+  rtc_clk_hz:        { type: number, unit: Hz, default: 32768, min: 0, source: T-7,
+                       doc: "RTC modunda çift CCP pinindeki saat (rtc_clk_hz portu bağlı değilken)" }
+  reserved_access:   { type: string, enum: [raz, fault], default: raz, source: T-14,
+                       doc: "Ayrılmış ofset: raz = 0 oku / yazmayı yok say (+uyarı olayı), fault = bus fault (ADDRESS_ERROR)" }
+  access_latency_ns: { type: number, unit: ns, default: 0, min: 0, source: MODEL, doc: "Her erişimde TLM gecikmesine eklenir (B6)" }
+  pulse_ns:          { type: number, unit: ns, default: 1, min: 0, source: MODEL,
+                       doc: "adc_trig, dma_req, trig_out darbe genişliği (olay = yükselen kenar)" }
+
+ports:
+  bus:        { iface: bus, dir: target, protocol: tlm_lt, window_size: 4096,
+                doc: "Taban: timer0..5 0x40030000..0x40035000, wtimer0 0x40036000, wtimer1 0x40037000, wtimer2..5 0x4004C000..0x4004F000 (TW)" }
+  irq_a:      { iface: irq, dir: out, doc: "A yarısı: (RIS & IMR) A bitleri (TATO, CAM, CAE, RTC, TAM, WUE). NVIC: T0A 19, T1A 21, T2A 23, T3A 35, T4A 70, T5A 92, WT0A 94, WT1A 96 .. WT5A 104 (TW)" }
+  irq_b:      { iface: irq, dir: out, doc: "B yarısı: TBTO, CBM, CBE, TBM. NVIC: A numarası + 1" }
+  sysclk_hz:  { iface: clock, dir: in, unit: Hz, doc: "sysctl.sysclk_hz (C1)" }
+  rtc_clk_hz: { iface: clock, dir: in, unit: Hz, doc: "RTC modu giriş saati (T-7)" }
+  clk_en:     { iface: signal, dir: in, doc: "sysctl timer_clk_en[n] / wtimer_clk_en[n] (C2). false: erişim GENERIC_ERROR, sayaçlar durur" }
+  reset:      { iface: reset, dir: in, doc: "sysctl timer_rst[n] / wtimer_rst[n] (C3)" }
+  debug_halt: { iface: signal, dir: in, doc: "CPU hata ayıklayıcıda durdu: TnSTALL=1 olan yarı durur; RTC için RTCEN=0 ise durur" }
+  ccp_in_a:   { iface: signal, dir: in, doc: "TnCCP0 pini (GPIO din). Kenar sayma / kenar zamanı girişi" }
+  ccp_in_b:   { iface: signal, dir: in, doc: "TnCCP1 pini" }
+  ccp_out_a:  { iface: signal, dir: out, doc: "PWM çıkışı A -> GPIO alt (PCTL kodu 7). PWM dışında 0 (T-8)" }
+  ccp_out_b:  { iface: signal, dir: out, doc: "PWM çıkışı B" }
+  adc_trig_a: { iface: signal, dir: out, doc: "Darbe: TAOTE=1 iken zaman aşımı veya RTC eşleşmesi" }
+  adc_trig_b: { iface: signal, dir: out, doc: "Darbe: TBOTE=1 iken zaman aşımı" }
+  dma_req_a:  { iface: signal, dir: out, doc: "Darbe: A yarısının her ham olayı (T-12)" }
+  dma_req_b:  { iface: signal, dir: out, doc: "Darbe: B yarısının her ham olayı (T-12)" }
+  trig_in:    { iface: signal, dir: in, doc: "Papatya zinciri: önceki bloğun trig_out'u (yükselen kenar). TAWOT=1 olan A'yı başlatır (T-9)" }
+  trig_out:   { iface: signal, dir: out, doc: "Zaman aşımında darbe: bölünmüş modda B, birleşik modda A (T-9)" }
+  sync_out:   { iface: signal, dir: out, width: 24, doc: "Yalnız timer0: GPTMSYNC yazımı, yazılan değerin darbesi" }
+  sync_in:    { iface: signal, dir: in, width: 24, doc: "timer0 dışındaki tüm bloklar timer0.sync_out'a bağlanır; kendi 2 biti (2*index) zaman aşımı eylemi yapar (T-13)" }
+
+registers:
+  window_size: 4096
+  list:
+    - { name: GPTMCFG,      offset: 0x000, reset: 0, access: rw, doc: "0 birleşik, 1 RTC, 4 bölünmüş" }
+    - { name: GPTMTAMR,     offset: 0x004, reset: 0, access: rw, doc: "TAMR, TACMR, TAAMS, TACDIR, TAMIE, TAWOT, TASNAPS, TAILD, TAPWMIE, TAMRSU, TAPLO" }
+    - { name: GPTMTBMR,     offset: 0x008, reset: 0, access: rw }
+    - { name: GPTMCTL,      offset: 0x00C, reset: 0, access: rw, doc: "TnEN, TnSTALL, TnEVENT, RTCEN, TnOTE, TnPWML. Tek atış/kenar sayma bitince TnEN donanımca temizlenir" }
+    - { name: GPTMSYNC,     offset: 0x010, reset: 0, access: wo, doc: "Yalnız timer0'da var; okuma 0 (T-13)" }
+    - { name: GPTMIMR,      offset: 0x018, reset: 0, access: rw }
+    - { name: GPTMRIS,      offset: 0x01C, reset: 0, access: ro }
+    - { name: GPTMMIS,      offset: 0x020, reset: 0, access: ro }
+    - { name: GPTMICR,      offset: 0x024, access: wo, doc: "1 yazılan bit temizlenir (W1C)" }
+    - { name: GPTMTAILR,    offset: 0x028, reset: 0xFFFFFFFF, access: rw, source: T-1, doc: "16-bit modda üst 16 bit 0 okunur" }
+    - { name: GPTMTBILR,    offset: 0x02C, access: rw, source: T-1, doc: "Sıfırlama 0xFFFF (16/32) / 0xFFFFFFFF (geniş). 64-bit modda üst kelime, TAILR'den önce yazılır (T-10)" }
+    - { name: GPTMTAMATCHR, offset: 0x030, reset: 0xFFFFFFFF, access: rw, source: T-1 }
+    - { name: GPTMTBMATCHR, offset: 0x034, access: rw, source: T-1 }
+    - { name: GPTMTAPR,     offset: 0x038, reset: 0, access: rw, doc: "8 bit (16/32) / 16 bit (geniş)" }
+    - { name: GPTMTBPR,     offset: 0x03C, reset: 0, access: rw }
+    - { name: GPTMTAPMR,    offset: 0x040, reset: 0, access: rw }
+    - { name: GPTMTBPMR,    offset: 0x044, reset: 0, access: rw }
+    - { name: GPTMTAR,      offset: 0x048, reset: 0xFFFFFFFF, access: ro, doc: "Sayaç; kenar zamanı modunda yakalanan değer (T-3)" }
+    - { name: GPTMTBR,      offset: 0x04C, access: ro }
+    - { name: GPTMTAV,      offset: 0x050, reset: 0xFFFFFFFF, access: rw, doc: "Serbest sayaç; yazmak sayacı yükler (T-3)" }
+    - { name: GPTMTBV,      offset: 0x054, access: rw }
+    - { name: GPTMRTCPD,    offset: 0x058, reset: 0x7FFF, access: ro, source: T-6 }
+    - { name: GPTMTAPS,     offset: 0x05C, reset: 0, access: ro }
+    - { name: GPTMTBPS,     offset: 0x060, reset: 0, access: ro }
+    - { name: GPTMTAPV,     offset: 0x064, reset: 0, access: ro }
+    - { name: GPTMTBPV,     offset: 0x068, reset: 0, access: ro }
+    - { name: GPTMPP,       offset: 0xFC0, access: ro, doc: "0 = 16/32-bit, 1 = 32/64-bit geniş" }
+
+test_hooks:
+  - "core().read/peek/write(offset[, now_ps])   # SystemC'siz kullanım; peek yan etkisiz"
+  - "core().ccp_input(half, level, now_ps), core().daisy_trigger(now_ps), core().sync_event(bits, now_ps)"
+  - "core().set_sysclk_hz(hz, now_ps), set_clock_enabled, set_debug_halt   # sysctl yokken"
+  - "core().mode(half), counter(half), running(half), ccp_out(half), irq(half), ris()"
+  - "set_event_sink(fn) veya dt::obs::Hub"
+
+events:
+  - "timer_start (Info): half, mode, down, top, div, wait_trigger"
+  - "timer_stop (Info): half"
+  - "config (Info): cfg"
+  - "timeout / match / capture / count_match (Debug): half"
+  - "rtc_match (Info): seconds"
+  - "irq_change (Info): half, level, mis"
+  - "ccp_out (Trace): half, level"
+  - "sync_write / sync / trigger (Info, Debug)"
+  - "write_update_error (Warn): staged, offset"
+  - "bus_error (Error): reason=clock_gated, offset"
+  - "reserved_access (Warn): offset, write"
+  - "register_write (Trace): offset, value"
+  - "clock_change (Debug): sysclk_hz"
+
+verification:
+  sources: "TivaWare tm4c123gh6pm.h, hw_timer.h, driverlib/timer.c (VERI_SAYFASI_NOTLARI.md K-1..K-3)"
+  verified: "Taban adresleri, register ofsetleri ve bit alanları, IRQ numaraları, 64-bit yazma/okuma sırası (TivaWare)"
+  assumed: "T-1..T-14; TI veri sayfası PDF'i bu ortamdan okunamadı"
+  tests: "tests/test_core.cpp (17), tests/test_sc.cpp (saat değişimi, PWM -> yakalama, 64-bit, SYNC, saat kapısı), tests/test_board_sysctl.cpp (sysctl ile PLL 80 MHz, WDT0 reseti)"
+
+example: |
+  - id: timer0
+    type: tm4c123_gptm
+    params: { index: 0 }
+  - id: wtimer0
+    type: tm4c123_gptm
+    params: { index: 6 }
+  # connections: timer0.bus <- bus@0x40030000, timer0.irq_a -> nvic.irq[19],
+  # timer0.sysclk_hz <- sysctl.sysclk_hz, timer0.clk_en <- sysctl.timer_clk_en[0],
+  # timer0.reset <- sysctl.timer_rst[0], timer1.sync_in <- timer0.sync_out

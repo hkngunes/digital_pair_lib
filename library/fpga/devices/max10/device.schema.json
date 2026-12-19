@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MAX 10 aygıt verisi (<aygit>/device.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["device", "family", "les", "m9k_blocks", "mult18", "plls", "gpio_max", "adc_blocks",
+               "config_images", "flash", "config_time_ms", "options", "packages"],
+  "properties": {
+    "device": { "type": "string", "pattern": "^10M[0-9]{2}$" },
+    "family": { "const": "max10" },
+    "les": { "type": "integer", "minimum": 1 },
+    "les_nominal_k": { "type": "integer" },
+    "m9k_blocks": { "type": "integer", "minimum": 0 },
+    "m9k_kbits": { "type": "integer" },
+    "mult18": { "type": "integer", "minimum": 0 },
+    "plls": { "type": "integer", "minimum": 0 },
+    "gpio_max": { "type": "integer", "minimum": 0 },
+    "adc_blocks": { "type": "integer", "minimum": 0, "maximum": 2 },
+    "adc": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "dedicated_inputs": { "type": "integer" }, "dual_function_inputs": { "type": "integer" },
+        "resolution_bits": { "type": "integer" }, "max_sample_rate_hz": { "type": "number" },
+        "tsd_max_sample_rate_hz": { "type": "number" }
+      }
+    },
+    "config_images": { "type": "integer", "enum": [1, 2] },
+    "flash": {
+      "type": "object", "additionalProperties": false,
+      "required": ["page_kbits", "ufm1_pages", "ufm0_pages", "cfm2_pages", "cfm1_pages", "cfm0_pages"],
+      "properties": {
+        "page_kbits": { "type": "integer", "minimum": 1 },
+        "ufm1_pages": { "type": "integer", "minimum": 0 }, "ufm0_pages": { "type": "integer", "minimum": 0 },
+        "cfm2_pages": { "type": "integer", "minimum": 0 }, "cfm1_pages": { "type": "integer", "minimum": 0 },
+        "cfm0_pages": { "type": "integer", "minimum": 1 },
+        "max_ufm_kbits": { "type": "integer" }, "config_kbits": { "type": "integer" }
+      }
+    },
+    "config_time_ms": {
+      "type": "object", "additionalProperties": false, "required": ["no_meminit", "meminit"],
+      "properties": {
+        "no_meminit": { "$ref": "#/$defs/minmax" }, "meminit": { "$ref": "#/$defs/minmax" }
+      }
+    },
+    "options": { "type": "array", "items": { "enum": ["SC", "SA", "DC", "DF", "DA"] } },
+    "temperature_grades": { "type": "array", "items": { "enum": ["C", "I", "A"] } },
+    "speed_grades": { "type": "array", "items": { "type": "integer" } },
+    "packages": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": { "pattern": "^[VEMUFBY][0-9]+$" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["gpio", "supply"],
+        "properties": {
+          "gpio": { "type": "integer", "minimum": 0 },
+          "supply": { "type": "array", "items": { "enum": ["S", "D"] }, "minItems": 1 },
+          "plls": { "type": "integer", "minimum": 0 },
+          "adc_dual_function_inputs": { "type": "integer", "minimum": 0 },
+          "adc_blocks": { "type": "integer", "minimum": 0, "maximum": 2,
+                          "description": "Bu pakette bağlı ADC bloğu (yoksa aygıtın adc_blocks değeri)" },
+          "single_supply_adc": {
+            "type": "object", "additionalProperties": false,
+            "description": "Tek beslemeli (S) parçada farklıysa ADC ezmesi (ör. 10M50 B610: S 1 ADC + 8, D 2 ADC + 16)",
+            "properties": {
+              "adc_blocks": { "type": "integer", "minimum": 0, "maximum": 2 },
+              "adc_dual_function_inputs": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "lvds": { "type": "object" }
+  },
+  "$defs": {
+    "minmax": { "type": "object", "additionalProperties": false, "required": ["min", "max"],
+                "properties": { "min": { "type": "number" }, "max": { "type": "number" } } }
+  }
+}
