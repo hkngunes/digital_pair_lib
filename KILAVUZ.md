@@ -212,7 +212,7 @@ Tarayıcıdaki tek sayfa (`/`) şu bölmelerden oluşur:
 | Bölme | Ne gösterir |
 |---|---|
 | İşlemci (sol) | Çipin 64 bacağı (her birinin seviyesi ve o anki görevi) ve CPU aracı: R0-R15, PC, yığınlar, kesmeler, hata register'ları, FPU |
-| Kart (sağ üst) | Kartın çizimi: SW1, SW2, RESET düğmeleri basılabilir, RGB LED yanar, başlık pinleri canlı, altta **seri konsol** (UART0 = ICDI sanal COM portu; yazdığınız karta gider) |
+| Kart (sağ üst) | Kartın çizimi: SW1, SW2, RESET düğmeleri basılabilir, RGB LED yanar, başlık pinleri canlı, altta **seri konsol** (UART0 = ICDI sanal COM portu). Konsolun altındaki **Karta gönder** kutusuna yazdığınız karta gider |
 | Birimler (sağ alt) | Gruplar (Sistem, GPIO, UART ...) ve her birimin register'ları, sinyalleri, olayları |
 | Debug (üst çubuktaki **Debug** ile açılır) | Durdur, devam, satır/komut adımı, kesme noktaları, kaynak kod, değişkenler, bellek |
 
@@ -319,8 +319,9 @@ python3 library/monitor/gui/dt_monitor.py boards/ek_tm4c123gxl.yaml --flash boar
 ```
 
 Sonra Windows'taki tarayıcıda `http://localhost:8765`. Demo: SW1 mod değiştirir, SW2 yanıp sönme
-hızını değiştirir, RESET baştan başlatır. Seri konsola `h` yazarsanız komut listesini verir.
-Kapatmak için terminalde Ctrl+C.
+süresini değiştirir, RESET baştan başlatır. Kart bölmesindeki seri konsolun altındaki **Karta gönder**
+kutusuna `h` yazıp Enter'a basarsanız komut listesini verir (`1/2/3` mod, `f` hızlı, `s` yavaş, `r`, `x`).
+Akan `t=... mod=...` satırları programın kendi durum çıktısıdır. Kapatmak için terminalde Ctrl+C.
 
 ### 6.2 Test yazılımını çalıştırmak (pencere olmadan)
 

@@ -54,9 +54,13 @@ Sayfada dört bölme var:
 Her bölmenin başlığındaki **Büyüt** bölmeyi sayfa boyu yapar, **Ayrı pencere ↗** ayrı pencerede açar.
 Üst çubuktaki hız, duraklatma ve **Güç: yeniden başlat** düğmeleri bütün kart içindir.
 
-Demo programı ne yapar: SW1 modu değiştirir (renk döngüsü, yavaş yanıp sönen "nefes", düğme modu),
-SW2 yanıp sönme hızını değiştirir, RESET programı baştan başlatır. Seri konsola `h` yazınca komut
-listesi gelir: `1/2/3` mod, `r` yeniden başlatma, `x` bilerek hata (HardFault) oluşturma.
+Demo programı ne yapar: SW1 modu değiştirir (1 renk döngüsü, 2 yavaşça parlayıp sönen "nefes",
+3 düğmeye basınca yanan LED), SW2 yanıp sönme süresini değiştirir, RESET programı baştan başlatır.
+Program saniyede bir `t=... mod=... sure=... renk=...` durum satırı yazar.
+
+Programa komut göndermek için seri konsolun altındaki **Karta gönder** kutusuna yazıp Enter'a basın;
+yazdığınız harfler kartın UART0'ına gider. Komutlar: `h` yardım, `1/2/3` mod, `f` daha hızlı yanıp sönme,
+`s` daha yavaş, `r` programı yeniden başlatma, `x` bilerek hata (HardFault) oluşturma.
 
 ## 3. Test yazılımını çalıştırma
 
