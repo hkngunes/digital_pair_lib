@@ -49,5 +49,14 @@ bir olay için iki kez çalışıyordu (EK-TM4C123GXL ikizinde timer, GPIO, PWM)
 Hız etkisi: çevre birimine yazmanın sık olduğu kodda birkaç kat yavaşlama olabilir; test yazılımı
 3.4 s simülasyonu ~6 s'de bitiriyor.
 
+## Debugger eklemesi (2026-12-19)
+
+`core.hpp` "debugger": `debug_halt`, `debug_continue`, `debug_step(n)`, `debug_step_range(lo, hi, over)`,
+`debug_set_breakpoint` (16), `debug_halted/reason/halt_count`. Durum reset'ten etkilenmez (reset öncesi istenen
+durdurma reset vektöründe durur). Kullanılmıyorken `run()` eski döngüsünü koşar; sarmalayıcının durma işi ayrı
+bir fonksiyonda (`debug_stop`), test yazılımında hız farkı ölçüm gürültüsü içinde. Sarmalayıcı durunca
+`debug_hold_hook`'u çağırır (canlı izleme tüm simülasyonu orada bekletir; `library/monitor/README.md` "Debug").
+Test: `test_core` `debugger_halt_step_breakpoint_range`.
+
 ## Lisans
 Apache-2.0. QEMU yalnızca test kâhini olarak kullanılır, koda bağlı değildir.

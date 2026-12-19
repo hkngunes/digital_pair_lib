@@ -39,6 +39,7 @@ struct Options {
   double sample_hz = -1;       // <0: from the monitor file (default 30)
   double speed = -1;           // <0: from the monitor file (default 1.0); 0 = as fast as possible
   bool start_paused = false;
+  bool debug_halt = false;     // processors stop before their first instruction (debugger, README "Debug")
 };
 
 class Monitor : public sc_core::sc_module {
@@ -62,6 +63,10 @@ class Monitor : public sc_core::sc_module {
   void ring_write(int ring, const char* p, size_t n);
   bool debug_read32(const std::string& router, uint64_t addr, uint32_t& v);
   const YAML::Node& config() const { return cfg_; }
+  // Debugger: freeze the simulation while cond() holds (called from a halted processor's
+  // thread); commands and sampling go on, the status shows "debug halt".
+  void hold(const std::function<bool()>& cond);
+  bool start_halted() const { return opt_.debug_halt; }
 
  private:
   void start_of_simulation() override;
@@ -88,7 +93,7 @@ class Monitor : public sc_core::sc_module {
   uint32_t data_len_ = 0;
 
   double sample_hz_ = 30, speed_ = 1.0, tick_s_ = 1e-3;
-  bool paused_ = false, ready_ = false;
+  bool paused_ = false, ready_ = false, halted_ = false, stopping_ = false;
   using clock = std::chrono::steady_clock;
   clock::time_point wall0_, last_sample_, pace_wall0_, rate_wall_;
   double pace_sim0_ = 0, rate_sim_ = 0, rt_factor_ = 0;

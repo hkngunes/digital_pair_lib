@@ -54,6 +54,9 @@ def main():
         def snap():
             return seg.snapshot()
 
+        # The serial console ring of the ICDI bridge (looked up by name: ring order is not fixed).
+        con = next(i for i, r in enumerate(seg.layout["rings"]) if r["n"] == "console")
+
         h, v = snap()
         check(h["sim_time_s"] > 1.0, "simulation runs (t=%.2f s)" % h["sim_time_s"])
         check(0.5 < h["rt_factor"] < 1.5, "paced to real time (x%.2f)" % h["rt_factor"])
@@ -61,7 +64,7 @@ def main():
         check(v["sysctl.sig.sysclk_hz"] == 80e6, "sysclk 80 MHz (generic signal probe)")
         check(v["uart0.reg.UARTCTL"] == 0x301, "UART0 CTL register through the debug path")
         check(v["gpiof.mode[1]"] == 2, "PF1 is a GPIO output (gpio probe)")
-        text = seg.rings()[0]
+        text = seg.rings().get(con, "")
         check("canli izleme demosu" in text and "POR" in text, "console ring: banner with POR")
 
         seg.command("sw1 press"); time.sleep(0.2); seg.command("sw1 release"); time.sleep(1.2)
@@ -79,16 +82,51 @@ def main():
         check(v["sw_rst.pressed"] == 1 and v["gpiof.mode[1]"] == 0, "RESET held: GPIO back to reset values")
         check(not any(v["led_rgb.on[%d]" % i] for i in range(3)), "RESET held: LEDs off")
         seg.command("sw_rst release"); time.sleep(1.0)
-        text = seg.rings()[0]
+        text = seg.rings().get(con, "")
         check("EXT (RESET dugmesi)" in text, "after RESET the firmware reports reset cause EXT")
 
         seg.command("icdi send 68"); time.sleep(0.6)
-        check("Komutlar:" in seg.rings()[0], "UART input reaches the firmware (help printed)")
+        check("Komutlar:" in seg.rings().get(con, ""), "UART input reaches the firmware (help printed)")
 
         seg.command("sim pause"); time.sleep(0.3)
         h1, _ = snap(); time.sleep(0.5); h2, _ = snap()
         check(h2["status"] & 2 and h1["sim_time_s"] == h2["sim_time_s"], "pause stops simulated time")
         seg.command("sim resume"); time.sleep(0.5)
+
+        # Debugger (README "Debug"): halt, step, breakpoint, memory read, step out of a function.
+        dbg = next(i for i, r in enumerate(seg.layout["rings"]) if r["c"] == "mcu" and r["n"] == "debug")
+        seg.rings()
+        seg.command("mcu halt"); time.sleep(0.4)
+        h1, v = snap(); time.sleep(0.4); h2, _ = snap()
+        check(v["mcu.dbg_halted"] == 1 and v["mcu.dbg_reason"] == 1 and h2["status"] & 8,
+              "debug halt: core halted on request, status shows debug halt")
+        check(h1["sim_time_s"] == h2["sim_time_s"], "debug halt freezes simulated time")
+        n0, pc0 = v["mcu.instructions"], v["mcu.pc"]
+        seg.command("mcu step"); time.sleep(0.4)
+        h, v = snap()
+        check(v["mcu.dbg_halted"] == 1 and v["mcu.dbg_reason"] == 3 and v["mcu.instructions"] > n0 and v["mcu.exception"] == 0,
+              "single step: halted again after one instruction (pc 0x%x -> 0x%x, %d instructions incl. interrupts)"
+              % (pc0, v["mcu.pc"], v["mcu.instructions"] - n0))
+        syms = {n: (a, sz) for a, sz, n in m.elf_symbols(m.find_elf(flash))}
+        st, st_size = syms["SysTick_Handler"]
+        seg.command("mcu bp_set 0x%x" % st); seg.command("mcu continue"); time.sleep(0.5)
+        h, v = snap()
+        check(v["mcu.dbg_halted"] == 1 and v["mcu.dbg_reason"] == 2 and v["mcu.pc"] == st and v["mcu.exception"] == 15,
+              "breakpoint at SysTick_Handler stops there (pc 0x%x)" % (v["mcu.pc"] or 0))
+        check(v["mcu.dbg_bp_count"] == 1 and v["mcu.dbg_bp[0]"] == st, "breakpoint list in the CPU values")
+        seg.command("mcu mem 0x20000000 16"); time.sleep(0.4)
+        txt = seg.rings().get(dbg, "")
+        check("mem 0x20000000 " in txt and len(txt.split("mem 0x20000000 ")[1].split()[0]) == 32, "memory read reply")
+        seg.command("mcu bp_clear all")
+        seg.command("mcu step_range 0x%x 0x%x over" % (st, st + st_size)); time.sleep(0.5)
+        h, v = snap()
+        check(v["mcu.dbg_halted"] == 1 and v["mcu.dbg_reason"] == 3 and not (st <= v["mcu.pc"] < st + st_size)
+              and v["mcu.exception"] != 15, "step out of SysTick_Handler (range step) returns to the interrupted code")
+        seg.command("mcu continue"); time.sleep(0.5)
+        h1, v = snap(); time.sleep(0.4); h2, _ = snap()
+        check(v["mcu.dbg_halted"] == 0 and not h2["status"] & 8 and h2["sim_time_s"] > h1["sim_time_s"],
+              "continue: simulation runs again")
+
         seg.command("icdi send 78"); time.sleep(0.6)   # 'x': HardFault on purpose
         h, v = snap()
         check(v["mcu.exception"] == 3, "CPU monitor shows HardFault (exception 3)")

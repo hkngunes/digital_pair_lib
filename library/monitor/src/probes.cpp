@@ -106,6 +106,12 @@ std::function<void(const char*, size_t)> ProbeContext::ring(const std::string& n
   return [m, r](const char* p, size_t n) { m->ring_write(r, p, n); };
 }
 
+std::function<void(std::function<bool()>)> ProbeContext::holder() {
+  Monitor* m = &mon_;
+  return [m](std::function<bool()> cond) { m->hold(cond); };
+}
+bool ProbeContext::start_halted() const { return mon_.start_halted(); }
+
 std::vector<std::string> ProbeContext::missing() const {
   std::vector<std::string> r;
   for (auto& [n, v] : contract_) if (!done_.count(n)) r.push_back(n);

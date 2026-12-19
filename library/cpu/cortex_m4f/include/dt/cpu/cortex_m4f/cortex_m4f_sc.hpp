@@ -18,6 +18,7 @@
 #include <tlm_utils/simple_initiator_socket.h>
 #include <tlm_utils/tlm_quantumkeeper.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -66,11 +67,21 @@ class CortexM4F : public sc_core::sc_module {
   const sc_core::sc_event& halted_event() const { return halted_ev_; }
   int exit_code() const { return exit_code_; }
 
+  // Debugger (added 2026-12-19). Use core().debug_* for run control, then debug_kick() so a
+  // sleeping or locked-up core sees the request. When the core halts (request, breakpoint,
+  // finished step) the thread syncs its local time, publishes "cpu_debug_halt" and calls
+  // debug_hold_hook. A hook that blocks (the live monitor's) freezes the whole simulation at
+  // that instruction until the core is resumed; without a hook only the core waits and the
+  // rest of the board keeps running, like a halted core on the real chip.
+  std::function<void()> debug_hold_hook;
+  void debug_kick() { wake_ev_.notify(sc_core::SC_ZERO_TIME); }
+
  private:
   class Port;
   void end_of_elaboration() override;
   void start_of_simulation() override;
   void run_thread();
+  void debug_stop();
   void invalidate_direct_mem_ptr(sc_dt::uint64 s, sc_dt::uint64 e);
   double hz() const;
 

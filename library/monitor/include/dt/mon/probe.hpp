@@ -85,6 +85,11 @@ class ProbeContext {
   void action(const std::string& name, std::function<void(const Args&)> fn);
   // A byte ring (serial console ...) shown by the GUI; returns a writer.
   std::function<void(const char*, size_t)> ring(const std::string& name);
+  // Debugger support for processor probes (README "Debug"): hold(cond) freezes the whole
+  // simulation while cond() is true, still serving the GUI's commands and sampling. Call it
+  // from the processor's thread when its core halts. start_halted(): dt_board_sim --debug-halt.
+  std::function<void(std::function<bool()>)> holder();
+  bool start_halted() const;
 
   // Values declared in monitor.yaml but not implemented -> error at start.
   std::vector<std::string> missing() const;

@@ -5,7 +5,7 @@
 //     NVIC / SysTick / MPU / fault / lazy-FP scenarios, newlib C program.
 //  2. Directed tests through the C++ API: reset, IRQ level semantics, WFI,
 //     SysTick reference clock, lockup, BKPT without debugger, XN fetch, NOCP,
-//     SYSRESETREQ, bit-band, debug access.
+//     SYSRESETREQ, bit-band, debug access, debugger run control (halt/step/breakpoints).
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -272,6 +272,54 @@ TEST(dsp_and_q_flag_examples) {
   c.run(10);
   CHECK_EQ(c.r(2), 0x7FFFFFFFu);
   CHECK_EQ(c.xpsr() & 0x08000000u, 0x08000000u);
+}
+
+// Debugger run control (core.hpp "debugger", added 2026-12-19).
+TEST(debugger_halt_step_breakpoint_range) {
+  Img im;
+  im.h(0x2001);              // 0x100 movs r0,#1
+  im.w(0xF000, 0xF87D);      // 0x102 bl 0x200
+  im.h(0x2002);              // 0x106 movs r0,#2
+  im.w(0xF000, 0xF87A);      // 0x108 bl 0x200
+  im.h(0x2003);              // 0x10c movs r0,#3
+  im.h(0xE7FE);              // 0x10e b .
+  im.pc = 0x200; im.h(0x2109).h(0x3101).h(0x4770);   // movs r1,#9; adds r1,#1; bx lr
+  Core c(Config{}, im.mem);
+  c.debug_halt();            // requested before reset: stops at the reset vector
+  c.reset();
+  CHECK_EQ(c.run(1000), 0u);
+  CHECK(c.debug_halted());
+  CHECK_EQ(c.r(15), 0x100u);
+  CHECK(c.debug_reason() == Core::HaltReason::Request);
+  CHECK_EQ(c.debug_halt_count(), 1u);
+  c.debug_step(1);           // one instruction
+  c.run(1000);
+  CHECK(c.debug_halted() && c.debug_reason() == Core::HaltReason::Step);
+  CHECK_EQ(c.r(15), 0x102u);
+  CHECK_EQ(c.r(0), 1u);
+  c.debug_step_range(0x102, 0x106, true);   // step over the call
+  c.run(1000);
+  CHECK_EQ(c.r(15), 0x106u);
+  CHECK_EQ(c.r(1), 10u);
+  CHECK(c.debug_set_breakpoint(0x200, true));
+  c.debug_continue();
+  c.run(1000);
+  CHECK(c.debug_halted() && c.debug_reason() == Core::HaltReason::Breakpoint);
+  CHECK_EQ(c.r(15), 0x200u);
+  CHECK_EQ(c.r(0), 2u);
+  c.debug_clear_breakpoints();
+  c.debug_step_range(0x200, 0x206, false);  // step out of the function (into = stop where it returns)
+  c.run(1000);
+  CHECK_EQ(c.r(15), 0x10Cu);
+  c.set_r(15, 0x108);        // the same call again: LR already holds its return address
+  c.debug_step_range(0x108, 0x10C, true);
+  c.run(1000);
+  CHECK_EQ(c.r(15), 0x10Cu);  // stepped over, not stopped inside the callee
+  c.debug_continue();
+  c.run(1000);
+  CHECK(!c.debug_halted());
+  CHECK_EQ(c.r(0), 3u);
+  CHECK_EQ(c.debug_halt_count(), 6u);
 }
 
 int main() { return mt::run_all(); }

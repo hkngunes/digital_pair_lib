@@ -21,6 +21,7 @@
 //     --speed X            pacing with --monitor: 1 = real time (default from the monitor file), 0 = max
 //     --sample-hz N        monitor samples per wall-clock second (default from the monitor file)
 //     --paused             start paused (resume from the monitor window)
+//     --debug-halt         with --monitor: processors stop before their first instruction (debugger)
 // Exit code: 0 when the last "END" line says PASS, 2 when it says FAIL/fatal, 3 when no END
 // line was seen, 1 on a configuration error.
 #include <systemc>
@@ -187,11 +188,12 @@ int sc_main(int argc, char** argv) {
       else if (a == "--speed") mopt.speed = std::stod(next());
       else if (a == "--sample-hz") mopt.sample_hz = std::stod(next());
       else if (a == "--paused") mopt.start_paused = true;
+      else if (a == "--debug-halt") mopt.debug_halt = true;
       else if (a == "--verbose") opt.verbose = true;
       else if (a == "-h" || a == "--help") {
         std::cout << "usage: dt_board_sim <board.yaml> [--flash DIR] [--time S] [--uart-log FILE] "
                      "[--press-on-prompt] [--events FILE] [--level L] [--level-of ID=L] [--list-ports] [--verbose]\n"
-                     "       [--monitor FILE|auto] [--shm NAME] [--speed X] [--sample-hz N] [--paused]\n";
+                     "       [--monitor FILE|auto] [--shm NAME] [--speed X] [--sample-hz N] [--paused] [--debug-halt]\n";
         return 0;
       }
       else if (!a.empty() && a[0] == '-') throw dt::sim::SimError("unknown option " + a);

@@ -10,7 +10,7 @@ a { color: var(--acc); }
        position:sticky; top:0; z-index:5; flex-wrap:wrap; }
 #bar .title { font-weight:600; margin-right:6px; }
 #bar .st { padding:2px 8px; border-radius:10px; background:var(--panel2); font-size:12px; }
-#bar .st.running { background:#1e4d2e; } #bar .st.paused { background:#5a4a12; } #bar .st.stopped, #bar .st.finished, #bar .st.waiting { background:#5a1f1f; }
+#bar .st.running { background:#1e4d2e; } #bar .st.paused { background:#5a4a12; } #bar .st.halted { background:#7a3e12; } #bar .st.stopped, #bar .st.finished, #bar .st.waiting { background:#5a1f1f; }
 #bar .grow { flex:1; }
 button, select, input { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:5px; padding:3px 8px; font:inherit; }
 button:hover { border-color: var(--acc); cursor:pointer; }

@@ -2,6 +2,7 @@
 // Cortex-M4F core: state, run loop, memory access, IT state, 16-bit Thumb.
 #include "dt/cpu/cortex_m4f/core.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -70,11 +71,128 @@ void Core::reset() {
 uint64_t Core::run(uint64_t budget) {
   const uint64_t start = cycles_;
   end_run_ = false;
+  if (dbg_on_) return run_debug(budget);   // debugger in use; its state only changes between run() calls
   while (state_ == State::Running && cycles_ - start < budget && !end_run_) {
     if (pend_dirty_ && take_pending_exception()) continue;
     execute_one();
   }
   return cycles_ - start;
+}
+
+// ---- debugger ------------------------------------------------------------------------------
+// Kept out of run() so the normal loop compiles exactly as before (no measurable cost).
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+uint64_t Core::run_debug(uint64_t budget) {
+  const uint64_t start = cycles_;
+  while (state_ == State::Running && cycles_ - start < budget && !end_run_ && !debug_run_one()) {}
+  return cycles_ - start;
+}
+
+void Core::debug_update() {
+  dbg_on_ = dbg_halted_ || dbg_req_halt_ || step_mode_ != StepMode::None || !bp_.empty();
+}
+
+void Core::debug_halt() {
+  if (!dbg_halted_) dbg_req_halt_ = true;
+  debug_update();
+}
+
+void Core::debug_continue() {
+  if (dbg_halted_) dbg_skip_ = true;      // leave a breakpoint we are standing on
+  dbg_halted_ = false;
+  dbg_req_halt_ = false;
+  dbg_reason_ = HaltReason::None;
+  step_mode_ = StepMode::None;
+  ret_pending_ = false;
+  debug_update();
+}
+
+void Core::debug_step(unsigned n, bool skip_isr) {
+  debug_continue();
+  step_mode_ = StepMode::Count;
+  steps_left_ = n ? n : 1;
+  step_skip_isr_ = skip_isr;
+  debug_update();
+}
+
+void Core::debug_step_range(uint32_t lo, uint32_t hi, bool over, bool skip_isr) {
+  debug_continue();
+  step_mode_ = StepMode::Range;
+  range_lo_ = lo;
+  range_hi_ = hi > lo ? hi : lo + 2;
+  step_over_ = over;
+  step_skip_isr_ = skip_isr;
+  debug_update();
+}
+
+bool Core::debug_set_breakpoint(uint32_t addr, bool on) {
+  addr &= ~1u;
+  auto it = std::find(bp_.begin(), bp_.end(), addr);
+  if (on && it == bp_.end()) {
+    if (bp_.size() >= kMaxBreakpoints) return false;
+    bp_.push_back(addr);
+  } else if (!on && it != bp_.end()) {
+    bp_.erase(it);
+  }
+  debug_update();
+  return true;
+}
+
+void Core::debug_clear_breakpoints() { bp_.clear(); debug_update(); }
+
+bool Core::debug_should_stop(bool running) {
+  if (dbg_req_halt_) { dbg_req_halt_ = false; dbg_reason_ = HaltReason::Request; return true; }
+  const uint32_t pc = R_[15];
+  if (ret_pending_ && pc == ret_addr_ && R_[13] >= ret_sp_ && ipsr_ == ret_ipsr_) ret_pending_ = false;
+  // A breakpoint means "before this instruction runs": only checked when it is about to run.
+  if (running && !dbg_skip_ && !bp_.empty() && std::find(bp_.begin(), bp_.end(), pc) != bp_.end()) {
+    dbg_reason_ = HaltReason::Breakpoint;
+    step_mode_ = StepMode::None; ret_pending_ = false;
+    return true;
+  }
+  if (ret_pending_) return false;
+  if ((step_mode_ == StepMode::Count && steps_left_ == 0) ||
+      (step_mode_ == StepMode::Range && (pc < range_lo_ || pc >= range_hi_))) {
+    dbg_reason_ = HaltReason::Step;
+    step_mode_ = StepMode::None;
+    return true;
+  }
+  return false;
+}
+
+bool Core::debug_take_halt() {
+  if (!dbg_halted_ && dbg_on_ && debug_should_stop(false)) { dbg_halted_ = true; ++dbg_halts_; debug_update(); }
+  return dbg_halted_;
+}
+
+bool Core::debug_run_one() {
+  if (dbg_halted_) return true;
+  if (debug_should_stop(true)) { dbg_halted_ = true; ++dbg_halts_; debug_update(); return true; }
+  const uint32_t pc0 = R_[15], sp0 = R_[13], ipsr0 = ipsr_;
+  const bool in0 = pc0 >= range_lo_ && pc0 < range_hi_;
+  bool exc = false;
+  if (pend_dirty_ && take_pending_exception()) exc = true;
+  else execute_one();
+  dbg_skip_ = false;
+  if (step_mode_ == StepMode::None || ret_pending_) return false;
+  if (exc && step_skip_isr_) {                 // interrupt entry: the handler runs to its return
+    ret_pending_ = true; ret_addr_ = pc0; ret_sp_ = sp0; ret_ipsr_ = ipsr0;
+    return false;
+  }
+  if (step_mode_ == StepMode::Count) {
+    if (steps_left_) --steps_left_;
+  } else if (step_over_ && !exc && in0) {
+    // BL/BLX out of the range: LR = return address | 1 [ARM A7.7.18/19]. LR may hold the same
+    // value already (the same call ran before), so only its value is compared, not a change.
+    const uint32_t pc1 = R_[15];
+    const bool left = pc1 < range_lo_ || pc1 >= range_hi_;
+    if (left && (R_[14] & 1u) && ((R_[14] & ~1u) == pc0 + 2 || (R_[14] & ~1u) == pc0 + 4)) {
+      ret_pending_ = true; ret_addr_ = R_[14] & ~1u; ret_sp_ = sp0; ret_ipsr_ = ipsr0;
+    }
+  }
+  return false;
 }
 
 void Core::wake() {

@@ -12,6 +12,7 @@ görünümü kendi penceresinde açar, `/windows` üçünü birden ayrı pencere
 | Kart | `/board` | Kartın üstten görünümü. SW1, SW2 ve RESET basılı tutuldukça basılıdır (RESET gerçekten resetler), RGB LED gerçekten yanar/söner (PWM ile kısılmış parlaklık dahil), başlık pinleri canlı seviye, seri konsol (yazılabilir) |
 | İşlemci | `/cpu` | Paket bacakları (64 bacak; seviye, yön, o anki fonksiyon) + işlemci modeline özel **CPU monitör aracı** (Cortex-M4F: R0-R15, xPSR, yığınlar, NVIC aktif/bekleyen, hata registerları, SysTick, FPU; PC ve registerlar ELF sembolüyle) |
 | Birimler | `/units` | Grup sekmeleri ve altında birim sekmeleri; yalnız seçilen birim gösterilir: register'lar (alan alan çözülmüş), port sinyalleri, birimin kendi değerleri, UART konsolu, olaylar |
+| Debug | `/debug` | Durdur, devam, satır/komut adımı, fonksiyondan çık, kesme noktaları, kaynak + makine kodu, değişkenler, bellek (aşağıda "Debug"). Tek sayfada üst çubuktaki **Debug** ile sol üstte açılır |
 
 Kurulum ve çalıştırma: `dijital-ikiz/README.md` bölüm 5.
 
@@ -101,10 +102,55 @@ actions:                    # belge: komut "<id> <eylem> [argümanlar]"
 | `cpu_view` | `cpu` (bileşen kimliği; araç tipinden seçilir), `package` (kütüphaneye göre bacak tablosu), `gpio` (port harfi -> bileşen) |
 | `units_view` | `groups` (sekme grupları), `consoles` (sekmeye konsol: `uart0: icdi`) |
 
+## Debug
+
+Kullanım: `dijital-ikiz/README.md` bölüm 5 "Debug". Pencere: `/debug` (`gui/web/debug.html`); tek sayfada
+sol üstte açılan bölme aynı sayfanın `?embed` halidir.
+
+```
+ debug.html ──POST /api/cmd──▶ komut halkası ──▶ cortex_m4f probe eylemi ──▶ Core::debug_*  (durdur, adım, kesme noktası)
+                                                                               │ çekirdek bir komut sınırında durur
+ dbg_* değerleri, "debug" halkası ◀── Monitor::hold (tüm simülasyon donar) ◀── CortexM4F::debug_hold_hook
+```
+
+* **Çekirdek** (`library/cpu/cortex_m4f`, `core.hpp` "debugger"): durdurma isteği, `n` komut adım, adres
+  aralığı adımı (`step_range LO HI [over]`: PC aralıkta kaldıkça koşar; `over` iken aralıktan çıkan BL/BLX
+  çağrısı dönene kadar koşar; kesmeler varsayılan olarak adımın içinde biter), 16 kesme noktası. Debug
+  kullanılmıyorken `run()` eski döngüsünü aynen koşar (tek bir bool sınaması, `run()` başında).
+* **Sarmalayıcı** (`cortex_m4f_sc.cpp`): çekirdek durunca yerel zamanı eşitler, `cpu_debug_halt` olayını
+  yayınlar ve `debug_hold_hook`'u çağırır. İzleme açıkken bu kanca `Monitor::hold`'dur: SystemC çekirdeği
+  o komutta bekletilir (zaman ilerlemez), izleme komutları ve örnekleme sürer; başlık durumu bit 3 =
+  "debug: durdu". Kanca yoksa yalnız işlemci bekler, kartın geri kalanı çalışır (gerçek çipteki gibi).
+* **Satır adımları pencerede** yapılır: kaynak satırının komut aralığı için `step_range` gönderilir; başka bir
+  satırın başında durana kadar tekrarlanır (GDB'nin `next`/`step`'i gibi). Çık = içinde bulunulan fonksiyonun
+  aralığıyla `step_range ... over`. Satır bilgisi `dt_monitor.py`'nin `/api/code`'undan gelir:
+  `objdump -d -l` çıktısı, kaynak dosyaları (ELF başka klasörde derlendiyse yolun sonu `dijital-ikiz/`
+  altında aranır) ve RAM'deki OBJECT sembolleri (değişkenler).
+* `dt_board_sim --debug-halt` (izleme ile): işlemci reset vektöründe durarak başlar. `dt_monitor.py --debug`
+  ve pencerenin "Debug başlat"ı (`POST /api/power {"action":"debug"}`) bunu kullanır.
+
+### Debug sözleşmesi (başka bir işlemci için)
+
+İşlemcinin `monitor/monitor.yaml`'ı `debug:` anahtarını taşır ve şunları sağlar; pencere yalnız bunları kullanır:
+
+| Eylem | Anlamı |
+|---|---|
+| `halt` | Bir sonraki komuttan önce dur (uyurken de) |
+| `continue` | Devam (PC'deki kesme noktası bir kez atlanır) |
+| `step [n] [isr]` | `n` komut yürüt; `isr` verilmezse kesme işleyicileri adımın içinde biter |
+| `step_range LO HI [over] [isr]` | PC `[LO,HI)` içindeyken koş; `over`: çağrıların üstünden geç |
+| `bp_set ADDR`, `bp_clear ADDR\|all` | Kesme noktası |
+| `mem ADDR N` | `N` bayt oku (≤ 1024); yanıt `debug` halkasında `mem 0xADDR <onaltılık>` (okunamayan bayt `--`) |
+
+Değerler (`group: debug`): `dbg_halted`, `dbg_reason` (none, request, breakpoint, step), `dbg_halt_count`
+(her duruşta artar; pencere adımın bittiğini bundan anlar), `dbg_bp_count`, `dbg_bp[16]`. Probe durunca
+`ProbeContext::holder()` ile aldığı işlevi çağırır (`hold(koşul)`), `start_halted()` `--debug-halt`'ı bildirir.
+C28x için: `dt::cpu::c28x::Core`'a aynı çalıştırma denetimi, `probe.cpp`'ye aynı eylemler.
+
 ## Komutlar (izleme sürecinden emülatöre)
 
 `<id> <eylem> [arg]`: `sw1 press`, `sw1 release`, `sw1 click 0.2`, `sw_rst press`, `icdi send 68690d`
-(onaltılık bayt). `sim pause | resume | speed X | stop`. Pencere dışında da denenebilir:
+(onaltılık bayt), `mcu halt`, `mcu step`, `mcu bp_set 0x32c` (debug). `sim pause | resume | speed X | stop`. Pencere dışında da denenebilir:
 `curl -X POST -d '{"cmd":"sw1 click"}' localhost:8765/api/cmd`.
 
 ## Paylaşımlı bellek düzeni
@@ -134,5 +180,5 @@ seviyeyi önbelleğe alıyor; izleme olmadan da daha hızlı.
 | `include/dt/mon/probe.hpp`, `src/probes.cpp` | Probe API, sözleşme denetimi, genel register/sinyal probe'ları |
 | `include/dt/mon/monitor.hpp`, `src/monitor.cpp` | Emülatör tarafı SystemC modülü |
 | `gui/dt_monitor.py` | İzleme süreci (başlatıcı + HTTP sunucu) |
-| `gui/web/` | Görünümler: `all.html` (tek sayfa), `index.html` (`/windows`), `board.html`, `cpu.html`, `units.html`, `common.js`, `style.css` |
-| `tests/test_monitor.py` | Tümleşik test (ctest `monitor`): değerler, düğme, RESET, PWM, UART, duraklatma, HardFault |
+| `gui/web/` | Görünümler: `all.html` (tek sayfa), `index.html` (`/windows`), `board.html`, `cpu.html`, `units.html`, `debug.html`, `common.js`, `style.css` |
+| `tests/test_monitor.py` | Tümleşik test (ctest `monitor`): değerler, düğme, RESET, PWM, UART, duraklatma, debug (durdur, adım, kesme noktası, bellek, fonksiyondan çık), HardFault |

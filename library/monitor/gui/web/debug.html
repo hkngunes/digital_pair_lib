@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>Debug</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  html, body { height:100%; }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  #dbg { flex:1; min-height:0; display:flex; flex-direction:column; gap:6px; padding:6px; }
+  #tb { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+  #tb button { padding:2px 8px; }
+  #tb button:disabled { opacity:.4; cursor:default; border-color:var(--line); }
+  #tb .sep { width:1px; height:20px; background:var(--line); margin:0 3px; }
+  #tb label { display:flex; gap:3px; align-items:center; color:var(--muted); font-size:12px; }
+  #st { font-size:12px; padding:3px 8px; border-radius:6px; background:var(--panel2); }
+  #st.halted { background:#4d2e12; } #st.running { background:#1e4d2e; }
+  #main { flex:1; min-height:0; display:flex; gap:6px; }
+  #code { flex:1 1 60%; min-width:0; overflow:auto; background:#0b0d10; border:1px solid var(--line); border-radius:6px;
+          font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size:12px; }
+  #side { flex:0 1 330px; min-width:220px; overflow:auto; display:flex; flex-direction:column; gap:6px; }
+  #side .panel { padding:6px 8px; }
+  .r { display:flex; white-space:pre; line-height:17px; cursor:default; }
+  .r .g { flex:0 0 18px; text-align:center; cursor:pointer; color:transparent; }
+  .r .g:hover { color:#ff5a5a66; }
+  .r.bp > .g { color:#ff5a5a; }
+  .r .a { flex:0 0 58px; color:#6b7480; }
+  .r .n { flex:0 0 42px; color:#6b7480; text-align:right; padding-right:8px; }
+  .r.src { color:#e6e9ee; background:#11151a; }
+  .r.ins { color:#9fb2c8; }
+  .r.ins .t { padding-left:8px; }
+  .r.fn { color:var(--acc); padding:6px 0 2px 18px; }
+  .r.data { color:#5b6573; }
+  .r.pc { background:#5a4a12 !important; color:#fff; }
+  .r.pcl { background:#3a3112 !important; }
+  .r.pc > .g::before { content:"▶"; color:var(--hi); position:absolute; margin-left:-12px; }
+  #code.srconly .r.ins, #code.srconly .r.data { display:none; }
+  .bpl { display:flex; gap:6px; align-items:center; }
+  .bpl span.mono { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bpl button { padding:0 6px; }
+  #vars td { font-size:12px; } #vars td.v { text-align:right; }
+  #vars tr.chg td.v { color:var(--hi); }
+  #mem { font-size:11px; white-space:pre; overflow:auto; }
+  .note { font-size:12px; padding:6px; }
+  html.embed #dbg { padding:4px; }
+</style></head>
+<body>
+<div id="dbg">
+  <div id="tb">
+    <button id="k-start" title="Simülatörü yeniden başlatır (güç kesip verir) ve işlemci ilk komutta durur. 'main'de dur' işaretliyse main'in başına kadar koşar.">⏻ Debug başlat</button>
+    <label title="Debug başlatınca reset vektöründe değil main'in başında dur"><input type="checkbox" id="k-main" checked> main'de dur</label>
+    <span class="sep"></span>
+    <button id="k-halt" title="İşlemciyi bir sonraki komuttan önce durdurur; tüm simülasyon o anda donar (F6)">⏸ Durdur</button>
+    <button id="k-cont" title="Devam (F5)">▶ Devam</button>
+    <button id="k-over" title="Satır üstünden: bir kaynak satırı yürütür, çağrılan fonksiyonların içine girmez (F10)">Satır ↷</button>
+    <button id="k-into" title="Satır içine: bir kaynak satırı yürütür, çağrılan fonksiyona girer (F11)">Satır ↓</button>
+    <button id="k-out" title="Fonksiyondan çık: içinde bulunulan fonksiyon dönene kadar yürütür (Shift+F11)">Çık ↑</button>
+    <button id="k-step" title="Tek makine komutu yürütür (F7)">Komut ›</button>
+    <label title="İşaretliyken adım sırasında gelen kesmelerin işleyicisi adımın içinde sonuna kadar çalışır (gerçek debugger'larda 'maskisr'). İşaretsizken adım kesme işleyicisinin başında durabilir."><input type="checkbox" id="k-isr" checked> kesmeleri atla</label>
+    <span class="sep"></span>
+    <label title="Makine komutlarını kaynak satırlarının altında göster"><input type="checkbox" id="k-asm" checked> komutlar</label>
+    <button id="k-end" title="Tüm kesme noktalarını kaldırır, işlemciye devam ettirir; sonraki güç verişte debug olmadan başlar">Debug bitir</button>
+    <span class="grow" style="flex:1"></span>
+    <span id="st" class="mono">—</span>
+  </div>
+  <div id="main">
+    <div id="code"><div class="note muted">Kaynak yükleniyor…</div></div>
+    <div id="side">
+      <div class="panel"><h3>Kesme noktaları</h3>
+        <div id="bps" class="mono"></div>
+        <div style="display:flex;gap:4px;margin-top:4px"><input id="bp-in" placeholder="main · 0x32c · demo.c:120" style="flex:1;min-width:0">
+          <button id="bp-add">Ekle</button></div>
+        <div class="muted" style="font-size:11px;margin-top:3px">Koddaki satırın solundaki boşluğa tıklayarak da konur/kaldırılır (en çok 16).</div>
+      </div>
+      <div class="panel"><h3>Değişkenler</h3>
+        <input id="var-f" placeholder="süz…" style="width:100%;margin-bottom:4px">
+        <table id="vars"></table>
+        <div class="muted" style="font-size:11px">Global ve static değişkenler (ELF'ten), her duruşta okunur.</div>
+      </div>
+      <div class="panel"><h3>Bellek</h3>
+        <div style="display:flex;gap:4px;margin-bottom:4px"><input id="mem-a" value="0x20000000" style="flex:1;min-width:0" class="mono">
+          <button id="mem-go">Oku</button></div>
+        <div id="mem" class="mono muted">—</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/static/common.js"></script>
+<script>
+// Debugger window (library/monitor/README.md "Debug"). Talks only the debug contract of the
+// processor in the monitor file's cpu_view.cpu: halt, continue, step, step_range, bp_set,
+// bp_clear, mem; values dbg_*; replies in the processor's "debug" ring. Source and disassembly
+// come from dt_monitor.py (/api/code: objdump of the flash ELF).
+"use strict";
+DT.bar("Debug");
+const $ = (id) => document.getElementById(id);
+let cpu = null, okDbg = false, code = null, codeFor = null;
+let rows = [], insRow = new Map(), blockRow = new Map();   // addr -> row element
+let lastPc = null, lastHc = null, waiters = [], busy = false, cancel = false;
+let mem = new Map(), memPrev = new Map(), tmpBp = null, autoMain = {};
+const hx = (v) => "0x" + (v >>> 0).toString(16);
+
+// ---- state --------------------------------------------------------------------------------
+const g = (n) => (cpu ? DT.get(cpu, n) : null);
+const halted = () => g("dbg_halted") === 1;
+const hc = () => g("dbg_halt_count") || 0;
+const pc = () => g("pc");
+const REASON = ["—", "Durdur isteği", "kesme noktası", "adım bitti"];
+function cmd(s) { return DT.cmd(cpu + " " + s); }
+
+function setup() {
+  const cv = DT.view().cpu_view || {};
+  cpu = cv.cpu || null;
+  const c = cpu && DT.comps ? DT.comps[cpu] : null;
+  const ct = c && DT.layout.contracts ? DT.layout.contracts[c.type] : null;
+  okDbg = !!(ct && ct.debug);
+  if (!okDbg) {
+    $("code").innerHTML = `<div class="note">Bu kartın işlemcisi (${DT.esc(c ? c.type : "?")}) debug sözleşmesini sağlamıyor
+      (library/&lt;birim&gt;/monitor/monitor.yaml içinde <code>debug:</code>).</div>`;
+  }
+  waiters.forEach((w) => w.res(null)); waiters = [];
+  mem.clear(); memPrev.clear(); lastPc = null; lastHc = null;
+  loadCode();
+}
+
+// ---- source + disassembly -----------------------------------------------------------------
+async function loadCode() {
+  const elf = DT.layout && DT.layout.elf;
+  if (codeFor === elf && code) { render(); return; }
+  codeFor = elf;
+  try { code = await (await fetch("/api/code")).json(); } catch (e) { code = { ok: false, why: String(e) }; }
+  code.insns = code.insns || []; code.files = code.files || []; code.src = code.src || {};
+  code.funcs = (code.funcs || []).map(([lo, size, name]) => ({ lo, hi: lo + size, name }));
+  render();
+  readVars();
+}
+function render() {
+  const host = $("code");
+  rows = []; insRow.clear(); blockRow.clear();
+  if (!code || !code.ok) {
+    host.innerHTML = `<div class="note">${DT.esc((code && code.why) || "Kaynak yok")}</div>`;
+    return;
+  }
+  const fr = document.createDocumentFragment();
+  let fi = 0;
+  const funcs = code.funcs;
+  for (const ins of code.insns) {
+    const [a, text, f, l, start] = ins;
+    while (fi < funcs.length && funcs[fi].lo <= a) {
+      const d = document.createElement("div"); d.className = "r fn"; d.textContent = funcs[fi].name + "()"; fr.appendChild(d); fi++;
+    }
+    if (start && f >= 0) {
+      const d = document.createElement("div"); d.className = "r src"; d.dataset.a = a;
+      const src = (code.src[f] || [])[l - 1];
+      const file = (code.files[f] || "").split(/[\\/]/).pop();
+      d.innerHTML = `<span class="g">●</span><span class="n">${l}</span><span class="t">${DT.esc(src !== undefined ? src : file + ":" + l)}</span>`;
+      d.title = (code.files[f] || "") + ":" + l;
+      fr.appendChild(d); blockRow.set(a, d);
+    }
+    const d = document.createElement("div");
+    d.className = "r " + (f < 0 && text.startsWith(".") ? "data" : "ins"); d.dataset.a = a;
+    d.innerHTML = `<span class="g">●</span><span class="a">${a.toString(16).padStart(6, " ")}</span><span class="t">${DT.esc(text)}</span>`;
+    fr.appendChild(d); insRow.set(a, d);
+  }
+  host.innerHTML = ""; host.appendChild(fr);
+  update.bpKey = null;
+  host.classList.toggle("srconly", !$("k-asm").checked);
+  lastPc = null;
+  update();
+}
+$("code").addEventListener("click", (e) => {
+  const gg = e.target.closest(".g"); if (!gg) return;
+  const r = gg.parentElement; if (!r.dataset.a || r.classList.contains("data")) return;
+  toggleBp(Number(r.dataset.a));
+});
+
+// index helpers over code.insns (sorted by address)
+function idx(addr) {
+  const I = code && code.insns; if (!I || !I.length) return -1;
+  let lo = 0, hi = I.length - 1, best = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (I[m][0] <= addr) { best = m; lo = m + 1; } else hi = m - 1; }
+  return best;
+}
+function lineAt(addr) {      // {f, l, start, lo, hi} of the run of one source line holding addr
+  const I = code && code.insns; const i = idx(addr);
+  if (i < 0 || I[i][0] !== addr || I[i][2] < 0) return null;
+  const f = I[i][2], l = I[i][3];
+  let s = i; while (s > 0 && !I[s][4] && I[s - 1][2] === f && I[s - 1][3] === l) s--;
+  let e = i + 1; while (e < I.length && !I[e][4] && I[e][2] === f && I[e][3] === l) e++;
+  return { f, l, start: !!I[i][4], lo: I[s][0], hi: e < I.length ? I[e][0] : I[i][0] + 4 };
+}
+function funcOf(addr) { return code ? code.funcs.find((x) => addr >= x.lo && addr < x.hi) : null; }
+function where(addr) {
+  const L = code && code.ok ? lineAt(addr) : null;
+  const s = DT.sym(addr);
+  const fl = L ? " · " + (code.files[L.f] || "").split(/[\\/]/).pop() + ":" + L.l : "";
+  return hx(addr) + (s ? " " + s : "") + fl;
+}
+
+// ---- breakpoints --------------------------------------------------------------------------
+function bps() { const n = g("dbg_bp_count") || 0, r = []; for (let i = 0; i < n; i++) r.push(g("dbg_bp[" + i + "]")); return r; }
+function toggleBp(a) { if (bps().includes(a)) cmd("bp_clear " + hx(a)); else cmd("bp_set " + hx(a)); }
+function resolveAddr(s) {
+  s = s.trim(); if (!s) return null;
+  if (/^(0x[0-9a-f]+|\d+)$/i.test(s)) return Number(s) & ~1;
+  const fl = /^(.+):(\d+)$/.exec(s);
+  if (fl && code && code.ok) {
+    const want = Number(fl[2]), name = fl[1].toLowerCase();
+    let best = null;
+    for (const [a, , f, l, start] of code.insns) {
+      if (!start || f < 0 || !(code.files[f] || "").toLowerCase().endsWith(name)) continue;
+      if (l >= want && (!best || l < best[1] || (l === best[1] && a < best[0]))) best = [a, l];
+    }
+    return best ? best[0] : null;
+  }
+  const f = code && code.funcs ? code.funcs.find((x) => x.name === s) : null;
+  if (f) return f.lo;
+  const y = DT.symbols.find((x) => x[2] === s);
+  return y ? y[0] & ~1 : null;
+}
+$("bp-add").onclick = () => {
+  const a = resolveAddr($("bp-in").value);
+  if (a === null) { status("Bulunamadı: " + $("bp-in").value); return; }
+  cmd("bp_set " + hx(a)); $("bp-in").value = "";
+};
+$("bp-in").addEventListener("keydown", (e) => { if (e.key === "Enter") $("bp-add").onclick(); });
+
+// ---- run control --------------------------------------------------------------------------
+function waitHalt(prev) { return new Promise((res) => waiters.push({ prev, res })); }
+async function run(s) {          // send a run command, wait for the next halt; returns "step" | "breakpoint" | "request" | null
+  const prev = hc();
+  await cmd(s);
+  const r = await waitHalt(prev);
+  return r;
+}
+const isrArg = () => ($("k-isr").checked ? "" : " isr");
+async function guarded(fn) {
+  if (busy || !okDbg || !halted()) return;
+  busy = true; cancel = false; buttons();
+  try { await fn(); } finally { busy = false; buttons(); memPrev = new Map(mem); readVars(); }
+}
+const stepInsn = () => guarded(() => run("step 1" + isrArg()));
+const stepOut = () => guarded(async () => {
+  const f = funcOf(pc());
+  if (f && f.name === "main" && !g("exception")) { status("main'den dönülmez: Devam ya da kesme noktası kullanın", "halted"); return; }
+  await run(f ? `step_range ${hx(f.lo)} ${hx(f.hi)} over${isrArg()}` : "step 1" + isrArg());
+});
+const stepLine = (over) => guarded(async () => {
+  const L0 = code && code.ok ? lineAt(pc()) : null;
+  if (!L0) { await run("step 1" + isrArg()); return; }
+  for (let n = 0; n < 200 && !cancel; n++) {
+    const p = pc(), L = lineAt(p);
+    let r;
+    if (L) r = await run(`step_range ${hx(L.lo)} ${hx(L.hi)}${over ? " over" : ""}${isrArg()}`);
+    else {                      // no line information here (library code): run until it returns
+      const f = funcOf(p);
+      r = await run(f ? `step_range ${hx(f.lo)} ${hx(f.hi)} over${isrArg()}` : "step 1" + isrArg());
+    }
+    if (r !== "step") return;   // breakpoint, Durdur or a new run
+    const N = lineAt(pc());
+    if (N && N.start && (N.f !== L0.f || N.l !== L0.l)) return;   // at the start of another line: done
+  }
+});
+function runToMain() {
+  const m = resolveAddr("main"); if (m === null) { cmd("continue"); return; }
+  if (!bps().includes(m)) { tmpBp = m; cmd("bp_set " + hx(m)); }
+  cmd("continue");
+}
+$("k-halt").onclick = () => { cancel = true; if (DT.status === "paused") { cmd("halt"); DT.cmd("sim resume"); } else cmd("halt"); };
+$("k-cont").onclick = () => { if (halted() && !busy) cmd("continue"); };
+$("k-step").onclick = stepInsn;
+$("k-over").onclick = () => stepLine(true);
+$("k-into").onclick = () => stepLine(false);
+$("k-out").onclick = stepOut;
+$("k-start").onclick = async () => {
+  const r = await fetch("/api/power", { method: "POST", body: JSON.stringify({ action: "debug" }) });
+  if (r.status === 409) status("--attach ile izleniyor: simülatörü dt_monitor.py başlatmadı, yeniden başlatılamaz.");
+};
+$("k-end").onclick = () => {
+  cmd("bp_clear all"); if (halted()) cmd("continue");
+  fetch("/api/power", { method: "POST", body: JSON.stringify({ action: "mode", debug: false }) });
+};
+$("k-asm").onchange = () => { $("code").classList.toggle("srconly", !$("k-asm").checked); lastPc = null; update(); };
+window.DBG = {
+  key(e) {
+    const k = e.key, sh = e.shiftKey;
+    const map = { F5: () => $("k-cont").onclick(), F6: () => $("k-halt").onclick(), F7: stepInsn,
+                  F10: () => stepLine(true), F11: () => (sh ? stepOut() : stepLine(false)) };
+    if (!map[k]) return false;
+    e.preventDefault(); map[k](); return true;
+  },
+};
+addEventListener("keydown", (e) => DBG.key(e));
+
+function buttons() {
+  const h = okDbg && halted(), s = DT.status;
+  const live = okDbg && (s === "running" || s === "halted" || s === "paused");
+  $("k-halt").disabled = !live || (h && !busy);
+  for (const id of ["k-cont", "k-step", "k-over", "k-into", "k-out"]) $(id).disabled = !h || busy;
+  $("k-end").disabled = !live;
+}
+function status(text, cls) { const st = $("st"); st.textContent = text; st.className = "mono " + (cls || ""); }
+
+// ---- variables and memory (read with "mem", replies in the debug ring) ---------------------
+function readRange(lo, hi) {   // at most 1024 bytes per command
+  for (let a = lo; a < hi; a += 1024) cmd(`mem ${hx(a)} ${Math.min(1024, hi - a)}`);
+}
+function readVars() {
+  if (!okDbg || !code || !code.vars || !code.vars.length) { renderVars(); return; }
+  const v = code.vars;
+  let lo = v[0][0], hi = v[0][0] + v[0][1], spans = [];
+  for (const [a, sz] of v.slice(1)) {
+    if (a > hi + 64) { spans.push([lo, hi]); lo = a; }
+    hi = Math.max(hi, a + Math.min(sz, 256));
+  }
+  spans.push([lo, hi]);
+  let budget = 8 * 1024;
+  for (const [a, b] of spans) { const n = Math.min(b - a, budget); if (n <= 0) break; readRange(a, a + n); budget -= n; }
+  readMem();
+}
+function readMem() { const a = resolveAddr($("mem-a").value); if (a !== null) readRange(a, a + 128); }
+$("mem-go").onclick = readMem;
+$("mem-a").addEventListener("keydown", (e) => { if (e.key === "Enter") readMem(); });
+$("var-f").oninput = () => renderVars();
+function onRing(text) {
+  for (const ln of text.split("\n")) {
+    const m = /^mem 0x([0-9a-fA-F]+) (\S*)$/.exec(ln.trim());
+    if (m) {
+      const a = parseInt(m[1], 16);
+      for (let i = 0; i * 2 < m[2].length; i++) {
+        const b = m[2].substr(i * 2, 2);
+        mem.set(a + i, b === "--" ? null : parseInt(b, 16));
+      }
+    } else if (ln.startsWith("error ")) status(ln.slice(6), "halted");
+  }
+  renderVars(); renderMem();
+}
+function bytes(a, n) { const r = []; for (let i = 0; i < n; i++) { const b = mem.get(a + i); if (b === undefined || b === null) return null; r.push(b); } return r; }
+function renderVars() {
+  const t = $("vars");
+  if (!code || !code.vars) { t.innerHTML = ""; return; }
+  const f = $("var-f").value.toLowerCase();
+  let h = "";
+  for (const [a, sz, name] of code.vars) {
+    if (f && !name.toLowerCase().includes(f)) continue;
+    const b = bytes(a, Math.min(sz, 16));
+    let val = "—", tip = "";
+    if (b) {
+      if (sz <= 4 && (sz === 1 || sz === 2 || sz === 4)) {
+        let x = 0; for (let i = sz - 1; i >= 0; i--) x = x * 256 + b[i];
+        val = String(x); tip = "0x" + x.toString(16).toUpperCase();
+      } else val = b.map((x) => x.toString(16).padStart(2, "0")).join(" ") + (sz > 16 ? " …" : "");
+    }
+    let chg = false;
+    if (memPrev.size) for (let i = 0; i < Math.min(sz, 16); i++) if (memPrev.has(a + i) && memPrev.get(a + i) !== mem.get(a + i)) chg = true;
+    h += `<tr class="${chg ? "chg" : ""}" title="${hx(a)} · ${sz} bayt${tip ? " · " + tip : ""}"><td class="mono">${DT.esc(name)}</td><td class="v mono">${DT.esc(val)}</td></tr>`;
+  }
+  t.innerHTML = h || `<tr><td class="muted">yok</td></tr>`;
+}
+function renderMem() {
+  const a0 = resolveAddr($("mem-a").value); if (a0 === null) return;
+  let s = "";
+  for (let r = 0; r < 128; r += 16) {
+    let hex = "", asc = "";
+    for (let i = 0; i < 16; i++) {
+      const b = mem.get(a0 + r + i);
+      hex += (b === undefined ? "··" : b === null ? "--" : b.toString(16).padStart(2, "0")) + (i === 7 ? "  " : " ");
+      asc += b >= 32 && b < 127 ? String.fromCharCode(b) : ".";
+    }
+    s += (a0 + r).toString(16).padStart(8, "0") + "  " + hex + " " + asc + "\n";
+  }
+  $("mem").textContent = s;
+}
+
+// ---- update from the data stream -----------------------------------------------------------
+function update() {
+  if (!cpu) return;
+  const h = halted(), p = pc(), c = hc();
+  // breakpoints
+  const list = bps();
+  const key = list.join(",") + "|" + (code && code.insns ? code.insns.length : 0);
+  if (key !== update.bpKey) { update.bpKey = key; drawBps(list); }
+  updateRest(h, p, c);
+}
+function drawBps(list) {
+  $("bps").innerHTML = list.length ? list.map((a) => `<div class="bpl"><span class="mono" title="${hx(a)}">${DT.esc(where(a))}</span>
+      <button data-a="${a}" title="Kaldır">✕</button></div>`).join("") : `<div class="muted">yok</div>`;
+  $("bps").querySelectorAll("button").forEach((b) => (b.onclick = () => cmd("bp_clear " + hx(Number(b.dataset.a)))));
+  for (const r of document.querySelectorAll(".r.bp")) r.classList.remove("bp");
+  for (const a of list) { const r = blockRow.get(a); if (r) r.classList.add("bp"); const q = insRow.get(a); if (q) q.classList.add("bp"); }
+}
+function updateRest(h, p, c) {
+  if (DT.status === "halted" || h) {
+    status("Durdu (" + (REASON[g("dbg_reason")] || "?") + ") · " + where(p) + (g("state") === 1 ? " · uyuyor (WFI)" : "")
+           + (g("exception") ? " · istisna " + g("exception") : ""), "halted");
+  } else if (DT.status === "running") status(busy ? "adım yürütülüyor…" : "çalışıyor", "running");
+  else status(({ paused: "duraklatıldı", finished: "bitti", stopped: "simülatör durdu", waiting: "simülatör bekleniyor" })[DT.status] || DT.status || "—");
+  buttons();
+  // PC highlight
+  if (h && p !== lastPc) {
+    for (const r of document.querySelectorAll(".r.pc, .r.pcl")) r.classList.remove("pc", "pcl");
+    const L = code && code.ok ? lineAt(p) : null;
+    const row = insRow.get(p), lr = L ? blockRow.get(L.lo) : null;
+    if (row) row.classList.add("pc");
+    if (lr) lr.classList.add("pcl");
+    const show = $("k-asm").checked ? row || lr : lr || row;
+    if (show) show.scrollIntoView({ block: "center" });
+    lastPc = p;
+  } else if (!h && lastPc !== null) {
+    for (const r of document.querySelectorAll(".r.pc, .r.pcl")) r.classList.remove("pc", "pcl");
+    lastPc = null;
+  }
+  // a new halt: wake whoever waits, clean a temporary breakpoint, refresh variables
+  if (c !== lastHc) {
+    lastHc = c;
+    if (h) {
+      const reason = ["none", "request", "breakpoint", "step"][g("dbg_reason")] || null;
+      const w = waiters; waiters = [];
+      for (const x of w) (c > x.prev ? x.res(reason) : waiters.push(x));
+      if (tmpBp !== null && p === tmpBp) { cmd("bp_clear " + hx(tmpBp)); tmpBp = null; }
+      if (!busy) { memPrev = new Map(mem); readVars(); }   // during a line step: once at its end
+      // started under the debugger: halted at the reset vector -> run to main once per run
+      const gen = DT.h.sim_pid;
+      if (DT.sim && DT.sim.debug && c === 1 && g("dbg_reason") === 1 && $("k-main").checked && !autoMain[gen]) {
+        autoMain[gen] = true; runToMain();
+      }
+    }
+  }
+}
+DT.connect(() => { if (DT.layout) setup(); else { cpu = null; status("simülatör bekleniyor"); } },
+           (m) => {
+             update();
+             const i = cpu ? DT.ring(cpu + ".debug") : null;
+             if (i !== null && DT.newText && DT.newText[i]) onRing(DT.newText[i]);
+           });
+</script></body></html>

@@ -28,7 +28,7 @@ struct Header {
   uint32_t magic, version, header_size, total_size;   // 0
   uint32_t layout_off, layout_len, data_off, data_len; // 16
   uint32_t seq;                                        // 32: seqlock, odd = sample being written
-  uint32_t status;                                     // 36: bit0 running, bit1 paused, bit2 finished
+  uint32_t status;                                     // 36: bit0 running, bit1 paused, bit2 finished, bit3 debug halt
   double sim_time_s;                                   // 40
   double wall_time_s;                                  // 48: since simulation start
   double rt_factor;                                    // 56: simulated s per wall s (recent)
@@ -47,7 +47,7 @@ struct Header {
 #pragma pack(pop)
 static_assert(sizeof(Header) == 136, "header layout");
 
-enum Status : uint32_t { kRunning = 1, kPaused = 2, kFinished = 4 };
+enum Status : uint32_t { kRunning = 1, kPaused = 2, kFinished = 4, kHalted = 8 };
 
 class Shm {
  public:

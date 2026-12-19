@@ -113,6 +113,33 @@ class Core {
   bool debug_write(uint32_t addr, unsigned size, uint32_t v);
   void invalidate_dmi();                     // forget cached host pointers (wrapper calls on DMI invalidation)
 
+  // ---- debugger: halt / step / breakpoints (added 2026-12-19) ----------------
+  // Run control at instruction boundaries, like the core's halting debug. While nothing below
+  // is in use run() pays one bool test per instruction. A halted core returns from run() at
+  // once; the wrapper decides what "halted" means for the rest of the board (cortex_m4f_sc.hpp).
+  // Debug state survives reset(), so a halt requested before reset stops at the reset vector.
+  enum class HaltReason : uint8_t { None, Request, Breakpoint, Step };
+  void debug_halt();                         // stop before the next instruction (also while sleeping)
+  void debug_continue();                     // run on (the instruction at PC runs even if it has a breakpoint)
+  // Run n instructions, then stop. An exception entry counts as one step unless skip_isr:
+  // then the handler runs to its return as part of the step (OpenOCD "maskisr" behaviour).
+  void debug_step(unsigned n = 1, bool skip_isr = true);
+  // Run while lo <= PC < hi (source line stepping). over: a call (BL/BLX) out of the range
+  // runs to its return; skip_isr: same for interrupts. Stops on the first PC outside the range.
+  void debug_step_range(uint32_t lo, uint32_t hi, bool over, bool skip_isr = true);
+  bool debug_set_breakpoint(uint32_t addr, bool on);   // false: table full (kMaxBreakpoints)
+  void debug_clear_breakpoints();
+  const std::vector<uint32_t>& debug_breakpoints() const { return bp_; }
+  bool debug_halted() const { return dbg_halted_; }
+  bool debug_active() const { return dbg_on_; }   // any halt, step or breakpoint in use
+  bool debug_halt_pending() const { return dbg_req_halt_; }
+  HaltReason debug_reason() const { return dbg_reason_; }
+  uint64_t debug_halt_count() const { return dbg_halts_; }   // +1 on every halt (a GUI waits for it)
+  // Wrapper: called while the core does not run (sleeping, lockup). Turns a pending halt
+  // request or a finished step into "halted"; true if the core is halted now.
+  bool debug_take_halt();
+  static constexpr unsigned kMaxBreakpoints = 16;   // more than the 6 of the real FPB: the twin is not limited
+
   // Callbacks
   std::function<void(const dt::obs::Event&)> event_sink;     // cpu_exception, cpu_lockup, ...
   std::function<void()> on_sysresetreq;                       // AIRCR.SYSRESETREQ
@@ -282,6 +309,24 @@ class Core {
   void fp_xfer(uint16_t hw1, uint16_t hw2);
   friend struct FpOps;
   bool end_run_ = false;   // see end_run()
+
+  // debugger state (debug_* above)
+  enum class StepMode : uint8_t { None, Count, Range };
+  bool dbg_on_ = false;            // anything below active: run() takes the slow path
+  bool dbg_halted_ = false, dbg_req_halt_ = false, dbg_skip_ = false;
+  HaltReason dbg_reason_ = HaltReason::None;
+  uint64_t dbg_halts_ = 0;
+  StepMode step_mode_ = StepMode::None;
+  uint64_t steps_left_ = 0;
+  uint32_t range_lo_ = 0, range_hi_ = 0;
+  bool step_over_ = false, step_skip_isr_ = true;
+  bool ret_pending_ = false;       // a call or interrupt left the step: run until it returns
+  uint32_t ret_addr_ = 0, ret_sp_ = 0, ret_ipsr_ = 0;
+  std::vector<uint32_t> bp_;
+  void debug_update();
+  bool debug_should_stop(bool running);
+  bool debug_run_one();            // one instruction or exception entry with the checks; true = halted
+  uint64_t run_debug(uint64_t budget);   // run() while the debugger is in use
 };
 
 }  // namespace dt::cpu::cortex_m4f

@@ -5,6 +5,9 @@
 type: cortex_m4f
 tool: cpu
 plugin: view.js
+# Debug sözleşmesi (library/monitor/README.md "Debug"): bu işlemci izleme penceresinden durdurulup
+# adım adım yürütülebilir. Değerler "debug" grubunda, eylemler aşağıda; yanıtlar "debug" halkasına yazılır.
+debug: { breakpoints: 16, step_range: true, mem: true }
 values:
   - { name: r0, type: u32, group: core, fmt: hex }
   - { name: r1, type: u32, group: core, fmt: hex }
@@ -48,3 +51,16 @@ values:
   - { name: systick_val, type: u32, group: systick, fmt: hex, doc: "0xE000E018" }
   - { name: s, type: u32, group: fpu, count: 32, fmt: f32, doc: "S0..S31 (ham bitler, f32 olarak gösterilir)" }
   - { name: fpscr, type: u32, group: fpu, fmt: hex, fields: [{ name: N, lsb: 31, width: 1 }, { name: Z, lsb: 30, width: 1 }, { name: C, lsb: 29, width: 1 }, { name: V, lsb: 28, width: 1 }, { name: RMode, lsb: 22, width: 2 }, { name: IDC, lsb: 7, width: 1 }, { name: IXC, lsb: 4, width: 1 }, { name: UFC, lsb: 3, width: 1 }, { name: OFC, lsb: 2, width: 1 }, { name: DZC, lsb: 1, width: 1 }, { name: IOC, lsb: 0, width: 1 }] }
+  - { name: dbg_halted, type: bool, group: debug, doc: "Debug ile durduruldu (simülasyon bu komutta donmuş)" }
+  - { name: dbg_reason, type: u32, group: debug, enum: [none, request, breakpoint, step], doc: "Neden durdu: istek (Durdur), kesme noktası, adım bitti" }
+  - { name: dbg_halt_count, type: u64, group: debug, fmt: dec, doc: "Kaç kez durdu (her duruşta bir artar; pencere adımın bittiğini bundan anlar)" }
+  - { name: dbg_bp_count, type: u32, group: debug, fmt: dec, doc: "Kesme noktası sayısı" }
+  - { name: dbg_bp, type: u32, group: debug, count: 16, fmt: hex, doc: "Kesme noktası adresleri (ilk dbg_bp_count tanesi geçerli)" }
+actions:
+  - { name: halt, doc: "Bir sonraki komuttan önce dur (uyurken de); tüm simülasyon donar" }
+  - { name: continue, doc: "Devam et" }
+  - { name: step, doc: "step [n] [isr]: n komut yürüt ve dur; isr verilmezse kesme işleyicileri adımın içinde sonuna kadar koşar" }
+  - { name: step_range, doc: "step_range LO HI [over] [isr]: PC [LO,HI) içindeyken koş (kaynak satırı adımı); over = çağrıların üstünden geç" }
+  - { name: bp_set, doc: "bp_set ADRES: kesme noktası koy" }
+  - { name: bp_clear, doc: "bp_clear ADRES | all: kesme noktası kaldır" }
+  - { name: mem, doc: "mem ADRES N: N bayt oku (en çok 1024), yanıt debug halkasında 'mem ADRES HEX'" }

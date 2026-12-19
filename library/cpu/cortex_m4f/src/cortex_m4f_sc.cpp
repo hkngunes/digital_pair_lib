@@ -153,6 +153,23 @@ void CortexM4F::invalidate_direct_mem_ptr(sc_dt::uint64, sc_dt::uint64) {
   core_->invalidate_dmi();
 }
 
+// Debugger halt (kept out of run_thread so its loop stays as fast as before).
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+void CortexM4F::debug_stop() {
+  qk_.sync();
+  if (!core_->debug_halted()) return;
+  const uint32_t pc = core_->r(15);
+  const char* why[] = {"none", "request", "breakpoint", "step"};
+  char b[16];
+  std::snprintf(b, sizeof b, "0x%08X", pc);
+  pub_.emit(sc_time_stamp().to_seconds(), "cpu_debug_halt",
+            {{"pc", b}, {"reason", why[static_cast<int>(core_->debug_reason())]}});
+  if (debug_hold_hook) debug_hold_hook();   // the live monitor: the whole simulation waits here
+  while (core_->debug_halted() && !reset_req_ && !(rst.size() && rst->read())) wait(wake_ev_);
+}
+
 void CortexM4F::run_thread() {
   // Let other components (memories, loaders) initialise in their start-up deltas.
   wait(SC_ZERO_TIME);
@@ -172,6 +189,10 @@ void CortexM4F::run_thread() {
       port_->invalidate();
       core_->reset();
       pub_.emit(sc_time_stamp().to_seconds(), "cpu_reset_done", {});
+    }
+    if (core_->debug_active() && core_->debug_take_halt()) {   // debugger: halted at an instruction boundary
+      debug_stop();
+      continue;
     }
     const double f = hz();
     if (f <= 0.0) { qk_.sync(); wait(wake_ev_); continue; }   // clock stopped
@@ -205,7 +226,8 @@ void CortexM4F::run_thread() {
       case State::Lockup:
         qk_.sync();
         dt::common::write_if_bound(lockup, true);
-        while (!reset_req_ && !(rst.size() && rst->read())) wait(wake_ev_);
+        while (!reset_req_ && !(rst.size() && rst->read()) && !core_->debug_halt_pending()) wait(wake_ev_);
+        if (core_->debug_halt_pending() && !reset_req_) break;   // debugger halt while locked up
         dt::common::write_if_bound(lockup, false);
         break;
       case State::Halted:

@@ -142,22 +142,33 @@ DT.bar = function (title) {
   const b = document.createElement("div");
   b.id = "bar";
   b.innerHTML = `<span class="title">${title}</span>
-    <span class="nav"><a href="/" title="Üç görünüm tek sayfada">Tek sayfa</a><a href="/board" target="dt_board">Kart</a><a href="/cpu" target="dt_cpu">İşlemci</a><a href="/units" target="dt_units">Birimler</a></span>
+    <span class="nav"><a href="/" title="Üç görünüm tek sayfada">Tek sayfa</a><a href="/board" target="dt_board">Kart</a><a href="/cpu" target="dt_cpu">İşlemci</a><a href="/units" target="dt_units">Birimler</a><a href="/debug" target="dt_debug">Debug</a></span>
     <span id="b-st" class="st">bekleniyor</span>
     <span class="mono" id="b-t"></span><span class="muted mono" id="b-rt"></span>
     <span class="grow"></span>
     <span class="muted">Hız</span>
     <button data-s="0.1">×0.1</button><button data-s="1">×1</button><button data-s="10">×10</button><button data-s="0">en hızlı</button>
     <button id="b-pause">Duraklat</button>
+    <button id="b-dbg" title="Debug: durdur, adım adım ilerle, kesme noktası koy (tek sayfada sol üstte açılır)">Debug</button>
     <button id="b-power" title="Simülatörü kapatıp yeniden başlatır (güç ver/kes)">Güç: yeniden başlat</button>`;
   document.body.prepend(b);
   b.querySelectorAll("button[data-s]").forEach((x) => x.onclick = () => DT.cmd("sim speed " + x.dataset.s));
   b.querySelector("#b-pause").onclick = () => DT.cmd(DT.status === "paused" ? "sim resume" : "sim pause");
   b.querySelector("#b-power").onclick = () => DT.power("restart");
+  b.querySelector("#b-dbg").onclick = () => (DT.toggleDebug ? DT.toggleDebug() : window.open("/debug", "dt_debug", "width=1300,height=900"));
 };
+// Debugger keys (F5 devam, F6 durdur, F7 komut, F10/F11 satır, Shift+F11 çık) reach the debug pane
+// from every pane of the single page; the single page (all.html) sets DT.dbgKey.
+if (DT.embedded && !/\/debug/.test(location.pathname)) {
+  addEventListener("keydown", (e) => {
+    if (!/^F(5|6|7|10|11)$/.test(e.key)) return;
+    try { if (window.parent.DT.dbgKey && window.parent.DT.dbgKey(e)) e.preventDefault(); } catch (x) { /* not ours */ }
+  });
+}
 DT._bar = function () {
   const st = document.getElementById("b-st"); if (!st) return;
-  const names = { running: "çalışıyor", paused: "duraklatıldı", finished: "bitti", stopped: "durdu", waiting: "simülatör bekleniyor" };
+  const names = { running: "çalışıyor", paused: "duraklatıldı", halted: "debug: durdu", finished: "bitti", stopped: "durdu",
+                  waiting: "simülatör bekleniyor" };
   st.textContent = names[DT.status] || DT.status; st.className = "st " + DT.status;
   const h = DT.h || {};
   document.getElementById("b-t").textContent = h.sim_time_s !== undefined ? "t = " + h.sim_time_s.toFixed(3) + " s" : "";
@@ -165,6 +176,7 @@ DT._bar = function () {
     `gerçek zamanın ×${h.rt_factor.toFixed(2)}` + (h.speed ? ` (hedef ×${h.speed})` : " (sınırsız)") : "";
   document.querySelectorAll("#bar button[data-s]").forEach((x) => x.classList.toggle("on", Number(x.dataset.s) === h.speed));
   const p = document.getElementById("b-pause"); if (p) p.textContent = DT.status === "paused" ? "Devam" : "Duraklat";
+  const d = document.getElementById("b-dbg"); if (d) d.classList.toggle("on", !!DT.debugShown || DT.status === "halted");
 };
 
 // ---- tooltip -----------------------------------------------------------------------------

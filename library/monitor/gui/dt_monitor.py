@@ -9,16 +9,20 @@ from this separate process (other CPU cores) and serves the monitor windows to t
   /board  board view (buttons and reset work, LEDs light)
   /cpu    processor view: package pins + the CPU model's monitor tool
   /units  every unit in its own tab (registers, signals, values, serial console, events)
+  /debug  debugger: halt, step, breakpoints, source + disassembly, variables, memory
 
 Python 3.8+ standard library only. Linux, WSL2 and macOS; Windows: see README.
   python3 library/monitor/gui/dt_monitor.py boards/ek_tm4c123gxl.yaml --flash boards/ek_tm4c123gxl/flash_demo
   python3 library/monitor/gui/dt_monitor.py --attach            # only watch an already running simulator
+  python3 library/monitor/gui/dt_monitor.py ... --debug         # start under the debugger (halted at main)
 """
 import argparse
+import glob
 import json
 import mmap
 import os
 import queue
+import re
 import shutil
 import signal
 import struct
@@ -182,6 +186,145 @@ def elf_symbols(path):
         return []
 
 
+def elf_objects(path):
+    """Global and static variables in RAM (OBJECT symbols, 0x20000000-0x3FFFFFFF): [[addr, size, name], ...]."""
+    try:
+        with open(path, "rb") as f:
+            d = f.read()
+        if d[:4] != b"\x7fELF" or d[4] != 1:
+            return []
+        shoff, = struct.unpack_from("<I", d, 0x20)
+        shentsize, shnum = struct.unpack_from("<HH", d, 0x2E)
+        secs = [struct.unpack_from("<IIIIIIIIII", d, shoff + i * shentsize) for i in range(shnum)]
+        out = []
+        for s in secs:
+            if s[1] != 2:
+                continue
+            strtab = secs[s[6]]
+            for o in range(s[4], s[4] + s[5], 16):
+                name, value, size, info = struct.unpack_from("<IIIB", d, o)
+                if (info & 0xF) != 1 or not name or not (0x20000000 <= value < 0x40000000) or not size:
+                    continue
+                nb = d[strtab[4] + name:d.index(b"\0", strtab[4] + name)]
+                out.append([value, size, nb.decode("ascii", "replace")])
+        out.sort()
+        return out
+    except Exception:
+        return []
+
+
+def find_objdump():
+    """A disassembler that knows ARM: the Arm GNU toolchain's objdump, else LLVM's (any version)."""
+    for n in ("arm-none-eabi-objdump",):
+        p = shutil.which(n)
+        if p:
+            return p
+    p = shutil.which("llvm-objdump")
+    if p:
+        return p
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        for c in sorted(glob.glob(os.path.join(d, "llvm-objdump-*")), reverse=True):
+            if os.access(c, os.X_OK):
+                return c
+    return None
+
+
+_LINE_LLVM = re.compile(r"^; (.+):(\d+)$")
+_LINE_GNU = re.compile(r"^(\S.*?):(\d+)(?: \(discriminator \d+\))?$")
+_FUNC = re.compile(r"^([0-9a-fA-F]+) <(.+)>:$")
+_INSN = re.compile(r"^\s+([0-9a-fA-F]+):\s+(.*)$")
+_RAW = re.compile(r"^((?:[0-9a-fA-F]{2} )+|[0-9a-fA-F]{4,8}(?: [0-9a-fA-F]{4})? )\s*")
+
+
+def resolve_source(path, elf):
+    """The source file named in the debug info, also when the ELF was built in another folder:
+    the longest tail of its path found under dijital-ikiz/ or next to the ELF."""
+    if os.path.isfile(path):
+        return path
+    parts = [x for x in re.split(r"[\\/]", path) if x and not x.endswith(":")]
+    for k in range(len(parts)):
+        for base in (ROOT, os.path.dirname(elf)):
+            c = os.path.join(base, *parts[k:])
+            if os.path.isfile(c):
+                return c
+    return None
+
+
+_code_cache = {}
+
+
+def code_listing(elf):
+    """Disassembly with source lines of the flash ELF, for the debugger window (/api/code).
+    insns: [addr, text, file index or -1, line, line_start]; line_start = first instruction of a
+    run of instructions of one source line (what line stepping stops on)."""
+    if not elf:
+        return {"ok": False, "why": "Flash klasöründe .elf yok (yalnız .bin/.hex): kaynak ve sembol gösterilemez."}
+    try:
+        key = (elf, os.path.getmtime(elf))
+    except OSError:
+        return {"ok": False, "why": "ELF okunamadı: " + elf}
+    if key in _code_cache:
+        return _code_cache[key]
+    tool = find_objdump()
+    res = {"ok": False, "elf": elf, "tool": tool, "insns": [], "funcs": [], "files": [], "src": {},
+           "vars": elf_objects(elf)}
+    if not tool:
+        res["why"] = ("Disassembler bulunamadı: arm-none-eabi-objdump ya da llvm-objdump gerekir "
+                      "(Ubuntu: sudo apt install binutils-arm-none-eabi). Kesme noktası sembol adıyla yine konabilir.")
+        _code_cache[key] = res
+        return res
+    try:
+        out = subprocess.run([tool, "-d", "-l", "--no-show-raw-insn", elf], capture_output=True, text=True,
+                             timeout=60).stdout
+    except Exception as e:
+        res["why"] = "%s çalışmadı: %s" % (tool, e)
+        return res
+    files, fidx = [], {}
+    cur_file, cur_line, func = -1, 0, None
+    prev_key = None
+    for ln in out.splitlines():
+        m = _FUNC.match(ln)
+        if m:
+            func = [int(m.group(1), 16), 0, m.group(2)]
+            res["funcs"].append(func)
+            cur_file, cur_line, prev_key = -1, 0, None
+            continue
+        m = _LINE_LLVM.match(ln) or (_LINE_GNU.match(ln) if not ln.startswith((" ", "\t", ";")) else None)
+        if m and not _INSN.match(ln):
+            path = m.group(1)
+            if path not in fidx:
+                fidx[path] = len(files)
+                files.append(path)
+            cur_file, cur_line = fidx[path], int(m.group(2))
+            continue
+        m = _INSN.match(ln)
+        if m and func is not None:
+            a = int(m.group(1), 16)
+            text = m.group(2).replace("\t", " ").strip()
+            text = _RAW.sub("", text, count=1) if text[:1] in "0123456789abcdef" and " " in text else text
+            text = re.sub(r"\s+", " ", text)
+            is_data = text.startswith(".")
+            k = (cur_file, cur_line)
+            start = (not is_data) and cur_file >= 0 and k != prev_key
+            prev_key = k if not is_data else None
+            res["insns"].append([a, text, -1 if is_data else cur_file, cur_line, 1 if start else 0])
+            func[1] = a + 2 - func[0]
+    src = {}
+    shown = []
+    for i, f in enumerate(files):
+        r = resolve_source(f, elf)
+        shown.append(os.path.relpath(r, ROOT) if r and r.startswith(ROOT) else (r or f))
+        if r:
+            try:
+                with open(r, encoding="utf-8", errors="replace") as fh:
+                    src[str(i)] = fh.read().splitlines()
+            except OSError:
+                pass
+    res.update(ok=True, files=shown, src=src)
+    _code_cache[key] = res
+    return res
+
+
 def find_elf(folder):
     try:
         for n in sorted(os.listdir(folder)):
@@ -259,7 +402,8 @@ class Hub:
                     rings = seg.rings()
                     for i, t in rings.items():
                         self.ring_text[i] = (self.ring_text.get(i, "") + t)[-32768:]
-                    st = "finished" if hdr["status"] & 4 else "paused" if hdr["status"] & 2 else "running"
+                    st = ("finished" if hdr["status"] & 4 else "halted" if hdr["status"] & 8
+                          else "paused" if hdr["status"] & 2 else "running")
                     if self.sim is not None and not self.sim.alive() and st != "finished":
                         st = "stopped"
                     self.status = st
@@ -287,16 +431,23 @@ class Hub:
 class SimProcess:
     """The simulator as a child process (restartable = power cycle)."""
 
-    def __init__(self, cmd, cores, log_path, shm_path=None):
+    def __init__(self, cmd, cores, log_path, shm_path=None, debug=False):
         self.shm_path = shm_path
+        self.base_cmd = cmd
         self.cmd = cmd
+        self.debug = debug
         self.cores = cores
         self.log_path = log_path
         self.p = None
         self.log = None
 
-    def start(self):
+    def start(self, debug=None):
+        """(Re)start = power cycle. debug: True starts under the debugger (halted before the first
+        instruction, dt_board_sim --debug-halt), False without, None as last time."""
         self.stop()
+        if debug is not None:
+            self.debug = debug
+        self.cmd = self.base_cmd + (["--debug-halt"] if self.debug else [])
         if self.shm_path and os.path.exists(self.shm_path):
             try:
                 os.remove(self.shm_path)          # the new run creates a new segment (new layout)
@@ -328,12 +479,13 @@ class SimProcess:
             self.log = None
 
     def info(self):
-        return {"cmd": self.cmd, "alive": self.alive(), "log": self.log_path,
+        return {"cmd": self.cmd, "alive": self.alive(), "log": self.log_path, "debug": self.debug,
                 "cores": sorted(self.cores) if self.cores else None}
 
 
 # ---------------------------------------------------------------------------------------------
-PAGES = {"/": "all.html", "/windows": "index.html", "/board": "board.html", "/cpu": "cpu.html", "/units": "units.html"}
+PAGES = {"/": "all.html", "/windows": "index.html", "/board": "board.html", "/cpu": "cpu.html", "/units": "units.html",
+         "/debug": "debug.html"}
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".svg": "image/svg+xml", ".json": "application/json"}
 
@@ -378,6 +530,10 @@ def make_handler(hub):
                         if c["id"] == comp and c.get("plugin"):
                             return self.send_file(c["plugin"])
                 return self.send_body(404, b"no plugin", "text/plain")
+            if p == "/api/code":
+                seg = hub.seg
+                elf = seg.layout.get("elf") if seg else None
+                return self.send_body(200, json.dumps(code_listing(elf)).encode(), "application/json")
             if p == "/api/full":
                 return self.send_body(200, json.dumps(hub.full()).encode(), "application/json")
             if p == "/api/stream":
@@ -401,6 +557,12 @@ def make_handler(hub):
                 act = req.get("action")
                 if act == "off":
                     hub.sim.stop()
+                elif act == "debug":          # start (again) under the debugger
+                    hub.sim.start(debug=True)
+                elif act == "nodebug":        # start (again) without it
+                    hub.sim.start(debug=False)
+                elif act == "mode":           # only choose how the next power cycle starts
+                    hub.sim.debug = bool(req.get("debug"))
                 else:
                     hub.sim.start()
                 return self.send_body(200, b'{"ok":true}', "application/json")
@@ -473,6 +635,8 @@ def main():
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--cores", help="SIM:MON core lists, e.g. 0:1,2,3 (Linux). Default: simulator on core 0")
     ap.add_argument("--rate", type=float, default=30.0, help="window updates per second")
+    ap.add_argument("--debug", action="store_true",
+                    help="start under the debugger: halted before the first instruction, debug pane open (README)")
     ap.add_argument("sim_args", nargs="*", help="extra dt_board_sim options after --")
     a = ap.parse_args()
 
@@ -500,7 +664,8 @@ def main():
         if a.speed is not None:
             cmd += ["--speed", str(a.speed)]
         cmd += a.sim_args
-        sim = SimProcess(cmd, sim_cores, os.path.join(os.path.dirname(shm_path), "dt_monitor_" + bname + ".log"), shm_path)
+        sim = SimProcess(cmd, sim_cores, os.path.join(os.path.dirname(shm_path), "dt_monitor_" + bname + ".log"), shm_path,
+                         debug=a.debug)
         sim.start()
         print("[dt_monitor] simulator:", " ".join(cmd))
         print("[dt_monitor] simulator log:", sim.log_path)
@@ -510,7 +675,8 @@ def main():
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(hub))
     srv.daemon_threads = True
     url = "http://%s:%d/" % ("localhost" if a.host in ("127.0.0.1", "0.0.0.0") else a.host, a.port)
-    print("[dt_monitor] monitor (single page):", url, " separate windows: board:", url + "board", " cpu:", url + "cpu", " units:", url + "units")
+    print("[dt_monitor] monitor (single page):", url, " separate windows: board:", url + "board", " cpu:", url + "cpu",
+          " units:", url + "units", " debug:", url + "debug")
     if sim_cores:
         print("[dt_monitor] cores: simulator", sorted(sim_cores), "monitor", sorted(mon_cores))
     if not a.no_browser:

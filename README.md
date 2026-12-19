@@ -95,7 +95,46 @@ vermeyin (`flash/` klasörü kullanılır).
 
 Hız: `--speed 0` en hızlı, `--speed 1` gerçek zaman (varsayılan, pencereden de değişir). Yalnız
 emülatör, pencere olmadan: `build/sim/dt_board_sim boards/ek_tm4c123gxl.yaml --monitor auto`.
-Sınama: `(cd build/sim && ctest)` (`monitor` testi izlemeyi uçtan uca dener).
+Sınama: `(cd build/sim && ctest)` (`monitor` testi izlemeyi ve debug'ı uçtan uca dener).
+
+### Debug (kodda adım adım ilerleme)
+
+Debug ile başlatmak (işlemci ilk komutta durur, sonra `main`'in başına kadar koşar ve orada bekler):
+
+```sh
+python3 library/monitor/gui/dt_monitor.py boards/ek_tm4c123gxl.yaml --flash boards/ek_tm4c123gxl/flash_demo --debug
+```
+
+Normal başlattıysanız da olur: üst çubuktaki **Debug** düğmesi tek sayfada sol üste debug bölmesini açar
+(işlemci bölmesi sol alta geçer), ayrı pencerelerde `/debug` penceresini açar. Bölmedeki **⏻ Debug başlat**
+programı baştan başlatır ve `main`'de durdurur; çalışan programı yeniden başlatmadan durdurmak için
+**⏸ Durdur** yeter.
+
+| Düğme | Kısayol | Ne yapar |
+|---|---|---|
+| ⏸ Durdur | F6 | İşlemciyi o anda, bir sonraki komuttan önce durdurur (WFI'da uyurken de). Tüm simülasyon donar: zaman ilerlemez, çevre birimleri bekler |
+| ▶ Devam | F5 | Kaldığı yerden çalıştırır |
+| Satır ↷ | F10 | Bir kaynak satırı yürütür, çağrılan fonksiyonların içine girmez |
+| Satır ↓ | F11 | Bir kaynak satırı yürütür, çağrılan fonksiyona girer |
+| Çık ↑ | Shift+F11 | İçinde bulunulan fonksiyon (ya da kesme işleyicisi) dönene kadar yürütür |
+| Komut › | F7 | Tek makine komutu yürütür |
+
+* **Kesme noktası**: kodda satırın solundaki boşluğa tıklayın, ya da sağdaki kutuya `main`, `SysTick_Handler`,
+  `0x32c` veya `demo.c:120` yazıp **Ekle** (en çok 16). Program oraya gelince durur.
+* **kesmeleri atla** (varsayılan açık): adım sırasında gelen kesmelerin işleyicisi adımın içinde çalışır,
+  adım işleyicide durmaz. Bir işleyicinin içini izlemek için işleyiciye kesme noktası koyun.
+* Durduğunda bütün izleme bölmeleri o anki durumu gösterir: İşlemci (register'lar, PC, NVIC, yığınlar),
+  Kart (LED'ler, pinler), Birimler (register'lar, sinyaller). Debug bölmesinde ayrıca global/static
+  **değişkenler** (her duruşta okunur, değişenler sarı) ve **bellek** görünümü var.
+* Kod görünümü kaynak satırlarını ve altında makine komutlarını gösterir (**komutlar** kutusuyla gizlenir).
+  Bunun için flash klasöründe `.elf` olmalı ve `arm-none-eabi-objdump` (Ubuntu:
+  `sudo apt install binutils-arm-none-eabi`) ya da `llvm-objdump` kurulu olmalı. İkisi de yoksa kesme
+  noktası yine fonksiyon adıyla konur, adımlar ve izleme çalışır, yalnız kod listesi görünmez.
+* Demo `-O2` ile derlendiği için satır adımları satırlar arasında ileri geri sekebilir (derleyici satırları
+  karıştırır); `-Og` ile derlenmiş bir yazılımda adımlar kaynakla birebir gider.
+* **Debug bitir**: kesme noktalarını kaldırır, programı devam ettirir; sonraki **Güç: yeniden başlat** debug'sız
+  açılır. Durdurulmuşken basılan kart düğmeleri devam edince etkili olur.
+* Debug kapalıyken emülatöre maliyeti yoktur (test yazılımı: 4.98 s'ye karşı 5.05 s, ölçüm gürültüsü içinde).
 
 ## Dosyalar
 

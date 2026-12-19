@@ -435,7 +435,7 @@ void Monitor::sample() {
   h.rt_factor = rt_factor_;
   h.speed = speed_;
   h.sample_count = ++samples_;
-  h.status = kRunning | (paused_ ? static_cast<uint32_t>(kPaused) : 0u);
+  h.status = kRunning | (paused_ ? static_cast<uint32_t>(kPaused) : 0u) | (halted_ ? static_cast<uint32_t>(kHalted) : 0u);
   const auto t1 = clock::now();
   sample_ns_ += static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count());
   h.monitor_ns = sample_ns_;
@@ -468,7 +468,7 @@ void Monitor::exec(const std::string& line) {
     else if (what == "speed" && !args.empty()) {
       speed_ = std::stod(args[0]);
       pace_wall0_ = clock::now(); pace_sim0_ = sc_time_stamp().to_seconds();
-    } else if (what == "stop") { paused_ = false; sc_stop(); }
+    } else if (what == "stop") { paused_ = false; stopping_ = true; sc_stop(); }
     else throw std::runtime_error("unknown sim command");
     sample();
     return;
@@ -479,6 +479,22 @@ void Monitor::exec(const std::string& line) {
   if (a == c->second.end()) throw std::runtime_error("'" + who + "' has no action '" + what + "'");
   std::cerr << "[monitor] " << sc_time_stamp().to_seconds() << " s: " << line << "\n";
   a->second(args);
+}
+
+void Monitor::hold(const std::function<bool()>& cond) {
+  if (!ready_) return;           // no shared memory yet: the caller falls back to waiting in SystemC
+  halted_ = true;
+  paused_ = false;               // a debug halt replaces a pause
+  sample();
+  while (cond() && !stopping_) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    commands();
+    if (clock::now() - last_sample_ >= std::chrono::duration<double>(1.0 / sample_hz_)) sample();
+  }
+  halted_ = false;
+  pace_wall0_ = clock::now();    // do not try to catch up the time spent halted
+  pace_sim0_ = sc_time_stamp().to_seconds();
+  sample();
 }
 
 void Monitor::finish() {

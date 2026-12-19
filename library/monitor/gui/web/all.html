@@ -16,10 +16,18 @@
   .pane > header .grow { flex:1; }
   .pane > header button { padding:1px 7px; font-size:12px; }
   .pane iframe { flex:1; width:100%; border:0; background:var(--bg); }
-  #p-cpu { grid-area: cpu; } #p-board { grid-area: board; } #p-units { grid-area: units; }
+  #p-cpu { grid-area: cpu; } #p-board { grid-area: board; } #p-units { grid-area: units; } #p-debug { grid-area: dbg; display:none; }
+  /* Debug open: debug pane top left, processor bottom left (both quarters; "Büyüt" enlarges either) */
+  body.dbg #grid { grid-template-areas: "dbg board" "cpu units"; }
+  body.dbg #p-debug { display:flex; }
 </style></head>
 <body>
 <div id="grid">
+  <section class="pane" id="p-debug" data-src="/debug"><header><b>Debug</b><span class="grow"></span>
+    <button class="max-b" title="Bu sayfada büyüt / eski boyutuna getir">Büyüt</button>
+    <button class="win-b" title="Bu görünümü ayrı bir pencerede açar">Ayrı pencere ↗</button>
+    <button class="hide-b" title="Debug bölmesini kapatır (üst çubuktaki Debug ile yeniden açılır)">Kapat</button></header>
+    <iframe title="Debug"></iframe></section>
   <section class="pane" id="p-cpu" data-src="/cpu"><header><b>İşlemci</b><span class="grow"></span>
     <button class="max-b" title="Bu sayfada büyüt / eski boyutuna getir">Büyüt</button>
     <button class="win-b" title="Bu görünümü ayrı bir pencerede açar">Ayrı pencere ↗</button></header>
@@ -38,7 +46,7 @@
 // /units) opened with ?embed: they share this page's data stream (DT.subscribe in common.js).
 DT.bar("Dijital ikiz");
 const WIN = { "/cpu": ["dt_cpu", "width=1250,height=900"], "/board": ["dt_board", "width=760,height=900"],
-              "/units": ["dt_units", "width=1100,height=900"] };
+              "/units": ["dt_units", "width=1100,height=900"], "/debug": ["dt_debug", "width=1300,height=900"] };
 document.querySelectorAll(".pane").forEach((p) => {
   const src = p.dataset.src;
   p.querySelector(".win-b").onclick = () => window.open(src, WIN[src][0], WIN[src][1]);
@@ -50,5 +58,26 @@ document.querySelectorAll(".pane").forEach((p) => {
     e.target.textContent = on ? "Küçült" : "Büyüt";
   };
 });
-DT.connect();
+// Debug pane: hidden until asked for (top bar "Debug"), the simulator was started under the
+// debugger, or the processor halts. Its iframe loads on first show.
+const dbgPane = document.getElementById("p-debug");
+function setDebug(on) {
+  DT.debugShown = on;
+  document.body.classList.toggle("dbg", on);
+  const f = dbgPane.querySelector("iframe");
+  if (on && !f.getAttribute("src")) f.src = "/debug?embed=1";
+  if (!on && dbgPane.classList.contains("max")) dbgPane.querySelector(".max-b").click();
+  DT._bar();
+}
+DT.toggleDebug = () => setDebug(!DT.debugShown);
+dbgPane.querySelector(".hide-b").onclick = () => setDebug(false);
+DT.dbgKey = (e) => {
+  const w = dbgPane.querySelector("iframe").contentWindow;
+  if (!DT.debugShown) { if (e.key === "F6") setDebug(true); return false; }
+  try { return w.DBG ? w.DBG.key(e) : false; } catch (x) { return false; }
+};
+addEventListener("keydown", (e) => { if (/^F(5|6|7|10|11)$/.test(e.key) && DT.dbgKey(e)) e.preventDefault(); });
+let lastSt = null;
+DT.connect(() => { if (DT.sim && DT.sim.debug && !DT.debugShown) setDebug(true); },
+           () => { if (DT.status === "halted" && lastSt !== "halted" && !DT.debugShown) setDebug(true); lastSt = DT.status; });
 </script></body></html>
