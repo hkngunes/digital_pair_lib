@@ -1,9 +1,25 @@
-# Dijital ikiz: EK-TM4C123GXL'i çalıştırma
+# Dijital ikiz: EK-TM4C123GXL LaunchPad'i bilgisayarda çalıştırma
 
-Kartın gerçek binary'si değiştirilmeden bilgisayarda çalışır. Kart, `boards/ek_tm4c123gxl.yaml`
-dosyasında kütüphanedeki modellerden kurulur; binary kartın flash klasöründen okunur.
+Bu proje TI EK-TM4C123GXL kartını bilgisayarda taklit eder. Karta yüklediğiniz program dosyasının
+(`.elf`, `.bin`, `.hex`) aynısı, hiç değiştirilmeden burada çalışır: LED'ler yanar, düğmelere
+basabilirsiniz, seri porttan yazı gelir, kodda adım adım ilerleyebilirsiniz.
 
-## 1. Kurulum (Ubuntu 24.04)
+**Neyin ne olduğu, nasıl bağlandığı, nasıl değiştirileceği ve terimler sözlüğü: [KILAVUZ.md](KILAVUZ.md).**
+Bu sayfa yalnız kurulum ve çalıştırma içindir.
+
+Kısaca üç parça var:
+
+| Parça | Nerede | Ne işe yarar |
+|---|---|---|
+| Kart dosyası | `boards/ek_tm4c123gxl.yaml` | Kartta hangi parçaların olduğunu ve birbirine nasıl bağlandığını yazan metin dosyası |
+| Flash klasörü | `boards/ek_tm4c123gxl/flash/` | Karta "yüklenmiş" program. Programı değiştirmek için bu klasördeki dosyayı değiştirirsiniz |
+| Kütüphane | `library/` | Parçaların (işlemci, GPIO, UART, LED, düğme ...) modelleri ve çalıştıran programlar |
+
+Bütün komutlar `dijital-ikiz/` klasöründe çalıştırılır.
+
+## 1. Kurulum (bir kez)
+
+Windows'ta WSL2 içindeki Ubuntu 24.04'te, ya da doğrudan Ubuntu'da:
 
 ```sh
 sudo apt install libsystemc-dev libyaml-cpp-dev cmake g++ python3-yaml python3-jsonschema
@@ -11,143 +27,135 @@ cmake -S library/sim -B build/sim -DCMAKE_BUILD_TYPE=Release
 cmake --build build/sim -j
 ```
 
-## 2. Binary'yi koyun
+Debug'da kaynak kodu görmek için ayrıca `sudo apt install binutils-arm-none-eabi`.
 
-Flash klasörüne tek bir `.elf`, `.bin` ya da `.hex` koyun (şu an test yazılımı orada):
+WSL2 notu: projeyi Windows diskinde değil WSL'in kendi klasöründe tutun (ör. `~/dijital-ikiz`);
+`/mnt/c/...` üzerinden derlemek çok yavaştır. WSL2'nin ilk kurulumu: PowerShell'i yönetici olarak
+açıp `wsl --install -d Ubuntu-24.04`.
+
+## 2. Demoyu tarayıcıda çalıştırma
 
 ```sh
-cp firmware/tm4c123gxl-tests/out/tm4c123gxl_tests.elf boards/ek_tm4c123gxl/flash/
+python3 library/monitor/gui/dt_monitor.py boards/ek_tm4c123gxl.yaml --flash boards/ek_tm4c123gxl/flash_demo --no-browser
 ```
 
-Flash ve EEPROM içeriği `boards/ek_tm4c123gxl/flash/.dt_state/` altında korunur (kartın
-belleği gibi). Sıfırdan başlamak için bu klasörü silin.
+Sonra Windows'taki tarayıcıda **http://localhost:8765** adresini açın (Ubuntu masaüstündeyseniz
+`--no-browser` yazmayın, tarayıcı kendisi açılır). Kapatmak için terminalde Ctrl+C.
 
-## 3. Çalıştırın
+Sayfada dört bölme var:
+
+| Bölme | Ne gösterir |
+|---|---|
+| İşlemci (sol) | Çipin bacakları ve işlemcinin içi: register'lar, program sayacı, kesmeler |
+| Kart (sağ üst) | Kartın çizimi: SW1, SW2, RESET düğmelerine tıklayabilirsiniz, RGB LED yanar. Altta **seri konsol**: programın yazdıkları görünür, sizin yazdıklarınız karta gider |
+| Birimler (sağ alt) | Çipin her biriminin (GPIO, UART, zamanlayıcı ...) register'ları ve sinyalleri |
+| Debug (üst çubuktaki **Debug** düğmesiyle açılır) | Programı durdurma, adım adım ilerleme, kesme noktaları |
+
+Her bölmenin başlığındaki **Büyüt** bölmeyi sayfa boyu yapar, **Ayrı pencere ↗** ayrı pencerede açar.
+Üst çubuktaki hız, duraklatma ve **Güç: yeniden başlat** düğmeleri bütün kart içindir.
+
+Demo programı ne yapar: SW1 modu değiştirir (renk döngüsü, yavaş yanıp sönen "nefes", düğme modu),
+SW2 yanıp sönme hızını değiştirir, RESET programı baştan başlatır. Seri konsola `h` yazınca komut
+listesi gelir: `1/2/3` mod, `r` yeniden başlatma, `x` bilerek hata (HardFault) oluşturma.
+
+## 3. Test yazılımını çalıştırma
+
+Test yazılımı çipin her birimini dener ve sonuçları seri porta yazar. Kart dosyasının varsayılan
+flash klasöründe zaten o vardır, bu yüzden `--flash` vermeye gerek yok.
+
+Tarayıcıda izlemek için:
+
+```sh
+python3 library/monitor/gui/dt_monitor.py boards/ek_tm4c123gxl.yaml --no-browser
+```
+
+Pencere olmadan, yalnız terminalde (sonuç `END` satırıyla biter):
 
 ```sh
 build/sim/dt_board_sim boards/ek_tm4c123gxl.yaml --press-on-prompt --uart-log emu.log
 ```
 
-UART0 (kartın USB sanal COM portu) ekrana yazılır; test yazılımı `END` yazınca simülasyon durur.
-`--press-on-prompt`, yazılım "PROMPT press SW1" dediğinde düğmeye basar. Terminalden konuşmak için
-`--set icdi.mode=tcp --set icdi.realtime=true --no-stop` ve başka bir pencerede `nc 127.0.0.1 5000`.
-
-Kart logunu karşılaştırma:
+`--press-on-prompt`: program "SW1'e bas" diye beklediğinde düğmeye sizin yerinize basar.
+`--uart-log emu.log`: seri port çıktısını dosyaya da yazar. Gerçek karttan aldığınız logla karşılaştırmak için:
 
 ```sh
 python3 firmware/tm4c123gxl-tests/tools/compare_logs.py kart.log emu.log
 ```
 
-## 4. Kart dosyasını değiştirmek
+Kurulumun doğru çalıştığını sınamak için: `(cd build/sim && ctest)`.
 
-Önce doğrulayın, sonra çalıştırın:
+## 4. Kendi programınızı çalıştırma
 
-```sh
-python3 library/common/tools/validate_board.py boards/ek_tm4c123gxl.yaml
-build/sim/dt_board_sim boards/ek_tm4c123gxl.yaml --list-ports      # bağlanabilir portlar
-```
-
-Örnek: kablolu testler için kart dosyasının sonundaki iki satırın başındaki `#` işaretini kaldırın
-(`gpioe.pad[1]` - `gpioc.pad[5]`, `gpioe.pad[2]` - `gpioc.pad[6]`).
-
-## 5. Canlı izleme (kendi bilgisayarınızda)
-
-Emülatör kendi sürecinde, izleme ayrı süreçte (başka çekirdeklerde) çalışır; pencereler tarayıcıda
-açılır. Ayrıntı: `library/monitor/README.md`.
-
-**Linux (Ubuntu 24.04, denendi)** — bölüm 1'deki derlemeden sonra:
+Programınızı (TM4C123GH6PM için derlenmiş `.elf`, `.out` ya da `.bin`) yeni bir klasöre koyun ve
+`--flash` ile o klasörü verin. Klasörde tek program dosyası olsun.
 
 ```sh
-python3 library/monitor/gui/dt_monitor.py boards/ek_tm4c123gxl.yaml --flash boards/ek_tm4c123gxl/flash_demo
+mkdir -p boards/ek_tm4c123gxl/flash_benim
+cp ~/projem/Debug/projem.out boards/ek_tm4c123gxl/flash_benim/
+python3 library/monitor/gui/dt_monitor.py boards/ek_tm4c123gxl.yaml --flash boards/ek_tm4c123gxl/flash_benim --no-browser
 ```
 
-Tarayıcı `http://localhost:8765` ile açılır ve üç görünüm **tek sayfada** gelir:
+İkiz, programın flash'a ve EEPROM'a yazdıklarını flash klasöründeki `.dt_state/` alt klasöründe
+saklar; gerçek kart gibi kapatıp açınca kaybolmaz. Tamamen sıfırdan başlatmak için `.dt_state/`
+klasörünü silin.
 
-| Yer | Görünüm |
-|---|---|
-| Sol yarı | İşlemci: paket bacakları + CPU monitör aracı |
-| Sağ üst çeyrek | Kart: kartın görseli, düğmeler, LED'ler, seri konsol |
-| Sağ alt çeyrek | Birimler: üstte grup sekmeleri (Sistem, GPIO, UART ...), altında o grubun birim sekmeleri; yalnız seçilen birim gösterilir |
+## 5. Debug: programda adım adım ilerleme
 
-Her bölmenin başlığında **Büyüt** (bölmeyi sayfayı kaplayacak kadar büyütür, tekrar basınca eski
-yerine döner) ve **Ayrı pencere ↗** (o görünümü kendi penceresinde açar) düğmeleri var. Üç görünümü
-ayrı pencerelerde açmak için `http://localhost:8765/windows` ("Üçünü de aç") ya da doğrudan
-`/cpu`, `/board`, `/units`. Üst çubuktaki hız, duraklatma ve güç düğmeleri tek sayfada üç görünüm için
-ortaktır. Kapatmak için terminalde Ctrl+C.
-
-**Windows (WSL2 ile; WSL2'nin kendisi bu ortamda denenmedi, içindeki Ubuntu adımları Linux ile aynı)**
-
-1. PowerShell (yönetici): `wsl --install -d Ubuntu-24.04`, sonra Ubuntu penceresini açın.
-2. Ubuntu içinde: `sudo apt install libsystemc-dev libyaml-cpp-dev cmake g++ python3-yaml python3-jsonschema`
-3. `dijital-ikiz` klasörünü WSL içine kopyalayın (ör. `cp -r /mnt/c/Users/<siz>/dijital-ikiz ~/`;
-   `/mnt/c` üzerinden derlemek yavaştır), bölüm 1'deki iki `cmake` satırını çalıştırın.
-4. `python3 library/monitor/gui/dt_monitor.py boards/ek_tm4c123gxl.yaml --flash boards/ek_tm4c123gxl/flash_demo --no-browser`
-5. Windows'taki tarayıcıda `http://localhost:8765` açın (tek sayfa; ayrı pencereler `/windows`).
-
-Doğrudan Windows (WSL'siz) derleme bugün desteklenmiyor: ICDI'nin TCP/pty köprüsü POSIX soketleri
-kullanıyor. macOS (`brew install systemc yaml-cpp cmake`) denenmedi.
-
-**Demo yazılımı** (`firmware/tm4c123gxl-demo`, derlenmiş hali `boards/ek_tm4c123gxl/flash_demo/`):
-SW1 mod değiştirir (renk döngüsü, PWM ile "nefes", düğmeler), SW2 yanıp sönme süresini değiştirir,
-RESET baştan başlatır (konsolda "Reset nedeni: EXT"). Konsoldan: `h` yardım, `1/2/3` mod, `r` yazılım
-reseti, `x` bilerek HardFault (CPU aracında görmek için). Test yazılımını izlemek için `--flash`
-vermeyin (`flash/` klasörü kullanılır).
-
-Hız: `--speed 0` en hızlı, `--speed 1` gerçek zaman (varsayılan, pencereden de değişir). Yalnız
-emülatör, pencere olmadan: `build/sim/dt_board_sim boards/ek_tm4c123gxl.yaml --monitor auto`.
-Sınama: `(cd build/sim && ctest)` (`monitor` testi izlemeyi ve debug'ı uçtan uca dener).
-
-### Debug (kodda adım adım ilerleme)
-
-Debug ile başlatmak (işlemci ilk komutta durur, sonra `main`'in başına kadar koşar ve orada bekler):
-
-```sh
-python3 library/monitor/gui/dt_monitor.py boards/ek_tm4c123gxl.yaml --flash boards/ek_tm4c123gxl/flash_demo --debug
-```
-
-Normal başlattıysanız da olur: üst çubuktaki **Debug** düğmesi tek sayfada sol üste debug bölmesini açar
-(işlemci bölmesi sol alta geçer), ayrı pencerelerde `/debug` penceresini açar. Bölmedeki **⏻ Debug başlat**
-programı baştan başlatır ve `main`'de durdurur; çalışan programı yeniden başlatmadan durdurmak için
-**⏸ Durdur** yeter.
+Debug ile başlatmak için 2. bölümdeki komutun sonuna `--debug` ekleyin: program `main` fonksiyonunun
+başında durur. Normal başlattıysanız üst çubuktaki **Debug** düğmesi de debug bölmesini açar; oradaki
+**⏻ Debug başlat** programı baştan başlatıp `main`'de durdurur.
 
 | Düğme | Kısayol | Ne yapar |
 |---|---|---|
-| ⏸ Durdur | F6 | İşlemciyi o anda, bir sonraki komuttan önce durdurur (WFI'da uyurken de). Tüm simülasyon donar: zaman ilerlemez, çevre birimleri bekler |
-| ▶ Devam | F5 | Kaldığı yerden çalıştırır |
-| Satır ↷ | F10 | Bir kaynak satırı yürütür, çağrılan fonksiyonların içine girmez |
-| Satır ↓ | F11 | Bir kaynak satırı yürütür, çağrılan fonksiyona girer |
-| Çık ↑ | Shift+F11 | İçinde bulunulan fonksiyon (ya da kesme işleyicisi) dönene kadar yürütür |
-| Komut › | F7 | Tek makine komutu yürütür |
+| ⏸ Durdur | F6 | Programı o anda durdurur. Bütün kart donar: zaman ilerlemez, zamanlayıcılar saymaz |
+| ▶ Devam | F5 | Kaldığı yerden devam ettirir |
+| Satır ↷ | F10 | Bir kaynak satırı ilerler; çağrılan fonksiyonun içine girmez |
+| Satır ↓ | F11 | Bir kaynak satırı ilerler; çağrılan fonksiyonun içine girer |
+| Çık ↑ | Shift+F11 | İçinde bulunulan fonksiyon bitene kadar ilerler |
+| Komut › | F7 | Tek makine komutu ilerler |
 
-* **Kesme noktası**: kodda satırın solundaki boşluğa tıklayın, ya da sağdaki kutuya `main`, `SysTick_Handler`,
-  `0x32c` veya `demo.c:120` yazıp **Ekle** (en çok 16). Program oraya gelince durur.
-* **kesmeleri atla** (varsayılan açık): adım sırasında gelen kesmelerin işleyicisi adımın içinde çalışır,
-  adım işleyicide durmaz. Bir işleyicinin içini izlemek için işleyiciye kesme noktası koyun.
-* Durduğunda bütün izleme bölmeleri o anki durumu gösterir: İşlemci (register'lar, PC, NVIC, yığınlar),
-  Kart (LED'ler, pinler), Birimler (register'lar, sinyaller). Debug bölmesinde ayrıca global/static
-  **değişkenler** (her duruşta okunur, değişenler sarı) ve **bellek** görünümü var.
-* Kod görünümü kaynak satırlarını ve altında makine komutlarını gösterir (**komutlar** kutusuyla gizlenir).
-  Bunun için flash klasöründe `.elf` olmalı ve `arm-none-eabi-objdump` (Ubuntu:
-  `sudo apt install binutils-arm-none-eabi`) ya da `llvm-objdump` kurulu olmalı. İkisi de yoksa kesme
-  noktası yine fonksiyon adıyla konur, adımlar ve izleme çalışır, yalnız kod listesi görünmez.
-* Demo `-O2` ile derlendiği için satır adımları satırlar arasında ileri geri sekebilir (derleyici satırları
-  karıştırır); `-Og` ile derlenmiş bir yazılımda adımlar kaynakla birebir gider.
-* **Debug bitir**: kesme noktalarını kaldırır, programı devam ettirir; sonraki **Güç: yeniden başlat** debug'sız
-  açılır. Durdurulmuşken basılan kart düğmeleri devam edince etkili olur.
-* Debug kapalıyken emülatöre maliyeti yoktur (test yazılımı: 4.98 s'ye karşı 5.05 s, ölçüm gürültüsü içinde).
+* **Kesme noktası** (programın gelince durduğu yer): kodda satırın solundaki boşluğa tıklayın ya da
+  kutuya `main`, `demo.c:120` veya `0x32c` yazıp **Ekle**. En çok 16 tane.
+* **kesmeleri atla** kutusu açıkken (varsayılan), adım atarken gelen kesmeler adımın içinde çalışıp
+  biter; adım kesme fonksiyonunda durmaz. Kesme fonksiyonunun içini izlemek için ona kesme noktası koyun.
+* Program durduğunda bütün bölmeler o anki durumu gösterir. Debug bölmesinde ayrıca değişkenler
+  (değişenler sarı) ve bellek görünümü var.
+* Kaynak kodun görünmesi için flash klasöründe `.elf` (ya da `.out`) olmalı ve `binutils-arm-none-eabi`
+  kurulu olmalı. Yoksa kesme noktaları ve adımlar yine çalışır, yalnız kod listesi görünmez.
+* Demo `-O2` ile derlendiği için satır adımları ileri geri sekebilir (derleyici satırların sırasını
+  değiştirir). `-Og` ile derlenmiş programda adımlar kaynakla birebir gider.
+* **Debug bitir** kesme noktalarını kaldırıp programı devam ettirir.
 
-## Dosyalar
+## 6. Kartı değiştirmek
 
-| Yol | İçerik |
+Kartı değiştirmek, `boards/ek_tm4c123gxl.yaml` metin dosyasını açıp satır eklemek, silmek ya da bir
+değeri değiştirmek demektir; kod derlemek gerekmez. Örnek: kartta PE1-PC5 ve PE2-PC6 arasına kablo
+takmanın karşılığı, dosyanın sonuna doğru şu iki satırın başındaki `# ` işaretini silmektir:
+
+```yaml
+  # - { from: "gpioe.pad[1]", to: "gpioc.pad[5]" }
+  # - { from: "gpioe.pad[2]", to: "gpioc.pad[6]" }
+```
+
+Her değişiklikten sonra dosyayı denetleyin; hata varsa hangi satırda olduğunu söyler:
+
+```sh
+python3 library/common/tools/validate_board.py boards/ek_tm4c123gxl.yaml
+```
+
+Ayar değiştirme, yeni LED ekleme gibi başka örnekler: [KILAVUZ.md bölüm 7](KILAVUZ.md#7-değiştirme-tarifleri).
+
+## Belgeler
+
+| Belge | İçerik |
 |---|---|
-| `boards/ek_tm4c123gxl.yaml` | Kart dosyası (doğrulandı) |
-| `boards/ek_tm4c123gxl.monitor.yaml` | Kartın canlı izleme dosyası (kart görünümü, işlemci, sekmeler) |
-| `boards/ek_tm4c123gxl/flash_demo/` | Canlı izleme demosunun binary'si |
-| `boards/ek_tm4c123gxl.kesif.md` | Keşif raporu: kanıtlar, açık sorular, emülatör sonuçları |
-| `boards/ek_tm4c123gxl/logs/` | Test yazılımının emülatör logları (ana, tam, reset, kablolu) |
-| `library/sim/` | `dt_board_sim` ve kart dosyası biçimi (README) |
-| `library/monitor/` | Canlı izleme: emülatör tarafı, izleme süreci, pencereler (README) |
-| `library/common/` | Ortak arayüzler, manifest ve kart şemaları, doğrulayıcılar |
-| `firmware/tm4c123gxl-tests/` | Karta ve ikize yüklenen test yazılımı |
-| `firmware/tm4c123gxl-demo/` | Canlı izleme demosu (LED, düğme, PWM, UART) |
-| `kart-kesif-rehberi.md` | Başka bir kart için kart dosyası çıkarma rehberi (geri bildirim: `kart-kesif-rehberi-geribildirim.md`) |
+| [KILAVUZ.md](KILAVUZ.md) | Mimari, parçalar, klasör haritası, değiştirme tarifleri, sözlük |
+| `library/sim/README.md` | `dt_board_sim` seçenekleri ve kart dosyası biçiminin teknik ayrıntısı |
+| `library/monitor/README.md` | Canlı izlemenin ve debug'ın iç yapısı |
+| `firmware/tm4c123gxl-tests/README.md` | Test yazılımı: derleme, gerçek karta yükleme, log karşılaştırma |
+| `boards/ek_tm4c123gxl.kesif.md` | Kart dosyası çıkarılırken bulunan kanıtlar ve açık sorular |
+| `kart-kesif-rehberi.md` | Başka bir kart için kart dosyası çıkarma rehberi |
+| `library/<birim>/README.md` | Her birimin ne yaptığı ve varsayımları |
+
+Desteklenen ortam: Ubuntu 24.04 ve WSL2 içindeki Ubuntu. Doğrudan Windows (WSL'siz) bugün
+çalışmıyor; macOS denenmedi.
