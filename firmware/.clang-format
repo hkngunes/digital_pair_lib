@@ -1,0 +1,28 @@
+# Code style of the firmware sources (clang-format -i src/*.c): one statement per line,
+# 4-space indentation, braces on every if/for/while body, so the debug window's source view
+# reads like the file and each line maps to one statement.
+BasedOnStyle: LLVM
+Language: Cpp
+IndentWidth: 4
+ContinuationIndentWidth: 4
+ColumnLimit: 110
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Empty
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortEnumsOnASingleLine: false
+InsertBraces: true
+IndentCaseLabels: true
+ReflowComments: false
+SortIncludes: Never
+Cpp11BracedListStyle: false
+PointerAlignment: Right
+AlignTrailingComments: true
+AlignConsecutiveMacros: Consecutive
+SpacesBeforeTrailingComments: 2
+SeparateDefinitionBlocks: Always
+BreakStringLiterals: false

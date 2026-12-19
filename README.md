@@ -130,6 +130,25 @@ başında durur. Normal başlattıysanız üst çubuktaki **Debug** düğmesi de
   değiştirir). `-Og` ile derlenmiş programda adımlar kaynakla birebir gider.
 * **Debug bitir** kesme noktalarını kaldırıp programı devam ettirir.
 
+Kod görünümü:
+
+* **kaynak sırası** (varsayılan): kaynak dosya baştan sona, yazıldığı gibi görünür (yorumlar, boş
+  satırlar, girintiler, renklendirme). Komut üreten satırların numarası daha parlaktır; makine komutları
+  o satırın altında, daha küçük yazıyla ve koyu bir bantta durur. Komutlar arasındaki kesik çizgi,
+  derleyicinin o satırın kodunu başka bir yere taşıdığını gösterir; `‹ad›` etiketi bir satırın kodu
+  birden çok fonksiyondaysa (satır içine alınmış fonksiyonlar) hangisinde olduğunu söyler. Başlık
+  dosyalarından (`.h`) yalnız komut üreten satırlar gösterilir. Kaynağı olmayan kod (kütüphane,
+  vektör tablosu) en altta adres sırasıyla durur.
+* **adres sırası**: komutlar bellekteki sırasıyla, her komut grubunun üstünde kaynak satırı (eski görünüm).
+* **komutlar** kutusu makine komutlarını gizler ya da gösterir.
+* **A− / A+** kod yazısını 9 ile 24 px arasında küçültür ya da büyütür (varsayılan 14 px). **komut** seçimi
+  makine komutlarının yazısını koda göre ayarlar (varsayılan %70; %50 kodun yarısıdır). Komutlar kod
+  yazısıyla birlikte büyür. Bu ayarları tarayıcı hatırlar.
+* Kaynakların yazım düzeni `firmware/.clang-format` dosyasındadır (her satırda tek komut, 4 boşluk
+  girinti, her `if`/`for`/`while` gövdesi süslü parantezli). Kendi kodunuzu aynı düzene getirmek için:
+  `clang-format -i firmware/tm4c123gxl-demo/src/demo.c`. Satır başına tek komut, satır adımını da
+  anlamlı kılar: her adım tek bir işi yürütür.
+
 ## 6. Kartı değiştirmek
 
 Kartı değiştirmek, `boards/ek_tm4c123gxl.yaml` metin dosyasını açıp satır eklemek, silmek ya da bir

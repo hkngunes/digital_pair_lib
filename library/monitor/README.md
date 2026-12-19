@@ -126,6 +126,16 @@ sol üstte açılan bölme aynı sayfanın `?embed` halidir.
   aralığıyla `step_range ... over`. Satır bilgisi `dt_monitor.py`'nin `/api/code`'undan gelir:
   `objdump -d -l` çıktısı, kaynak dosyaları (ELF başka klasörde derlendiyse yolun sonu `dijital-ikiz/`
   altında aranır) ve RAM'deki OBJECT sembolleri (değişkenler).
+* **Kod görünümü** (`debug.html` `renderSrc` / `renderAddr`): "kaynak sırası"nda her kaynak dosyası baştan
+  sona çizilir ve `insns` dizisi `(dosya, satır)` anahtarıyla satırlara dağıtılır; bir satırın komutları
+  adres sırasıyla altında durur, adres atlayınca kesik çizgi, satırın kodu birden çok fonksiyondaysa
+  `‹fonksiyon›` etiketi konur. Başlık dosyalarından yalnız komutlu satırlar çizilir; satır bilgisi ya da
+  kaynağı olmayan komutlar sonda adres sırasıyla. "adres sırası" eski düzendir. Satıra tıklanınca kesme
+  noktası satırın ilk `line_start` komutuna konur; satırdaki bütün kesme noktaları bir tıkla kalkar.
+  Yazı boyutu CSS değişkenleriyle: `--fs` (kod, px) ve `--as` (komutların oranı); sütun genişlikleri
+  `--fs`'den hesaplanır, böylece küçük komut satırları hizalı kalır. Ayarlar `localStorage`'da
+  (`dt_dbg_fs`, `dt_dbg_as`, `dt_dbg_view`, `dt_dbg_asm`). Sözdizimi renklendirmesi basit bir C
+  belirteç ayırıcısıdır (anahtar sözcük, tür, dize, sayı, yorum, önişlemci).
 * `dt_board_sim --debug-halt` (izleme ile): işlemci reset vektöründe durarak başlar. `dt_monitor.py --debug`
   ve pencerenin "Debug başlat"ı (`POST /api/power {"action":"debug"}`) bunu kullanır.
 

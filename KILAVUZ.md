@@ -226,7 +226,9 @@ Debug, programı istediğiniz yerde durdurup adım adım ilerletmektir (Code Com
 GDB'deki gibi). İkizde işlemci durduğunda **bütün kart** donar: zaman ilerlemez, zamanlayıcılar
 saymaz, böylece durduğunuz andaki durumu bütün bölmelerde görürsünüz. Kaynak satırlarını göstermek
 için flash klasöründe `.elf` olmalı ve `arm-none-eabi-objdump` (ya da `llvm-objdump`) kurulu olmalıdır.
-Düğmeler ve kısayollar README'de, teknik ayrıntı `library/monitor/README.md` "Debug" bölümünde.
+Kod görünümü kaynak dosyayı yazıldığı gibi gösterir; makine komutları her satırın altında daha küçük
+yazıyla durur, yazı boyutu ayarlanabilir. Düğmeler, kısayollar ve görünüm ayarları README'de, teknik
+ayrıntı `library/monitor/README.md` "Debug" bölümünde.
 
 ---
 

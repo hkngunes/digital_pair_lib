@@ -13,25 +13,47 @@
   #st { font-size:12px; padding:3px 8px; border-radius:6px; background:var(--panel2); }
   #st.halted { background:#4d2e12; } #st.running { background:#1e4d2e; }
   #main { flex:1; min-height:0; display:flex; gap:6px; }
-  #code { flex:1 1 60%; min-width:0; overflow:auto; background:#0b0d10; border:1px solid var(--line); border-radius:6px;
-          font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size:12px; }
+  /* Code view. --fs: code font size (setting "Yazı"), --as: instruction size as a share of it
+     (setting "Komut"). Column widths are in px from --fs, so the smaller instruction rows stay aligned. */
+  #code { --fs:14px; --as:.7; flex:1 1 60%; min-width:0; overflow:auto; background:#0b0d10; border:1px solid var(--line);
+          border-radius:6px; font-family: ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+          font-size:var(--fs); tab-size:4; -moz-tab-size:4; padding:4px 0 40vh; }
   #side { flex:0 1 330px; min-width:220px; overflow:auto; display:flex; flex-direction:column; gap:6px; }
   #side .panel { padding:6px 8px; }
-  .r { display:flex; white-space:pre; line-height:17px; cursor:default; }
-  .r .g { flex:0 0 18px; text-align:center; cursor:pointer; color:transparent; }
-  .r .g:hover { color:#ff5a5a66; }
-  .r.bp > .g { color:#ff5a5a; }
-  .r .a { flex:0 0 58px; color:#6b7480; }
-  .r .n { flex:0 0 42px; color:#6b7480; text-align:right; padding-right:8px; }
-  .r.src { color:#e6e9ee; background:#11151a; }
-  .r.ins { color:#9fb2c8; }
-  .r.ins .t { padding-left:8px; }
-  .r.fn { color:var(--acc); padding:6px 0 2px 18px; }
-  .r.data { color:#5b6573; }
+  .r { display:flex; white-space:pre; line-height:1.5; cursor:default; min-width:max-content; }
+  .r > .g { flex:0 0 calc(var(--fs) * 1.5); text-align:center; color:transparent; font-size:var(--fs); line-height:inherit; }
+  .r > .n { flex:0 0 calc(var(--fs) * 3); color:#4d5663; text-align:right; padding-right:calc(var(--fs) * .9); font-size:var(--fs); }
+  .r.x > .g, .r.ins > .g { cursor:pointer; }
+  .r.x > .g:hover, .r.ins > .g:hover { color:#ff5a5a66; }
+  .r.bp > .g { color:#ff5a5a !important; }
+  .r.x > .n { color:#7d8794; }
+  .r.src { color:#dfe3e8; }
+  .r.file { color:var(--muted); font-family:system-ui, sans-serif; font-size:12px; padding:8px 0 4px calc(var(--fs) * 1.5);
+            border-bottom:1px solid #1d232b; margin-bottom:2px; position:sticky; left:0; }
+  .r.gap { color:#4d5663; font-size:calc(var(--fs) * .8); line-height:1.2; }
+  .r.gap > .t { padding-left:calc(var(--fs) * .6); }
+  /* machine instructions: smaller, dimmer, on a darker band, indented under their source line */
+  .r.ins, .r.data { font-size:calc(var(--fs) * var(--as)); line-height:1.35; background:#07090b; }
+  .r.ins { color:#8296ad; }
+  .r.ins > .n, .r.data > .n { border-right:2px solid #1f3247; }
+  .r.ins .a, .r.data .a { color:#4f5966; }
+  .r.ins .m { color:#a9bcd2; display:inline-block; min-width:6.5ch; }
+  .r.ins .cm { color:#56606c; }
+  .r .ind { display:inline-block; font-size:var(--fs); }
+  .r.data { color:#4f5966; }
+  .r.ins.brk > .t { border-top:1px dashed #253241; }
+  .r.ins .fnl { color:#4f7aa3; }
+  .r.fn { color:var(--acc); padding:8px 0 2px calc(var(--fs) * 1.5); }
   .r.pc { background:#5a4a12 !important; color:#fff; }
   .r.pcl { background:#3a3112 !important; }
-  .r.pc > .g::before { content:"▶"; color:var(--hi); position:absolute; margin-left:-12px; }
+  .r.pc > .g::before, #code.srconly .r.pcl > .g::before { content:"▶"; color:var(--hi); }
   #code.srconly .r.ins, #code.srconly .r.data { display:none; }
+  /* syntax colours */
+  .k { color:#c792ea; } .ty { color:#7fb7ff; } .st { color:#b5d98a; } .nu { color:#f2b872; }
+  .cm { color:#6a7684; font-style:italic; } .pp { color:#e98d6b; }
+  #tb .sz { display:flex; gap:2px; align-items:center; }
+  #tb .sz button { padding:1px 6px; min-width:26px; }
+  #tb select { padding:1px 4px; font-size:12px; }
   .bpl { display:flex; gap:6px; align-items:center; }
   .bpl span.mono { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .bpl button { padding:0 6px; }
@@ -55,7 +77,14 @@
     <button id="k-step" title="Tek makine komutu yürütür (F7)">Komut ›</button>
     <label title="İşaretliyken adım sırasında gelen kesmelerin işleyicisi adımın içinde sonuna kadar çalışır (gerçek debugger'larda 'maskisr'). İşaretsizken adım kesme işleyicisinin başında durabilir."><input type="checkbox" id="k-isr" checked> kesmeleri atla</label>
     <span class="sep"></span>
-    <label title="Makine komutlarını kaynak satırlarının altında göster"><input type="checkbox" id="k-asm" checked> komutlar</label>
+    <label title="Makine komutlarını kaynak satırlarının altında, küçük yazıyla göster"><input type="checkbox" id="k-asm" checked> komutlar</label>
+    <select id="k-view" title="Kaynak sırası: dosya baştan sona, her satırın komutları altında (derleyicinin yerini değiştirdiği komutlar kendi satırının altında görünür). Adres sırası: komutlar bellekteki sırasıyla, kaynak satırı her komut grubunun üstünde.">
+      <option value="src">kaynak sırası</option><option value="addr">adres sırası</option></select>
+    <span class="sz" title="Kod yazısının boyutu (komutlar oranıyla birlikte büyür/küçülür). Tarayıcı hatırlar.">
+      <button id="k-fs-">A−</button><span id="k-fs" class="mono muted" style="font-size:12px;min-width:38px;text-align:center">14 px</span><button id="k-fs+">A+</button></span>
+    <label title="Makine komutlarının yazı boyutu, kod yazısına göre. Tarayıcı hatırlar.">komut
+      <select id="k-as"><option value="0.5">%50</option><option value="0.6">%60</option><option value="0.7">%70</option>
+        <option value="0.8">%80</option><option value="0.9">%90</option><option value="1">%100</option></select></label>
     <button id="k-end" title="Tüm kesme noktalarını kaldırır, işlemciye devam ettirir; sonraki güç verişte debug olmadan başlar">Debug bitir</button>
     <span class="grow" style="flex:1"></span>
     <span id="st" class="mono">—</span>
@@ -92,7 +121,7 @@
 DT.bar("Debug");
 const $ = (id) => document.getElementById(id);
 let cpu = null, okDbg = false, code = null, codeFor = null;
-let rows = [], insRow = new Map(), blockRow = new Map();   // addr -> row element
+let rows = [], insRow = new Map(), blockRow = new Map(), lineRow = new Map();   // addr -> row; "file:line" -> source row
 let lastPc = null, lastHc = null, waiters = [], busy = false, cancel = false;
 let mem = new Map(), memPrev = new Map(), tmpBp = null, autoMain = {};
 const hx = (v) => "0x" + (v >>> 0).toString(16);
@@ -131,43 +160,208 @@ async function loadCode() {
   render();
   readVars();
 }
+// ---- view settings (kept in the browser) ----------------------------------------------------
+const LS = (k, d) => { try { const v = localStorage.getItem("dt_dbg_" + k); return v === null ? d : v; } catch (e) { return d; } };
+const LSset = (k, v) => { try { localStorage.setItem("dt_dbg_" + k, String(v)); } catch (e) { /* private mode */ } };
+let fontPx = Math.min(24, Math.max(9, Number(LS("fs", 14)) || 14));
+$("k-as").value = LS("as", "0.7"); if (!$("k-as").value) $("k-as").value = "0.7";
+$("k-view").value = LS("view", "src"); if (!$("k-view").value) $("k-view").value = "src";
+$("k-asm").checked = LS("asm", "1") === "1";
+function applyFont() {
+  const c = $("code");
+  c.style.setProperty("--fs", fontPx + "px"); c.style.setProperty("--as", $("k-as").value);
+  $("k-fs").textContent = fontPx + " px";
+  const r = c.querySelector(".r.pc") || c.querySelector(".r.pcl");
+  if (r) r.scrollIntoView({ block: "center" });
+}
+applyFont();
+$("k-fs-").onclick = () => { fontPx = Math.max(9, fontPx - 1); LSset("fs", fontPx); applyFont(); };
+$("k-fs+").onclick = () => { fontPx = Math.min(24, fontPx + 1); LSset("fs", fontPx); applyFont(); };
+$("k-as").onchange = () => { LSset("as", $("k-as").value); applyFont(); };
+$("k-view").onchange = () => { LSset("view", $("k-view").value); render(); };
+const srcMode = () => $("k-view").value !== "addr";
+
+// ---- syntax colouring of a source file (C, C++, assembler comments) -------------------------
+const KW = new Set(("if else for while do switch case default break continue return goto sizeof typedef struct union " +
+  "enum static const volatile extern inline register auto restrict asm __asm __asm__ __volatile__ __attribute__ " +
+  "class namespace template typename public private protected virtual override constexpr new delete this using " +
+  "true false nullptr NULL").split(" "));
+const TY = new Set(("void char short int long float double signed unsigned _Bool bool size_t uintptr_t intptr_t " +
+  "uint8_t uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t").split(" "));
+let hlCache = new Map();
+function hlFile(f) {
+  if (hlCache.has(f)) return hlCache.get(f);
+  const lines = code.src[f] || [], out = [];
+  const asm = /\.(s|asm)$/i.test(code.files[f] || "");
+  const sp = (cls, t) => `<span class="${cls}">${DT.esc(t)}</span>`;
+  let inC = false;
+  for (const ln of lines) {
+    let h = "", i = 0;
+    const n = ln.length, pre = !inC && /^\s*#/.test(ln);
+    while (i < n) {
+      if (inC) {
+        const e = ln.indexOf("*/", i), j = e < 0 ? n : e + 2;
+        h += sp("cm", ln.slice(i, j)); i = j; if (e >= 0) inC = false; continue;
+      }
+      const c = ln[i], c2 = ln.substr(i, 2), rest = ln.slice(i);
+      let m;
+      if (c2 === "//" || (asm && c === "@")) { h += sp("cm", rest); break; }
+      if (c2 === "/*") { inC = true; h += sp("cm", "/*"); i += 2; continue; }
+      if (c === '"' || c === "'") {
+        let j = i + 1; while (j < n && ln[j] !== c) j += ln[j] === "\\" ? 2 : 1;
+        j = Math.min(n, j + 1); h += sp("st", ln.slice(i, j)); i = j; continue;
+      }
+      if (pre && c === "#" && (m = /^#\s*\w+/.exec(rest))) {
+        h += sp("pp", m[0]); i += m[0].length;
+        if (/include$/.test(m[0]) && (m = /^\s*<[^>]*>/.exec(ln.slice(i)))) { h += sp("st", m[0]); i += m[0].length; }
+        continue;
+      }
+      if ((m = /^[A-Za-z_]\w*/.exec(rest))) {
+        const w = m[0]; h += KW.has(w) ? sp("k", w) : TY.has(w) ? sp("ty", w) : DT.esc(w); i += w.length; continue;
+      }
+      if ((m = /^(0[xX][0-9a-fA-F]+|\d+(\.\d*)?([eE][+-]?\d+)?)[uUlLfF]*/.exec(rest))) { h += sp("nu", m[0]); i += m[0].length; continue; }
+      h += DT.esc(c); i++;
+    }
+    out.push(h || " ");
+  }
+  hlCache.set(f, out);
+  return out;
+}
+const indentOf = (s) => { let n = 0; for (const ch of s || "") { if (ch === " ") n++; else if (ch === "\t") n += 4 - (n % 4); else break; } return n; };
+function fmtIns(text) {        // "ldr r3, [pc, #24] @ (0x3a4 <x>)" -> mnemonic, operands, comment
+  const m = /^(\S+)\s*(.*)$/.exec(text) || [text, text, ""];
+  let ops = m[2], cmt = "";
+  const k = ops.search(/\s[@;]\s|^[@;]\s/);
+  if (k >= 0) { cmt = ops.slice(k); ops = ops.slice(0, k); }
+  return `<span class="m">${DT.esc(m[1])}</span> ${DT.esc(ops)}${cmt ? `<span class="cm">${DT.esc(cmt)}</span>` : ""}`;
+}
+function keyOf(a) {          // "file:line" of the instruction at addr, or null
+  const I = code && code.insns, i = idx(a);
+  return i >= 0 && I[i][0] === a && I[i][2] >= 0 ? I[i][2] + ":" + I[i][3] : null;
+}
+function lineRowFor(a) {      // the source row that shows the line of addr
+  if (srcMode()) { const k = keyOf(a); return k ? lineRow.get(k) || null : null; }
+  const L = lineAt(a); return L ? blockRow.get(L.lo) || null : null;
+}
+
+// ---- source + disassembly rows ------------------------------------------------------------
+function mkRow(cls, n, html, a) {
+  const d = document.createElement("div"); d.className = "r " + cls;
+  d.innerHTML = `<span class="g">●</span><span class="n">${n}</span><span class="t">${html}</span>`;
+  if (a !== undefined) d.dataset.a = a;
+  return d;
+}
+function insEl(a, text, ind, data) {
+  const pad = ind ? `<span class="ind">${" ".repeat(ind)}</span>` : "";
+  const d = mkRow(data ? "data" : "ins", "", `${pad}<span class="a">${a.toString(16).padStart(5, " ")}</span>  ${data ? DT.esc(text) : fmtIns(text)}`, a);
+  insRow.set(a, d);
+  return d;
+}
 function render() {
   const host = $("code");
-  rows = []; insRow.clear(); blockRow.clear();
+  rows = []; insRow.clear(); blockRow.clear(); lineRow.clear(); hlCache = new Map();
   if (!code || !code.ok) {
     host.innerHTML = `<div class="note">${DT.esc((code && code.why) || "Kaynak yok")}</div>`;
     return;
   }
   const fr = document.createDocumentFragment();
-  let fi = 0;
-  const funcs = code.funcs;
-  for (const ins of code.insns) {
-    const [a, text, f, l, start] = ins;
-    while (fi < funcs.length && funcs[fi].lo <= a) {
-      const d = document.createElement("div"); d.className = "r fn"; d.textContent = funcs[fi].name + "()"; fr.appendChild(d); fi++;
-    }
-    if (start && f >= 0) {
-      const d = document.createElement("div"); d.className = "r src"; d.dataset.a = a;
-      const src = (code.src[f] || [])[l - 1];
-      const file = (code.files[f] || "").split(/[\\/]/).pop();
-      d.innerHTML = `<span class="g">●</span><span class="n">${l}</span><span class="t">${DT.esc(src !== undefined ? src : file + ":" + l)}</span>`;
-      d.title = (code.files[f] || "") + ":" + l;
-      fr.appendChild(d); blockRow.set(a, d);
-    }
-    const d = document.createElement("div");
-    d.className = "r " + (f < 0 && text.startsWith(".") ? "data" : "ins"); d.dataset.a = a;
-    d.innerHTML = `<span class="g">●</span><span class="a">${a.toString(16).padStart(6, " ")}</span><span class="t">${DT.esc(text)}</span>`;
-    fr.appendChild(d); insRow.set(a, d);
-  }
+  const all = code.insns.map((_, i) => i);
+  if (srcMode()) renderSrc(fr); else renderAddr(fr, all);
   host.innerHTML = ""; host.appendChild(fr);
   update.bpKey = null;
   host.classList.toggle("srconly", !$("k-asm").checked);
   lastPc = null;
   update();
 }
+// Address order: instructions as they lie in memory, the source line above each run of it.
+function renderAddr(fr, list) {
+  const I = code.insns, funcs = code.funcs;
+  let fi = 0;
+  for (const i of list) {
+    const [a, text, f, l, start] = I[i];
+    while (fi < funcs.length && funcs[fi].lo <= a) {
+      if (funcs[fi].lo === a || fi + 1 >= funcs.length || funcs[fi + 1].lo > a) fr.appendChild(mkRow("fn", "", DT.esc(funcs[fi].name + "()")));
+      fi++;
+    }
+    if (start && f >= 0) {
+      const src = (code.src[f] || [])[l - 1];
+      const file = (code.files[f] || "").split(/[\\/]/).pop();
+      const d = mkRow("src x", l, src !== undefined ? hlFile(f)[l - 1] : DT.esc(file + ":" + l), a);
+      d.title = (code.files[f] || "") + ":" + l;
+      fr.appendChild(d); blockRow.set(a, d);
+    }
+    fr.appendChild(insEl(a, text, 2, f < 0 && text.startsWith(".")));
+  }
+}
+// Source order: each file top to bottom as written, the instructions of a line under it (smaller).
+function renderSrc(fr) {
+  const I = code.insns, byLine = new Map(), firstA = new Map(), sourced = new Set();
+  const has = (f, l) => f >= 0 && code.src[f] && code.src[f][l - 1] !== undefined;
+  for (let i = 0; i < I.length; i++) {
+    const [a, , f, l] = I[i];
+    if (!has(f, l)) continue;
+    const k = f + ":" + l; let v = byLine.get(k); if (!v) byLine.set(k, (v = [])); v.push(i);
+    if (!firstA.has(f)) firstA.set(f, a);
+    const fn = funcOf(a); if (fn) sourced.add(fn.lo);
+  }
+  const isHdr = (f) => /\.(h|hh|hpp|hxx|inc)$/i.test(code.files[f] || "");
+  const mi = idx(resolveAddr("main") ?? -1), mainF = mi >= 0 ? I[mi][2] : -1;
+  const files = [...firstA.keys()].sort((x, y) => (y === mainF) - (x === mainF) || isHdr(x) - isHdr(y) || firstA.get(x) - firstA.get(y));
+  const gap = (n) => fr.appendChild(mkRow("gap", "", `⋯ ${n} satır`));
+  for (const f of files) {
+    const lines = code.src[f], H = hlFile(f), hdr = isHdr(f);
+    const fh = mkRow("file", "", DT.esc(code.files[f] + (hdr ? " (yalnız komut üreten satırlar)" : "")));
+    fr.appendChild(fh);
+    let skipped = 0;
+    for (let l = 1; l <= lines.length; l++) {
+      const k = f + ":" + l, ii = byLine.get(k);
+      if (hdr && !ii) { skipped++; continue; }
+      if (skipped) { gap(skipped); skipped = 0; }
+      const d = mkRow(ii ? "src x" : "src", l, H[l - 1]);
+      fr.appendChild(d);
+      if (!ii) continue;
+      const st = ii.find((i) => I[i][4]);
+      d.dataset.a = I[st !== undefined ? st : ii[0]][0]; d.dataset.k = k;
+      d.title = code.files[f] + ":" + l;
+      lineRow.set(k, d);
+      // the line's instructions, in address order; a dashed line marks a jump in the address (the
+      // compiler moved code), and ‹name› the function when the line has code in several functions (inlined)
+      const ind = indentOf(lines[l - 1]) + 2;
+      const fnName = (i) => (funcOf(I[i][0]) || { name: "?" }).name;
+      const many = new Set(ii.map(fnName)).size > 1;
+      let prev = -2;
+      for (const i of ii) {
+        const e = insEl(I[i][0], I[i][1], ind, false);
+        if (prev !== -2 && i !== prev + 1) e.classList.add("brk");
+        if (many && (prev === -2 || i !== prev + 1)) e.lastChild.insertAdjacentHTML("beforeend", `<span class="fnl">  ‹${DT.esc(fnName(i))}›</span>`);
+        fr.appendChild(e);
+        prev = i;
+      }
+    }
+    if (skipped) gap(skipped);
+  }
+  // code with no source line to show (library routines, startup assembly, vector table, data)
+  const loose = [];
+  for (let i = 0; i < I.length; i++) {
+    const [a, text, f, l] = I[i];
+    if (has(f, l)) continue;
+    const fn = funcOf(a);
+    if (f < 0 && text.startsWith(".") && fn && sourced.has(fn.lo)) continue;   // literal pool of a shown function
+    loose.push(i);
+  }
+  if (loose.length) {
+    fr.appendChild(mkRow("file", "", "Kaynak satırı gösterilemeyen kod (kütüphane, vektör tablosu, veri)"));
+    renderAddr(fr, loose);
+  }
+}
 $("code").addEventListener("click", (e) => {
   const gg = e.target.closest(".g"); if (!gg) return;
   const r = gg.parentElement; if (!r.dataset.a || r.classList.contains("data")) return;
+  if (r.dataset.k) {            // a source line: clear its breakpoints, or set one at its first instruction
+    const on = bps().filter((a) => keyOf(a) === r.dataset.k);
+    if (on.length) on.forEach((a) => cmd("bp_clear " + hx(a))); else cmd("bp_set " + hx(Number(r.dataset.a)));
+    return;
+  }
   toggleBp(Number(r.dataset.a));
 });
 
@@ -277,7 +471,7 @@ $("k-end").onclick = () => {
   cmd("bp_clear all"); if (halted()) cmd("continue");
   fetch("/api/power", { method: "POST", body: JSON.stringify({ action: "mode", debug: false }) });
 };
-$("k-asm").onchange = () => { $("code").classList.toggle("srconly", !$("k-asm").checked); lastPc = null; update(); };
+$("k-asm").onchange = () => { LSset("asm", $("k-asm").checked ? 1 : 0); $("code").classList.toggle("srconly", !$("k-asm").checked); lastPc = null; update(); };
 window.DBG = {
   key(e) {
     const k = e.key, sh = e.shiftKey;
@@ -384,7 +578,11 @@ function drawBps(list) {
       <button data-a="${a}" title="Kaldır">✕</button></div>`).join("") : `<div class="muted">yok</div>`;
   $("bps").querySelectorAll("button").forEach((b) => (b.onclick = () => cmd("bp_clear " + hx(Number(b.dataset.a)))));
   for (const r of document.querySelectorAll(".r.bp")) r.classList.remove("bp");
-  for (const a of list) { const r = blockRow.get(a); if (r) r.classList.add("bp"); const q = insRow.get(a); if (q) q.classList.add("bp"); }
+  for (const a of list) {
+    const r = srcMode() ? (keyOf(a) ? lineRow.get(keyOf(a)) : null) : blockRow.get(a);
+    if (r) r.classList.add("bp");
+    const q = insRow.get(a); if (q) q.classList.add("bp");
+  }
 }
 function updateRest(h, p, c) {
   if (DT.status === "halted" || h) {
@@ -397,7 +595,7 @@ function updateRest(h, p, c) {
   if (h && p !== lastPc) {
     for (const r of document.querySelectorAll(".r.pc, .r.pcl")) r.classList.remove("pc", "pcl");
     const L = code && code.ok ? lineAt(p) : null;
-    const row = insRow.get(p), lr = L ? blockRow.get(L.lo) : null;
+    const row = insRow.get(p), lr = L ? lineRowFor(p) : null;
     if (row) row.classList.add("pc");
     if (lr) lr.classList.add("pcl");
     const show = $("k-asm").checked ? row || lr : lr || row;
