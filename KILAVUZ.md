@@ -112,6 +112,11 @@ gelir. Manifestte olmayan bir şeyi yazarsanız doğrulayıcı hangi satırda ne
 Çekirdek yalnız işlemcidir; bellek, saat, çevre birimleri ayrı birimlerdir ve kart dosyasında
 çekirdeğe bağlanır.
 
+C2000 çiplerinin ortak parçaları (C28x çekirdeğinin bağlandığı veri yolu, flash klasörü, boot,
+zaman döngüsü, PIE, CPU zamanlayıcıları, SCI, watchdog, GPIO, program yükleyici)
+`library/soc/c2000_common/` katmanındadır. Çip klasörü (`soc/f28379d/`) yalnız çipe özgü olanı
+(bellek haritası, saat ağacı, boot pinleri) ekler; F28388D de aynı katmanı kullanacak.
+
 ### 3.3 Kart dosyası (`boards/ek_tm4c123gxl.yaml`)
 
 Kartın tarifi. Dört bölümü var:
@@ -284,6 +289,7 @@ dijital-ikiz/
 │   ├── soc/tm4c123/                 TM4C123 çipinin çevre birimleri: gpio, uart, timer, adc, pwm,
 │   │                                ssi, i2c, can, usb, qei, udma, watchdog, hibernation, sysctl,
 │   │                                memory, package (bacak tablosu)
+│   ├── soc/c2000_common/            C2000 çiplerinin ortak katmanı (F28379D ve ileride F28388D kullanır)
 │   ├── soc/f28379d/                 F28379D çipi (ayrı çalıştırıcı, kart simülatörüne henüz bağlı değil)
 │   ├── board_parts/                 kart üstü parçalar: led, rgb_led, push_button, reset_button
 │   ├── sensors/                     sensörler: as5048a, quadrature_encoder
@@ -497,7 +503,7 @@ yazılabilir; diğerleri kendi klasöründe kendi testleri ve (bazılarında) ke
 | TM4C123 çipi | `tm4c123_memory`, `tm4c123_sysctl`, `tm4c123_gpio_port`, `tm4c123_uart`, `tm4c123_gptm`, `tm4c123_watchdog`, `tm4c123_adc`, `tm4c123_ssi`, `tm4c123_i2c`, `tm4c123_pwm`, `tm4c123_qei`, `tm4c123_udma`, `tm4c123_hibernation`, `tm4c123_can`, `tm4c123_usb` | Evet |
 | Kart parçaları | `led`, `rgb_led`, `push_button`, `reset_button`, `icdi_vcp`, `usb_host` | Evet |
 | Yardımcılar | `bus_router`, `can_bus`, `i2c_bus`, `i2c_mem_slave`, `spi_cs_demux`, `quadrature_encoder` | Evet |
-| C2000 | `cpu/c28x`, `soc/f28379d` | Hayır: kendi çalıştırıcısı var (`f28379d_run`) |
+| C2000 | `cpu/c28x`, `soc/c2000_common` (ortak katman), `soc/f28379d` | Hayır: kendi çalıştırıcısı var (`f28379d_run`) |
 | FPGA | `fpga/container`, `fpga/devices/max10`, `fpga/bridges/emif16` | Hayır: kendi testleri var |
 | Sensör | `sensors/as5048a` | Hayır: kendi testleri var |
 

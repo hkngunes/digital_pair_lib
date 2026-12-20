@@ -11,6 +11,8 @@ description: >
   durumu saklanır), PIE, CPU zamanlayıcıları 0-2, SCI-A..D, saat ağacı (INTOSC/XTAL, PLL,
   SYSCLK/LSPCLK), watchdog, GPIO veri, MEMCFG RAM başlatma, EMIF1/EMIF2 pencereleri.
   Diğer çevre birimleri yazılanı geri okuyan saklama alanıdır (olay verir).
+  Ortak C2000 kodu (veri yolu, flash klasörü, boot çatısı, zaman döngüsü, PIE, timer, SCI,
+  watchdog, GPIO, yükleyici) library/soc/c2000_common katmanındadır.
 part_numbers: [TMS320F28379D, LAUNCHXL-F28379D]
 model_level: instruction
 implementation:
@@ -80,7 +82,7 @@ verification:
   verified: "Bellek haritası, register ofsetleri/bitleri, kesme numaraları, flash sektörleri ve 0x080000 giriş noktası C2000Ware ile; 71 cihaz testi + SystemC testi (flash klasöründen açılış, SCI çıkışı, timer kesmesi, GPIO, watchdog reseti, kalıcı flash, EMIF, TI driverlib makine kodu)"
   not_verified: "TRM (SPRUHM8) ve veri sayfası okunamadı: reset sonrası SYSCLKDIVSEL (/4), boot ROM'un bıraktığı SP/saat durumu, boot pin tablosu, SCI BRR=0 davranışı (DOGRULAMA_NOTLARI.md)"
   not_modelled: "CPU2, CLA, IPC, DMA, ADC, ePWM, eCAP, eQEP, SPI, I2C, CAN, McBSP, USB, uPP, CMPSS, DAC, SDFM, CLB (yazılanı saklar); flash durum makinesi / Flash API (F021) yazmaları; DCSM güvenliği; ECC hataları; SCI/paralel/wait boot modları"
-  tests: "tests/test_device.cpp (71), tests/test_sc.cpp"
+  tests: "tests/test_device.cpp (71), tests/test_sc.cpp, ../c2000_common/tests/test_common.cpp (ortak katman)"
 
 example: |
   - id: mcu

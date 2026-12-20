@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "dt/soc/f28379d/loader.hpp"
+#include "dt/soc/c2000/loader.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -9,7 +9,7 @@
 #include <iterator>
 #include <sstream>
 
-namespace dt::soc::f28379d {
+namespace dt::soc::c2000 {
 
 namespace {
 
@@ -241,7 +241,7 @@ bool looks_like_codestart(uint16_t w) { return (w & 0xFFC0) == 0x0040; }   // LB
 
 bool finish_hex(const std::vector<ByteRec>& recs, Image& img, const HexOptions& o, std::string& err) {
   if (recs.empty()) { err = "no data records"; return false; }
-  // Address unit: F2837x flash is words 0x080000..0x0BFFFF = bytes 0x100000..0x17FFFF.
+  // Address unit: CPU1 flash (F2837xD, F2838x) is words 0x080000..0x0BFFFF = bytes 0x100000..0x17FFFF.
   bool byte_addr = false;
   if (o.addressing == HexOptions::Addr::Byte) byte_addr = true;
   else if (o.addressing == HexOptions::Addr::Auto) {
@@ -478,4 +478,4 @@ std::string write_intel_hex(const Image& img, bool byte_addresses, bool ms_first
   return out;
 }
 
-}  // namespace dt::soc::f28379d
+}  // namespace dt::soc::c2000

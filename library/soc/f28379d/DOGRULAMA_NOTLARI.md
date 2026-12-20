@@ -9,6 +9,9 @@
   bunlarla kontrol edilmeli.
 
 ## Varsayımlar
+A-B1, A-B3, A-H1, A-S1, A-T1 ve A-W1 ortak C2000 kodundadır (`../c2000_common/DOGRULAMA_NOTLARI.md`);
+numaraları aynı kalsın diye burada da listeleniyor.
+
 | No | Konu | Model | Kontrol |
 |---|---|---|---|
 | A-B1 | Boot ROM'dan çıkış | OBJMODE=1, AMODE=0; diğer registerlar reset değerinde (SP=0x400, VMAP=1, INTM=1) | TRM boot ROM bölümü |

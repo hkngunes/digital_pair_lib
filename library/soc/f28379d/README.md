@@ -21,6 +21,14 @@ build/f28379d/f28379d_run kart/flash -t 2 --events          # olaylar (boot, kes
 - SystemC: `dt::soc::f28379d::F28379D` (`sci_tx/sci_rx` çerçeve soketleri, `emif1/emif2` TLM),
   SystemC'siz kullanım: `dt::soc::f28379d::Device`. Kart parçası: `example_board.yaml`.
 
+## Kod nerede
+Bu klasör yalnız F28379D'ye özgü olanı tutar: bellek haritası ve çevre birimi çerçeve listesi
+(`src/device.cpp`), saat ağacı ve CPUSYS (`src/peripherals.cpp`), boot pinleri, MEMCFG RAM başlatma,
+flash pompa semaforu, SystemC sarmalayıcı. CPU veri yolu, flash klasörü, kalıcı flash, boot ROM çatısı,
+zaman döngüsü, PIE, CPU zamanlayıcıları, SCI, watchdog, GPIO ve yükleyici F28388D ile paylaşılmak
+üzere `library/soc/c2000_common` katmanındadır (`dt::soc::c2000`). Eski adlar (`dt::soc::f28379d::Pie`,
+`Image`, `load_image` ...) aynen çalışır.
+
 ## Ne çalışıyor
 - C28x + FPU32 + TMU0 çekirdeği (`library/cpu/c28x`), tüm RAM blokları, flash, OTP, boot ROM modeli.
 - PIE (12x16 kesme, öncelik, PIEACK), CPU zamanlayıcıları 0-2 (Timer2 saat kaynağı seçimi dahil),
@@ -33,7 +41,8 @@ build/f28379d/f28379d_run kart/flash -t 2 --events          # olaylar (boot, kes
 
 Testler: `tests/test_device.cpp` (71 kontrol: flash klasöründen açılış, SCI çıkışı, 1 ms timer kesmesi,
 GPIO, watchdog reseti, boot pinleri, kalıcı flash, hex/ELF yükleme, TI driverlib makine kodu) ve
-`tests/test_sc.cpp` (SystemC, SCI soketi, EMIF1).
+`tests/test_sc.cpp` (SystemC, SCI soketi, EMIF1). `ctest` ortak katmanın testini
+(`c2000_common`) ve C28x çekirdek testlerini de koşar.
 
 ## Sırada ne var
 1. Flash API (F021) ile firmware'in kendi flash yazmaları: durum makinesi belgesi açık değil; API

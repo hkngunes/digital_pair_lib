@@ -1,5 +1,6 @@
-# library/soc/f28379d - TMS320F28379D (CPU1 subsystem): memory map, boot ROM model,
-# flash folder, PIE, CPU timers, SCI, clocks, watchdog, GPIO data, image loader.
+# library/soc/f28379d - TMS320F28379D (CPU1 subsystem): memory map, peripheral frames,
+# clocks, boot pins. The shared C2000 layer (CPU bus, flash folder, boot ROM frame, time
+# loop, PIE, CPU timers, SCI, watchdog, GPIO, image loader) is library/soc/c2000_common.
 cmake_minimum_required(VERSION 3.16)
 project(dt_f28379d CXX)
 set(CMAKE_CXX_STANDARD 17)
@@ -8,13 +9,13 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-if(NOT TARGET dt_c28x_core)
-  add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../cpu/c28x ${CMAKE_BINARY_DIR}/c28x)
+if(NOT TARGET dt_c2000_common)
+  add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../c2000_common ${CMAKE_BINARY_DIR}/c2000_common)
 endif()
 
-add_library(dt_f28379d src/peripherals.cpp src/loader.cpp src/device.cpp)
+add_library(dt_f28379d src/peripherals.cpp src/device.cpp)
 target_include_directories(dt_f28379d PUBLIC include)
-target_link_libraries(dt_f28379d PUBLIC dt_c28x_core)
+target_link_libraries(dt_f28379d PUBLIC dt_c2000_common)
 target_compile_options(dt_f28379d PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
 add_executable(f28379d_run tools/f28379d_run.cpp)
