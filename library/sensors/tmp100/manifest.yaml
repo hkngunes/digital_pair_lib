@@ -1,0 +1,83 @@
+# library/sensors/tmp100/manifest.yaml
+# "source" alanları: DS = TI TMP100/TMP101 veri sayfası SBOS231I (Kasım 2015), bölüm numaraları
+# köşeli parantezde; T-n = model varsayımı (VERI_SAYFASI_NOTLARI.md); MODEL = modelin kendi özelliği.
+name: tmp100
+kind: sensor
+description: >
+  TI TMP100 dijital sıcaklık sensörü (I2C/SMBus, 9..12 bit, -55..125 °C). Sıcaklık test
+  sisteminden verilir; yazılım sıcaklık, yapılandırma, TLOW ve THIGH registerlarını ortak
+  I2C hattı üzerinden okur ve yazar. Sürekli dönüşüm, kapatma + tek atış, karşılaştırıcı ve
+  kesme modu, hata kuyruğu, SMBus uyarı yanıtı ve genel çağrı sıfırlaması modellenir.
+  TMP100'de ALERT pini yoktur; uyarı durumu OS/ALERT bitinden ve uyarı yanıtından okunur.
+part_numbers: [TMP100NA/250, TMP100NA/3K, TMP100NA]   # SOT-23-6 (DBV). TMP101 (ALERT pinli) desteklenmez
+model_level: behavioral
+implementation:
+  cpp_class: dt::sensors::tmp100::Tmp100           # include/dt/sensors/tmp100/tmp100_sc.hpp
+  core_class: dt::sensors::tmp100::Core            # SystemC'siz çekirdek
+  header: dt/sensors/tmp100/tmp100_sc.hpp
+  cmake_target: dt_tmp100_sc
+
+params:
+  add0:            { type: string, enum: [low, high, float], default: low, source: DS,
+                     doc: "ADD0 pini (5). Adres tablosu DS 7.3.2.2 Tablo 2; ADD1=ADD0=float geçersiz" }
+  add1:            { type: string, enum: [low, high, float], default: low, source: DS,
+                     doc: "ADD1 pini (3). low/low = 0x48, high/high = 0x4E, float/high = 0x4F" }
+  temp_mode:       { type: string, enum: [static, ramp, profile], default: static, source: MODEL,
+                     doc: "Sıcaklık uyarıcısı. temp_in portu bağlıysa onun değeri geçerlidir." }
+  temp_c:          { type: number, unit: degC, default: 25, source: MODEL,
+                     doc: "static: sabit sıcaklık; ramp: t=0 anındaki sıcaklık" }
+  ramp_c_per_s:    { type: number, unit: degC/s, default: 0, source: MODEL }
+  profile:         { type: array, items: "[time_s, temp_c]", default: [], source: MODEL,
+                     doc: "profile modunda zamana göre noktalar; aradaki değerler doğrusal" }
+  conversion_time: { type: string, enum: [typical, max], default: typical, source: DS,
+                     doc: "9/10/11/12 bit: tipik 40/80/160/320 ms, en çok 75/150/300/600 ms (DS 6.5)" }
+  interrupt_clear: { type: string, enum: [any_read, temperature_read], default: any_read, source: T-7,
+                     doc: "Kesme modunda uyarıyı hangi okumanın temizlediği; veri sayfası iki yerde farklı yazıyor" }
+  general_call:    { type: boolean, default: true, source: DS,
+                     doc: "Genel çağrı adresine (0x00) yanıt ver; 0x06 registerları sıfırlar (DS 7.3.2.6)" }
+  offset_c:        { type: number, unit: degC, default: 0, source: MODEL,
+                     doc: "Ölçüm hatası. Veri sayfası: -25..85 °C'de ±2 °C, -55..125 °C'de ±2 °C en çok (DS 6.5)" }
+  noise_c_rms:     { type: number, unit: degC, default: 0, min: 0, source: MODEL,
+                     doc: "Her dönüşüme eklenen Gauss gürültüsü (RMS)" }
+  noise_seed:      { type: integer, default: 1, min: 0, source: MODEL }
+  max_scl_hz:      { type: number, unit: Hz, default: 400000, source: DS,
+                     doc: "Hızlı mod sınırı (DS 6.6); aşılırsa scl_too_fast olayı" }
+  max_scl_hs_hz:   { type: number, unit: Hz, default: 2000000, source: DS,
+                     doc: "Yüksek hız modu sınırı (DS 6.6)" }
+
+ports:
+  i2c:     { iface: bus, dir: target, protocol: i2c_link, doc: "i2c_bus.slaves'ten ya da tek master'dan doğrudan" }
+  temp_in: { iface: analog, dir: in, unit: degC, doc: "Test sisteminden kalıp sıcaklığı; bağlıysa temp_* parametrelerini geçersiz kılar" }
+
+events:
+  - conversion          # Debug: her dönüşüm sonu (temp_c, raw, bits)
+  - alert               # Info: uyarı durumu değişti (active, mode, cause)
+  - smbus_alert_response
+  - general_call_reset
+  - register_write      # Debug
+  - one_shot            # Debug
+  - shutdown            # Debug
+  - out_of_range        # Warn: -55..125 °C dışı
+  - pointer_invalid     # Warn: P7..P2 sıfır değil
+  - write_read_only     # Warn: sıcaklık registerına yazma
+  - partial_write       # Warn: TLOW/THIGH'a tek bayt yazıldı
+  - scl_too_fast        # Warn
+  - analog_in           # Trace
+
+test_hooks:   # test sisteminin aynı simülasyon saatinde çağırdığı C++ yöntemleri
+  - "set_temperature(c) | stimulus().set_static(c) | set_ramp(start_c, c_per_s, t0_s) | set_profile({{t,c},...})"
+  - "set_offset(c), set_noise(c_rms, seed)"
+  - "alert_active()   # TM=0: karşılaştırıcı, TM=1: kilitli kesme"
+  - "temperature_register_c(), core().reg(Reg::...), core().conversions(), core().converting()"
+  - "set_event_sink(fn)"
+
+verification:
+  tests: "15 çekirdek testi + SystemC senaryosu (TM4C123 I2C0 master -> i2c_bus -> iki TMP100 ve bir register slave'i)"
+
+example: |
+  components:
+    - { id: i2cbus0, type: i2c_bus }
+    - { id: tsens, type: tmp100, params: { add0: low, add1: low, temp_c: 25 } }
+  connections:
+    - { from: i2c0.i2c, to: i2cbus0.masters }
+    - { from: i2cbus0.slaves, to: tsens.i2c }

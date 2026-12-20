@@ -12,6 +12,7 @@
 #include "dt/i2c/i2c_mem_slave.hpp"
 #include "dt/can/can_bus.hpp"
 #include "dt/sensors/quadrature_encoder/encoder_sc.hpp"
+#include "dt/sensors/tmp100/tmp100_sc.hpp"
 #include "dt/serial/serial_endpoint.hpp"
 #include "dt/soc/tm4c123/adc/adc_sc.hpp"
 #include "dt/soc/tm4c123/can/can_sc.hpp"
@@ -310,6 +311,22 @@ Register r_enc("quadrature_encoder", [](Board& b, Component& c, const Params& p)
   q.lines = static_cast<uint32_t>(p.u("lines")); q.index = p.b("index"); q.reverse = p.b("reverse");
   q.angle0_deg = p.d("angle0_deg");
   own(b, c, new dt::sensors::quadrature_encoder::QuadratureEncoder(c.id.c_str(), q));
+});
+Register r_tmp100("tmp100", [](Board& b, Component& c, const Params& p) {
+  namespace t = dt::sensors::tmp100;
+  t::Params q;
+  q.core.add0 = t::pin_from_string(p.s("add0")); q.core.add1 = t::pin_from_string(p.s("add1"));
+  q.core.max_conversion_time = p.s("conversion_time") == "max";
+  q.core.interrupt_clear_any_read = p.s("interrupt_clear") != "temperature_read";
+  q.core.general_call = p.b("general_call");
+  q.core.offset_c = p.d("offset_c"); q.core.noise_c_rms = p.d("noise_c_rms");
+  q.core.noise_seed = static_cast<uint32_t>(p.u("noise_seed"));
+  q.core.max_scl_hz = p.d("max_scl_hz"); q.core.max_scl_hs_hz = p.d("max_scl_hs_hz");
+  q.temp_mode = p.s("temp_mode"); q.temp_c = p.d("temp_c"); q.ramp_c_per_s = p.d("ramp_c_per_s");
+  YAML::Node pr = p.node("profile");
+  if (pr && pr.IsSequence())
+    for (auto pt : pr) q.profile.emplace_back(pt[0].as<double>(), pt[1].as<double>());
+  own(b, c, new t::Tmp100(c.id.c_str(), q));
 });
 
 }  // namespace

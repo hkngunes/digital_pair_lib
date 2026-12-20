@@ -1,0 +1,19 @@
+# Örnek kart parçası: TMP100'ün bir kart dosyasında nasıl yazılacağı (EK-TM4C123GXL, I2C0 = PB2/PB3).
+components:
+  - id: tsens
+    type: tmp100
+    params:
+      add0: low          # ADD1 = ADD0 = GND -> adres 0x48
+      add1: low
+      temp_c: 25
+      offset_c: 0.0      # gerçek parçanın hatasını denemek için, ör. 1.5
+
+connections:
+  # Tek master ve tek slave: doğrudan bağlantı (i2c_link kuralı I2C6)
+  - { from: i2c0.i2c, to: tsens.i2c }
+  # Aynı hatta birden çok cihaz varsa i2c_bus kullanılır (C++ testinde böyle). Kart dosyasında
+  # i2c_bus.slaves[n] bağlantısını yükleyici şu an çözemiyor (README, Açık noktalar):
+  # - { id: i2cbus0, type: i2c_bus }
+  # - { from: i2c0.i2c, to: "i2cbus0.masters[0]" }
+  # - { from: "i2cbus0.slaves[0]", to: tsens.i2c }
+  - { from: tb.board_temp, to: tsens.temp_in }   # isteğe bağlı: test sistemi sıcaklığı sürer
