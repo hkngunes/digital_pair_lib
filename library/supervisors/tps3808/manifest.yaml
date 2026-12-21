@@ -1,0 +1,93 @@
+# library/supervisors/tps3808/manifest.yaml
+# "source" alanları: DS = TI TPS3808-EP veri sayfası SBVS103D (Aralık 2014), DS-N = TPS3808 ailesi
+# veri sayfası SBVS050N (Ağustos 2026), bölüm numaraları köşeli parantezde; V-n = model varsayımı
+# (VERI_SAYFASI_NOTLARI.md); MODEL = modelin kendi özelliği.
+name: tps3808
+kind: board_part
+description: >
+  TI TPS3808G01 gerilim denetleyicisi / reset üreteci (ayarlanabilir eşik, SOT-23-6). Açık
+  akaçlı, aktif düşük RESET çıkışı SENSE < 0.405 V iken, MR düşükken ya da VDD 1.7 V altındayken
+  tutulur; hepsi düzelince CT pinindeki gecikme (tD) kadar daha tutulup bırakılır. Eşik kartta
+  R1/R2 bölücüsüyle (Vtrip = 0.405 V x (1 + R1/R2)), gecikme CT bağlantısıyla (açık 20 ms, VDD'ye
+  300 ms, kapasitör tD = CT/175 + 0.5 ms) ayarlanır; ikisi de parametredir. rst çıkışı C3
+  kuralındadır (true = resette), işlemci modellerinin reset girişine doğrudan bağlanır.
+part_numbers: [TPS3808G01MDBVTEP, TPS3808G01DBVR, TPS3808G01DBVT]   # EP: -55..125 °C; işlev aynı [V-9]
+model_level: behavioral
+implementation:
+  cpp_class: dt::supervisors::tps3808::Tps3808     # include/dt/supervisors/tps3808/tps3808_sc.hpp
+  core_class: dt::supervisors::tps3808::Core       # SystemC'siz çekirdek
+  header: dt/supervisors/tps3808/tps3808_sc.hpp
+  cmake_target: dt_tps3808_sc
+
+params:
+  r1_ohm:          { type: number, unit: ohm, default: 0, min: 0, source: DS,
+                     doc: "Bölücü üst direnci (ray -> SENSE). 0 = bölücü yok, vmon doğrudan SENSE. Vtrip = 0.405 x (1 + R1/R2) [DS 8.1]" }
+  r2_ohm:          { type: number, unit: ohm, default: 0, min: 0, source: DS,
+                     doc: "Bölücü alt direnci (SENSE -> GND). r1_ohm verilmişse zorunlu" }
+  vit_v:           { type: number, unit: V, default: 0.405, min: 0, source: DS-N,
+                     doc: "SENSE düşen eşiği, G01 için 0.405 V [DS-N Tablo 4-1]" }
+  vit_error_pct:   { type: number, default: 0, source: DS,
+                     doc: "Parçanın eşik hatası (%). Veri sayfası: tipik ±0.5, en çok ±1.7 [DS 6.5]; köşe denemesi için" }
+  hysteresis_pct:  { type: number, default: 1.5, min: 0, source: V-2,
+                     doc: "SENSE, VIT x (1 + hys) üstüne çıkınca koşul temizlenir. G01: 1.5 tipik, 3 en çok [DS 6.5]" }
+  ct:              { type: string, enum: [open, vdd, capacitor], default: open, source: DS,
+                     doc: "CT pini: açık (20 ms), 40..200 kΩ ile VDD'ye (300 ms) ya da GND'ye kapasitör [DS pin tablosu, 8.1.2]" }
+  ct_nf:           { type: number, unit: nF, default: 0, min: 0, source: DS-N,
+                     doc: "ct = capacitor iken CT kapasitörü (en az 0.1 nF). tD = CT/175 + 0.5 ms [DS-N 7.3.2 Denklem 1]" }
+  delay_corner:    { type: string, enum: [min, typ, max], default: typ, source: DS,
+                     doc: "Gecikmenin veri sayfası köşesi. Açık 12/20/29 ms, VDD 180/300/440 ms [DS 6.6]; kapasitörde V-4" }
+  delay_s:         { type: number, unit: s, default: 0, min: 0, source: MODEL,
+                     doc: "0'dan büyükse CT hesabının yerine geçer (kartta ölçülen değer)" }
+  sense_delay_s:   { type: number, unit: s, default: 0.00002, min: 0, source: DS,
+                     doc: "SENSE -> RESET gecikmesi tpHL ve kısa düşüşlerin süzgeci (tw = 20 µs) [DS 6.6] [V-3]" }
+  mr_delay_s:      { type: number, unit: s, default: 0.00000015, min: 0, source: DS,
+                     doc: "MR -> RESET gecikmesi; bundan kısa MR darbeleri yok sayılır [DS 6.6] [V-3]" }
+  vdd_min_v:       { type: number, unit: V, default: 1.7, min: 0, source: DS,
+                     doc: "VDD bunun altında: SENSE ne olursa olsun RESET tutulur [DS 6.3, DS-N 7.4.2]" }
+  vpor_v:          { type: number, unit: V, default: 0.8, min: 0, source: DS,
+                     doc: "VDD bunun altında gerçek çıkış belirsiz; model tutulu gösterir ve uyarır [DS 8.2] [V-6]" }
+  vdd_v:           { type: number, unit: V, default: 3.3, min: 0, source: MODEL,
+                     doc: "vdd portu bağlı değilken besleme" }
+  vmon_v:          { type: number, unit: V, default: 3.3, min: 0, source: MODEL,
+                     doc: "vmon/sense portu bağlı değilken izlenen ray" }
+  reset_pullup:    { type: boolean, default: true, source: DS,
+                     doc: "RESET hattındaki kart pull-up direnci (10 kΩ..1 MΩ, DS pin tablosu) modelin içinde. Aynı tele başka açık akaçlı kaynak bağlanabilir" }
+
+ports:
+  rst:       { iface: reset, dir: out, doc: "RESET tutuluyken true (C3). tm4c123_sysctl.ext_reset gibi bir reset girişine; birden çok kaynak: via irq_or" }
+  reset_n:   { iface: net, dir: out, doc: "RESET pini: açık akaçlı, tutuluyken Low, değilse HiZ (+ reset_pullup). başka açık akaçlı resetlerle paylaşılabilir" }
+  mr:        { iface: net, dir: in, doc: "MR pini, iç 90 kΩ pull-up sürülür. Tel Low iken RESET tutulur (buton, FPGA, LTC6993 bekçi köpeğinin OUT'u)" }
+  mr_assert: { iface: reset, dir: in, doc: "true = MR düşük tutuluyor (C3 kutuplu kaynaklar için, ör. reset_button.rst)" }
+  vmon:      { iface: analog, dir: in, unit: V, doc: "İzlenen ray; SENSE = vmon x R2 / (R1 + R2)" }
+  sense:     { iface: analog, dir: in, unit: V, doc: "SENSE pini doğrudan (bölücüsüz); bağlıysa vmon'u geçersiz kılar" }
+  vdd:       { iface: analog, dir: in, unit: V, doc: "TPS3808 beslemesi; bağlı değilse vdd_v" }
+
+events:
+  - reset              # Info: state=asserted|released, cause=power_on|sense|manual_reset|vdd_low, count
+  - trip_point         # Debug: açılışta düşen/yükselen eşik (rayda) ve tD
+  - delay_start        # Debug: koşullar temizlendi, release_at_s
+  - delay_restart      # Debug: gecikme sürerken yeni bir koşul geldi (CT boşaltıldı)
+  - glitch_rejected    # Debug: input=sense|mr, width_s (süzgeçten kısa)
+  - vdd_low            # Warn: VDD vdd_min_v altına indi
+  - output_undefined   # Warn: VDD vpor_v altında
+  - analog_in          # Trace
+
+test_hooks:   # test sisteminin aynı simülasyon saatinde çağırdığı C++ yöntemleri
+  - "set_vmon(v), set_sense(v), set_vdd(v)"
+  - "press_mr(), release_mr(), set_mr(held)"
+  - "reset_asserted(), reset_count(), cause()"
+  - "core().trip_falling_v(), core().trip_rising_v(), core().delay_s(), core().release_at_s()"
+  - "set_event_sink(fn)"
+
+verification:
+  tests: "14 çekirdek testi + LTC6993 OUT -> MR senaryosu + SystemC senaryosu (rst -> TM4C123 sysctl.ext_reset, RESET telinde ikinci açık akaçlı kaynak, MR teli ve reset_button, ray ve VDD düşüşleri)"
+
+example: |
+  components:
+    - id: sup
+      type: tps3808
+      params: { r1_ohm: 649000, r2_ohm: 100000, ct: open }   # 3.3 V ray, ~3.03 V'ta reset, 20 ms
+    - { id: sw_rst, type: push_button }
+  connections:
+    - { from: sup.rst, to: sysctl.ext_reset }
+    - { from: sw_rst.out, to: sup.mr }

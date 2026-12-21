@@ -13,6 +13,7 @@
 #include "dt/can/can_bus.hpp"
 #include "dt/sensors/quadrature_encoder/encoder_sc.hpp"
 #include "dt/sensors/tmp100/tmp100_sc.hpp"
+#include "dt/supervisors/tps3808/tps3808_sc.hpp"
 #include "dt/serial/serial_endpoint.hpp"
 #include "dt/soc/tm4c123/adc/adc_sc.hpp"
 #include "dt/soc/tm4c123/can/can_sc.hpp"
@@ -328,6 +329,20 @@ Register r_tmp100("tmp100", [](Board& b, Component& c, const Params& p) {
   if (pr && pr.IsSequence())
     for (auto pt : pr) q.profile.emplace_back(pt[0].as<double>(), pt[1].as<double>());
   own(b, c, new t::Tmp100(c.id.c_str(), q));
+});
+Register r_tps3808("tps3808", [](Board& b, Component& c, const Params& p) {
+  namespace t = dt::supervisors::tps3808;
+  t::Params q;
+  q.core.vit_v = p.d("vit_v"); q.core.vit_error_pct = p.d("vit_error_pct");
+  q.core.hysteresis_pct = p.d("hysteresis_pct");
+  q.core.r1_ohm = p.d("r1_ohm"); q.core.r2_ohm = p.d("r2_ohm");
+  q.core.ct = t::ct_from_string(p.s("ct")); q.core.ct_nf = p.d("ct_nf");
+  q.core.delay_corner = t::corner_from_string(p.s("delay_corner")); q.core.delay_s = p.d("delay_s");
+  q.core.sense_delay_s = p.d("sense_delay_s"); q.core.mr_delay_s = p.d("mr_delay_s");
+  q.core.vdd_min_v = p.d("vdd_min_v"); q.core.vpor_v = p.d("vpor_v");
+  q.core.vdd_v = p.d("vdd_v"); q.core.vmon_v = p.d("vmon_v");
+  q.reset_pullup = p.b("reset_pullup");
+  own(b, c, new t::Tps3808(c.id.c_str(), q));
 });
 
 Register r_ltc6993("ltc6993", [](Board& b, Component& c, const Params& p) {

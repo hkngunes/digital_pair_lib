@@ -1,0 +1,24 @@
+# Örnek kart parçası: TPS3808G01'in bir kart dosyasında nasıl yazılacağı.
+# 3.3 V rayını izler; ray ~3.03 V'un altına inince ya da RESET düğmesine basılınca işlemci resette
+# kalır ve her şey düzeldikten 300 ms sonra bırakılır.
+components:
+  - id: sup
+    type: tps3808
+    params:
+      r1_ohm: 649000      # Vtrip = 0.405 x (1 + 649k/100k) = 3.033 V düşen, ~3.08 V yükselen
+      r2_ohm: 100000
+      ct: vdd             # CT 100 kΩ ile VDD'ye: tD = 300 ms (açık bırakılırsa 20 ms)
+      # ct: capacitor     # ya da kapasitörle: tD = ct_nf / 175 + 0.5 ms
+      # ct_nf: 33         # 33 nF -> ~189 ms
+  - { id: sw_rst, type: push_button }   # kartın RESET düğmesi MR pinine
+
+connections:
+  # İşlemci reseti (C3: true = resette). TM4C123'te RST pini:
+  - { from: sup.rst, to: sysctl.ext_reset }
+  # MR düğmesi: basılınca teli toprağa çeker; iç 90 kΩ pull-up modelin içinde.
+  - { from: sw_rst.out, to: sup.mr }
+  # İsteğe bağlı: test sistemi rayı ve beslemeyi sürer (bağlı değilse vmon_v/vdd_v = 3.3 V).
+  - { from: tb.rail_3v3, to: sup.vmon }
+  - { from: tb.rail_3v3, to: sup.vdd }
+  # LTC6993 bekçi köpeğiyle birlikte (library/timers/ltc6993): OUT düşünce MR reseti tutar.
+  # - { from: wd.out, to: sup.mr }
