@@ -42,6 +42,10 @@ void GlueLogic::end_of_elaboration() {
       if (p.size()) drv_[s][i] = p->register_driver(std::string(name()) + "." + p.basename());
     }
   }
+  bool any_input = dir.size() || sel.size() || vcca.size() || vccb.size();
+  for (int i = 0; i < kMaxChannels; ++i) any_input = any_input || a[i].size() || b[i].size();
+  for (int g = 0; g < kMaxOeGroups; ++g) any_input = any_input || oe[g].size();
+  if (!any_input) return;   // a part on the board with no input wired (M7): nothing to follow
   SC_METHOD(input_method);
   for (int i = 0; i < kMaxChannels; ++i) {
     if (a[i].size()) sensitive << a[i]->value_changed_event();

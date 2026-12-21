@@ -97,6 +97,7 @@ struct Cpu1Config : c2000::CommonConfig {
   Cpu1Config() { fpu64 = true; }       // F2838x C28x cores: FPU64 (projects build with fpu64)
   bool gpio72 = true, gpio84 = true;   // boot pins: 1/1 Get mode -> flash 0x080000 [A-B2]
   double xtal_hz = 25e6;               // Hakan's board (TI controlCARD): 25 MHz crystal
+  double adc_vrefhi = 3.0;             // ADC VREFHI (V): controlCARD 3.0 V; Hakan's board AD780 [M7]
   // Shared with CPU2 (GS RAM, CPU1<->CPU2 message RAMs, IPC). Null: CPU1 makes its own
   // (CPU1 alone). Must outlive the Cpu1.
   SharedC28x* shared = nullptr;

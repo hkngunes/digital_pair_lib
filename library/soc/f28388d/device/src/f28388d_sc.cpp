@@ -146,14 +146,39 @@ void F28388D::uart0_rx_b_transport(tlm::tlm_generic_payload& gp, sc_time& delay)
   (void)delay;
 }
 
+void F28388D::drive_all_pins() {
+  using dt::common::Drive;
+  auto& g = dev_->cpu1().gpio();
+  for (unsigned p : bound_pins_)
+    gpio[p]->drive(pin_drv_[p], g.driven(p) ? (g.level(p) ? Drive::High : Drive::Low) : Drive::HiZ);
+}
+
+// XRSn held low by the board: CPU1 into reset (CPU2 and the CM follow), nothing runs while it
+// is held; the device clocks jump to the release and CPU1 boots again [A-XRS1].
+void F28388D::hold_in_reset() {
+  in_reset_ = true;
+  dev_->cpu1().reset("XRS");
+  pin_q_.clear();
+  drive_all_pins();
+  pub("f28388d_cpu1").emit(sc_time_stamp().to_seconds(), "xrs", {{"level", "low"}}, dt::obs::Level::Info);
+  while (xrs_held()) wait(ext_reset->value_changed_event());
+  dev_->skip_to(uint64_t(sc_time_stamp().to_seconds() * double(kPsPerS)));
+  dev_->cpu1().reset("XRS");
+  pin_q_.clear();
+  drive_all_pins();
+  pub("f28388d_cpu1").emit(sc_time_stamp().to_seconds(), "xrs", {{"level", "high"}}, dt::obs::Level::Info);
+  in_reset_ = false;
+}
+
 void F28388D::run() {
   powered_ = dev_->power_on(&report_);
   if (!powered_) pub("f28388d_cpu1").emit(0.0, "power_on_failed", {{"error", report_.cpu1}}, dt::obs::Level::Error);
   const uint64_t q = uint64_t(quantum_.to_seconds() * double(kPsPerS));
   using dt::common::Drive;
-  for (unsigned p : bound_pins_)   // the pins as the device drives them after power on
-    gpio[p]->drive(pin_drv_[p], dev_->cpu1().gpio().driven(p) ? (dev_->cpu1().gpio().level(p) ? Drive::High : Drive::Low) : Drive::HiZ);
+  drive_all_pins();   // the pins as the device drives them after power on
+  if (ext_reset.size() > 0) wait(SC_ZERO_TIME);   // let the reset source set its level at time 0
   for (;;) {
+    if (xrs_held()) { hold_in_reset(); continue; }
     const sc_time start = sc_time_stamp();
     const uint64_t target = uint64_t(start.to_seconds() * double(kPsPerS)) + q;
     if (dev_->now_ps() < target) dev_->run_for(target - dev_->now_ps());

@@ -97,6 +97,17 @@ void FpgaContainer::update_irqs() {
 
 void FpgaContainer::follow_clock() { clk_sig_.write(clk_in->read()); }
 
+void FpgaContainer::no_blocks_b_transport(tlm::tlm_generic_payload& gp, sc_time&) {
+  gp.set_response_status(tlm::TLM_ADDRESS_ERROR_RESPONSE);
+}
+
+void FpgaContainer::before_end_of_elaboration() {
+  if (!insts_.empty()) return;
+  no_blocks_ = std::make_unique<tlm_utils::simple_target_socket<FpgaContainer>>("no_blocks");
+  no_blocks_->register_b_transport(this, &FpgaContainer::no_blocks_b_transport);
+  router_.initiator.bind(*no_blocks_);
+}
+
 void FpgaContainer::end_of_elaboration() {
   bool any_irq = false;
   sc_spawn_options o;

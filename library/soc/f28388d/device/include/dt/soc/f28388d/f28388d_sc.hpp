@@ -16,6 +16,10 @@
 //                          device time; inputs reach the device at most one quantum late.
 //   adcin[16 x adc + ch]   analog inputs in volts (adc 0..3 = ADCA..D, ch 0..15)
 //   cmpin[n]               CMPSS(n+1) positive input (high and low comparator) in volts
+//   ext_reset              XRSn pin, C3 polarity: true = held low (a supervisor such as the
+//                          TPS3808's rst, a reset button). While held no core runs and time passes;
+//                          on release CPU1 goes through the boot ROM again, CPU2 and the CM stay
+//                          in reset until CPU1 boots them (M7). Unbound: never held
 //   events                 device events go to dt::obs::Hub with source "<name>.cpu1",
 //                          "<name>.cpu2", "<name>.cm" (and ".cpu1_c28x", ".cpu2_c28x", ".cm_m4",
 //                          ".cm_uart0" for the cores and the UART)
@@ -45,20 +49,23 @@ namespace dt::soc::f28388d {
 class F28388D : public sc_core::sc_module {
  public:
   SC_HAS_PROCESS(F28388D);
-  tlm_utils::simple_initiator_socket_optional<F28388D> sci_tx[4];
-  tlm_utils::simple_target_socket_tagged_optional<F28388D> sci_rx[4];
+  // Named port arrays (sc_vector: elements "gpio_5" ...) so that a board file finds mcu.gpio[5] (M7)
+  sc_core::sc_vector<tlm_utils::simple_initiator_socket_optional<F28388D>> sci_tx{"sci_tx", 4};
+  sc_core::sc_vector<tlm_utils::simple_target_socket_tagged_optional<F28388D>> sci_rx{"sci_rx", 4};
   tlm_utils::simple_initiator_socket_optional<F28388D> uart0_tx;
   tlm_utils::simple_target_socket_optional<F28388D> uart0_rx;
   static constexpr unsigned kPins = 169;
-  dt::common::NetPort gpio[kPins];
-  dt::common::AnalogInPort adcin[64];
-  dt::common::AnalogInPort cmpin[8];
+  sc_core::sc_vector<dt::common::NetPort> gpio{"gpio", kPins};
+  sc_core::sc_vector<dt::common::AnalogInPort> adcin{"adcin", 64};
+  sc_core::sc_vector<dt::common::AnalogInPort> cmpin{"cmpin", 8};
+  dt::common::SignalInPort ext_reset{"ext_reset"};
 
   F28388D(sc_core::sc_module_name name, const F28388dConfig& cfg,
           const sc_core::sc_time& quantum = sc_core::sc_time(10, sc_core::SC_US));
 
   F28388d& device() { return *dev_; }
   bool powered() const { return powered_; }
+  bool in_reset() const { return in_reset_; }   // XRSn held by the board (ext_reset)
   const PowerOnReport& power_report() const { return report_; }
 
  private:
@@ -66,6 +73,9 @@ class F28388D : public sc_core::sc_module {
   void end_of_elaboration() override;
   void pin_thread();
   void analog_thread();
+  bool xrs_held() { return ext_reset.size() > 0 && ext_reset->read(); }
+  void hold_in_reset();
+  void drive_all_pins();
   struct PinEdge { uint64_t t_ps; unsigned pin; bool level; bool driven; };
   void sci_rx_b_transport(int id, tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);
   void uart0_rx_b_transport(tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);
@@ -77,6 +87,7 @@ class F28388D : public sc_core::sc_module {
   sc_core::sc_time quantum_;
   std::map<std::string, std::unique_ptr<dt::obs::Publisher>> pubs_;
   bool powered_ = false;
+  bool in_reset_ = false;
   PowerOnReport report_;
   std::vector<PinEdge> pin_q_;          // output edges of the last quantum (device time)
   int pin_drv_[kPins];                  // Net driver id per bound pin (-1 = unbound)

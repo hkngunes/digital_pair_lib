@@ -71,12 +71,17 @@ class FpgaContainer : public sc_core::sc_module {
   void b_transport(tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);
   unsigned transport_dbg(tlm::tlm_generic_payload& gp);
   void end_of_elaboration() override;
+  void before_end_of_elaboration() override;
+  void no_blocks_b_transport(tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);
   void update_irqs();
   void follow_clock();
 
   ContainerConfig cfg_;
   dt::common::BusRouter router_;
   tlm_utils::simple_initiator_socket<FpgaContainer> to_router_;
+  // An image without blocks (a part on a board whose design is not known yet): the router's
+  // initiator still needs one binding; nothing is mapped, so every access is unmapped.
+  std::unique_ptr<tlm_utils::simple_target_socket<FpgaContainer>> no_blocks_;
   dt::common::ClockRate clk_sig_;
   struct Inst {
     BlockSpec spec;

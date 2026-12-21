@@ -55,7 +55,7 @@ class Cyclone5Fpga : public sc_core::sc_module, public dt::fpga::max10::DeviceSe
   enum class State { PowerUp, Reset, Configuring, Initializing, UserMode, Error };
   enum class Source { None, AS, JTAG };
 
-  tlm_utils::simple_target_socket<Cyclone5Fpga> bridge;
+  tlm_utils::simple_target_socket_optional<Cyclone5Fpga> bridge;   // optional: an FPGA with no CPU bridge (M7 board)
   sc_core::sc_vector<dt::common::IrqOutPort> irq;
   dt::common::ClockInPort clk_in;
   dt::common::SignalInPort nconfig, dev_clrn;

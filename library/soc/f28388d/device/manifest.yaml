@@ -33,6 +33,8 @@ params:
   gpio72:        { type: boolean, default: true, source: A-B2, doc: "Boot pini GPIO72 seviyesi" }
   gpio84:        { type: boolean, default: true, source: A-B2, doc: "Boot pini GPIO84 seviyesi. 1/1 = Get modu -> flash" }
   xtal_hz:       { type: number, unit: Hz, default: 25000000, source: MODEL, doc: "Kristal (TI controlCARD ve Hakan'ın kartı: 25 MHz)" }
+  adc_vrefhi_v:  { type: number, unit: V, default: 3.0, min: 2.4, max: 3.3, source: A-ADC4,
+                   doc: "ADC VREFHI (dört ADC ortak). controlCARD 3.0 V; harici referans (ör. AD780: pin 8 boş 2.5 V, GND'de 3.0 V) buraya" }
   sync_s:        { type: number, unit: s, default: 1.0e-6, min: 1.0e-9, source: A-T3,
                    doc: "Üç çekirdeğin buluşma aralığı: biri ötekinin yazdığını en geç bu kadar sonra görür. Küçük = cihaza yakın, büyük = hızlı" }
   quantum_s:     { type: number, unit: s, default: 1.0e-5, min: 1.0e-8, source: MODEL,
@@ -47,8 +49,10 @@ ports:
   uart0_rx: { iface: bus, dir: target, protocol: uart_frame, doc: "CM UART0 RX karakter çerçeveleri" }
   gpio:     { iface: signal, dir: inout, protocol: net, count: 169,
               doc: "gpio[0..168] kart telleri (dt::common::Net). GPIO çıkışı ya da mux ile çevre birimi (ePWM) sürer, değilse Hi-Z; tel seviyesi giriş olarak okunur (eQEP, input X-BAR, GPIO). Giriş en çok bir quantum geç ulaşır" }
-  adcin:    { iface: signal, dir: in, protocol: analog_v, count: 64, doc: "adcin[16 x adc + kanal], volt; ADCA..D" }
-  cmpin:    { iface: signal, dir: in, protocol: analog_v, count: 8, doc: "cmpin[n] = CMPSS(n+1) pozitif girişi (HP ve LP), volt" }
+  adcin:    { iface: analog, dir: in, protocol: analog_v, count: 64, doc: "adcin[16 x adc + kanal], volt; ADCA..D" }
+  cmpin:    { iface: analog, dir: in, protocol: analog_v, count: 8, doc: "cmpin[n] = CMPSS(n+1) pozitif girişi (HP ve LP), volt" }
+  ext_reset: { iface: reset, dir: in,
+              doc: "XRSn pini, C3 kutbu: true = düşük tutuluyor (TPS3808.rst, reset düğmesi; birden çok kaynak via irq_or). Tutulurken hiçbir çekirdek çalışmaz, zaman akar; bırakılınca CPU1 boot ROM'dan yeniden başlar, CPU2 ve CM CPU1 açana kadar resette (A-XRS1). Bağlı değilse hiç tutulmaz" }
 
 registers:
   window_size: 4194304
@@ -83,7 +87,7 @@ registers:
 events: [power_on, reset, boot, cpu2_reset, cpu2_boot, cm_reset, cm_boot, cm_stopped, gs_owner, periph_owner,
          periph_owner_denied, gpio_csel_denied, ram_write_denied, ipc_write_denied, boot_mode_not_modelled,
          unmodelled_peripheral, eallow_violation, sci_tx, gpio_out, dcc, cpu_exception, cpu_illegal,
-         cpu_unsupported, cpu_bus_error, cpu_stopped, power_on_failed]
+         cpu_unsupported, cpu_bus_error, cpu_stopped, power_on_failed, xrs]
 
 test_hooks:
   - "device().power_on(&report) / run_for(ps) / run_until(pred, ps)   # SystemC'siz cihaz (F28388d)"
@@ -96,7 +100,7 @@ verification:
   verified: "Register ofsetleri/bitleri, kesme hatları ve boot el sıkışmaları C2000Ware ile; TI'nin derlenmiş SysCtl_setClock, SysCtl_setAuxClock, IPC_sendCommand, IPC_readCommand kodu ve driverlib_cm ipc.c/uart.c/interrupt.c testte değiştirilmeden çalışır. Testler: device 355 kontrol + SystemC testi, M6 30 + SystemC 15 (motor + enkoder), c2000_common kontrol birimleri 72 + TI driverlib epwm/adc/eqep/cmpss/xbar 41, cpu1 306, c28x_dual 373, cpu1_cm 352, cm 116"
   not_verified: "TRM (SPRUII0) okunamadı: CPUSELx/GPxCSEL'de sahibi olmayanın erişimi, boot ROM ayrıntıları, IPC reset davranışı ve diğer varsayımlar (DOGRULAMA_NOTLARI.md)"
   not_modelled: "CPU2-CM IPC, CLA, DMA, HRPWM ve kontrol birimlerinin README'de sayılan parçaları, eCAP, SDFM, DAC, SPI, I2C, CAN, MCAN, Ethernet, EtherCAT, USB, EMIF (bağlanmaz); öteki CPUSELx birimleri ve PCLKCR saat kapıları; Flash API (F021), DCSM"
-  tests: "tests/test_device.cpp (355), tests/test_sc.cpp, tests/test_m6.cpp (30), tests/test_sc_m6.cpp (15)"
+  tests: "tests/test_device.cpp (355), tests/test_sc.cpp, tests/test_m6.cpp (30), tests/test_sc_m6.cpp (15); kart: library/sim/tests/test_board_f28388d.cpp"
 
 example: |
   - id: mcu

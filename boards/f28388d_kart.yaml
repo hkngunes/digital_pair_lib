@@ -1,0 +1,142 @@
+# Hakan'ın F28388D kartı - dijital ikiz kart dosyası (plan adımı M7)
+# Durum: TASLAK, çalışır. Taban TI TMDSCNCD28388D controlCARD (Hakan: "TI controlCARD'a benzer,
+# kristal 25 MHz"); parçalar Hakan'ın parça listesinden (16 madde, 2026-12-21). Şema elimizde yok:
+# parçalar arası bağlantılar ve MCU pinleri VARSAYILAN; hepsi boards/f28388d_kart.kesif.md içinde
+# (K-xx) ve oradaki soru listesi cevaplanınca düzeltilecek. Yazan: M7 iş parçacığı, 2026-12-21.
+# Biçim: library/sim/README.md 'Kart dosyası' ve library/common/board.schema.json.
+# Güven etiketleri: KESIN | CIKARIM | VARSAYILAN. Kaynak kısaltmaları:
+#   LISTE = Hakan'ın parça listesi (fotoğraf, 2026-12-21)
+#   PLAN  = "F28388D emülatörü planı" belgesi, Kararlar bölümü
+#   MAN   = ilgili bileşenin manifest.yaml dosyası
+#   CC    = TI controlCARD varsayımı (planın M7 satırı: 25 MHz kristal, SCI-A GPIO28/29)
+
+board:
+  name: f28388d_kart
+  description: Hakan'ın kartı (TI controlCARD temelli), TMS320F28388D (CPU1 + CPU2 + CM), Cyclone V E FPGA ve yapılandırma flash'ı, sıcaklık sensörü, bekçi köpeği + besleme denetleyicisi, hot-swap, üç RS-485/422 alıcı-verici, referanslı karşılaştırıcı, glue logic, 25 MHz osilatör
+
+flash:
+  dir: f28388d_kart/flash       # içinde cpu1/, cpu2/, cm/ (MAN ti_f28388d flash_dir). Bugün: M5 test programları
+  target: mcu
+
+components:
+  # ---- işlemci (LISTE 1) ------------------------------------------------------------------------
+  - id: mcu
+    type: ti_f28388d             # KESIN | LISTE 1 TMS320F28388DZWTS
+    params:
+      xtal_hz: 25000000          # KESIN | PLAN Kararlar: kristal 25 MHz
+      adc_vrefhi_v: 3.0          # VARSAYILAN | AD780BR ADC referansı: pin 8 GND'de 3.0 V, boşsa 2.5 V (K-03)
+      gpio72: true               # VARSAYILAN | CC boot anahtarı: GPIO72/84 = 1/1 -> flash'tan açılış (K-04)
+      gpio84: true
+
+  # ---- seri uçlar -------------------------------------------------------------------------------
+  - id: usb_uart
+    type: icdi_vcp               # CIKARIM | CC: SCI-A (GPIO28/29) -> USB sanal COM portu (XDS100 FTDI)
+    params: { mode: test }       # dt_board_sim yazıları ekrana basar; terminal için --set usb_uart.mode=tcp
+  - id: cm_uart
+    type: icdi_vcp               # VARSAYILAN | CM UART0'ın dışarı çıkışı (K-05); kartta yoksa bu iki satırı silin
+    params: { mode: test, tcp_port: 5001 }
+
+  # ---- RS-485 / RS-422 alıcı-vericiler (LISTE 8-10) ---------------------------------------------
+  - id: rs485_b
+    type: rs485_transceiver      # KESIN | LISTE 8 LTC2855HDE
+    params: { part: LTC2855HDE, de: true, re_n: false }      # VARSAYILAN | SCI-B, DE/RE sabit açık (K-06)
+  - id: rs422_c
+    type: rs485_transceiver      # KESIN | LISTE 9 ADM2682EBRIZ (izole)
+    params: { part: ADM2682EBRIZ, de: true, re_n: false }    # VARSAYILAN | SCI-C (K-06)
+  - id: rs485_d
+    type: rs485_transceiver      # KESIN | LISTE 10 ADM2491EBRWZ (izole)
+    params: { part: ADM2491EBRWZ, de: true, re_n: false }    # VARSAYILAN | SCI-D (K-06)
+
+  # ---- güç, reset, bekçi köpeği (LISTE 5-7) ------------------------------------------------------
+  - id: hotswap
+    type: hot_swap               # KESIN | LISTE 7 TPS2420RSAT
+    params: { vin_v: 3.3, ifault_a: 2.0, imax_a: 5.0, ct_nf: 100 }   # VARSAYILAN | 3.3 V ray, direnç/kapasitörler bilinmiyor (K-07)
+  - id: supervisor
+    type: tps3808                # KESIN | LISTE 6 TPS3808G01MDBVTEP (ayarlanabilir, 0.405 V)
+    params:
+      r1_ohm: 60400              # VARSAYILAN | bölücü: eşik 0.405 x (1 + R1/R2) = 2.97 V (K-08)
+      r2_ohm: 9530
+      ct: open                   # VARSAYILAN | CT boş: reset gecikmesi 20 ms (K-08)
+  - id: watchdog
+    type: ltc6993                # KESIN | LISTE 5 LTC6993HS6-2 (yeniden tetiklenebilir, yükselen kenar)
+    params:
+      variant: 2
+      tout_s: 0.1009             # VARSAYILAN | önceki iş: 100.9 ms; RSET ve DIV dirençleri bilinmiyor (K-09)
+  - id: sw_rst
+    type: reset_button           # VARSAYILAN | CC reset düğmesi; denetleyicinin MR'sine (K-10)
+
+  # ---- analog -----------------------------------------------------------------------------------
+  - id: pfail_cmp
+    type: comparator             # KESIN | LISTE 11 TLV3011AMDBVREP (1.242 V iç referans, açık akaçlı)
+    params:
+      ref_to: in_n               # VARSAYILAN | REF IN-'ye bağlı, IN+ ray bölücüsünde (K-11)
+      in_p_scale: 0.5            # VARSAYILAN | 3.3 V ray / 2: ray 2.48 V altına inince çıkış düşer (K-11)
+  - id: temp
+    type: tmp100                 # KESIN | LISTE 4 TMP100NA
+    params: { add0: low, add1: low }   # VARSAYILAN | adres 0x48 (K-12). I2C hattı bağlanamıyor: F28388D I2C modeli yok
+
+  # ---- FPGA ve yapılandırma flash'ı (LISTE 2-3, 16) ----------------------------------------------
+  - id: fpga
+    type: intel_cyclone5_5cea7   # KESIN | LISTE 2 5CEFA7U19I7N. PLAN: EMIF16/FPGA köprüsü MCU'ya bağlanmaz
+    params:
+      part: 5CEFA7U19I7N
+      msel: 0x12                 # VARSAYILAN | AS, hızlı POR (K-13)
+      as_width: 4
+      auto_restart: false        # VARSAYILAN | flash boşken hata döngüsüne girmesin; bitstream gelince true (K-13)
+  - id: cfgflash
+    type: mt25ql256              # KESIN | LISTE 3 MT25QL256ABA8ESF-0SIT (FPGA AS yapılandırma flash'ı, CIKARIM)
+    params: { timing: typical }  # FPGA bitstream'i gelince: image_file: f28388d_kart/fpga/top.rpd (K-13)
+  - id: osc25
+    type: oscillator             # KESIN | LISTE 16 XO32025UITA
+    params: { freq_hz: 25000000, stability_ppm: 25 }   # VARSAYILAN | frekans parça numarasında yok, 25 MHz (K-14)
+
+  # ---- kart üstü LED'ler (controlCARD) ------------------------------------------------------------
+  - { id: led1, type: led, params: { active_high: false, color: red } }   # VARSAYILAN | CC LED1 = GPIO31, düşükte yanar (K-15)
+  - { id: led2, type: led, params: { active_high: false, color: red } }   # VARSAYILAN | CC LED2 = GPIO34 (K-15)
+
+  # ---- glue logic (LISTE 12-15): bağlantıları bilinmiyor, kartta duruyorlar (K-16) -------------------
+  - { id: and_gate, type: glue_logic, params: { part: sn74ac08 } }      # KESIN | LISTE 12 SN74AC08MDREP
+  - { id: lvl_2t45, type: glue_logic, params: { part: sn74lvc2t45 } }   # KESIN | LISTE 13 SN74LVC2T45MDCTTEP
+  - { id: buf_244,  type: glue_logic, params: { part: 74lcx244 } }      # KESIN | LISTE 14 74LCX244BQX (JTAG tamponu, CIKARIM)
+  - { id: lvl_4t245, type: glue_logic, params: { part: fxl4t245 } }     # KESIN | LISTE 15 FXL4T245
+
+connections:
+  # ---- seri hatlar: çerçeve seviyesi (MAN ti_f28388d sci_tx/sci_rx, uart0) ------------------------
+  - { from: "mcu.sci_tx[0]", to: usb_uart.rx_frame }    # SCI-A -> USB (CC GPIO28/29)
+  - { from: usb_uart.tx_frame, to: "mcu.sci_rx[0]" }
+  - { from: mcu.uart0_tx, to: cm_uart.rx_frame }        # CM UART0 (K-05)
+  - { from: cm_uart.tx_frame, to: mcu.uart0_rx }
+  - { from: "mcu.sci_tx[1]", to: rs485_b.di_frame }     # SCI-B -> LTC2855 (K-06)
+  - { from: rs485_b.ro_frame, to: "mcu.sci_rx[1]" }
+  - { from: "mcu.sci_tx[2]", to: rs422_c.di_frame }     # SCI-C -> ADM2682E (K-06)
+  - { from: rs422_c.ro_frame, to: "mcu.sci_rx[2]" }
+  - { from: "mcu.sci_tx[3]", to: rs485_d.di_frame }     # SCI-D -> ADM2491E (K-06)
+  - { from: rs485_d.ro_frame, to: "mcu.sci_rx[3]" }
+  # Hat tarafları (rs485_x.yz / .ab) kart konnektöründe, karşı düğüm kartta yok. Döngü fişi için:
+  # - { from: rs422_c.yz, to: rs422_c.ab }
+
+  # ---- güç ve reset zinciri: hot-swap -> denetleyici -> XRSn (K-07, K-08) -------------------------
+  - { from: hotswap.vout, to: [supervisor.vmon, pfail_cmp.in_p] }
+  - { from: supervisor.rst, to: mcu.ext_reset }         # TPS3808 RESET -> XRSn
+  - { from: sw_rst.rst, to: supervisor.mr_assert }      # reset düğmesi -> MR (K-10)
+  - { from: "mcu.gpio[40]", to: watchdog.trig }         # VARSAYILAN | bekçi köpeği tetiği GPIO40 (K-09)
+  # LTC6993 OUT -> TPS3808 MR bağlantısı BİLEREK KAPALI (K-09): OUT açılışta düşük, MR'ye doğrudan
+  # bağlıysa işlemci ilk tetiğe kadar resette kalır, tetik de hiç gelmez (kart açılmaz).
+  # Gerçek kartta arada bir kapı/ters çevirici varsa buraya o yazılacak:
+  # - { from: watchdog.out, to: supervisor.mr }
+  - { from: pfail_cmp.out, to: "mcu.gpio[41]" }         # VARSAYILAN | güç düşüş uyarısı GPIO41 (K-11)
+  - { from: hotswap.pg_n, to: "mcu.gpio[42]" }          # VARSAYILAN | PG GPIO42 (K-07)
+  - { from: hotswap.flt_n, to: "mcu.gpio[43]" }         # VARSAYILAN | FLT GPIO43 (K-07)
+  - { from: hotswap.imon, to: "mcu.adcin[3]" }          # VARSAYILAN | IMON -> ADCINA3 (K-07)
+
+  # ---- FPGA: saat ve AS yapılandırma flash'ı (K-13, K-14) -------------------------------------------
+  - { from: osc25.clk, to: fpga.clk_in }
+  - { from: fpga.as_spi, to: cfgflash.spi }
+  # EMIF16 köprüsü yok (PLAN Kararlar). FPGA'nın JTAG'ı ve 74LCX244 tamponu: bağlantılar bilinmiyor (K-16).
+
+  # ---- LED'ler ------------------------------------------------------------------------------------
+  - { from: "mcu.gpio[31]", to: led1.in }
+  - { from: "mcu.gpio[34]", to: led2.in }
+
+  # TMP100 (temp): I2C hattı bağlanmadı, F28388D I2C modeli yok (PLAN kapsam). Sıcaklık modelde
+  # çalışır, okuyan yok. I2C modeli gelince: I2C-A -> temp.i2c (K-12).

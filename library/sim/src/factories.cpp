@@ -3,6 +3,8 @@
 // One entry per manifest (manifest.yaml params map 1:1 to the C++ Params fields).
 #include "dt/sim/board.hpp"
 
+#include <filesystem>
+
 #include "dt/analog/comparator/comparator_sc.hpp"
 #include "dt/board_parts/led.hpp"
 #include "dt/board_parts/push_button.hpp"
@@ -14,6 +16,9 @@
 #include "dt/interfaces/rs485/rs485_sc.hpp"
 #include "dt/i2c/i2c_mem_slave.hpp"
 #include "dt/logic/glue_logic/glue_sc.hpp"
+#include "dt/memory/mt25ql256/mt25ql256_sc.hpp"
+#include "dt/fpga/cyclone5/cyclone5_fpga.hpp"
+#include "dt/soc/f28388d/f28388d_sc.hpp"
 #include "dt/can/can_bus.hpp"
 #include "dt/power/hot_swap/hot_swap_sc.hpp"
 #include "dt/sensors/quadrature_encoder/encoder_sc.hpp"
@@ -436,6 +441,112 @@ Register r_rs485("rs485_transceiver", [](Board& b, Component& c, const Params& p
   q.core.prop_delays = p.b("prop_delays");
   q.core.indeterminate_high = p.s("indeterminate_level") == "high";
   own(b, c, new x::Rs485Transceiver(c.id.c_str(), q));
+});
+
+
+// ---- TMS320F28388D (M7): CPU1 + CPU2 + CM; firmware from <flash>/cpu1, cpu2, cm ---------------
+Register r_f28388d("ti_f28388d", [](Board& b, Component& c, const Params& p) {
+  namespace f = dt::soc::f28388d;
+  namespace fs = std::filesystem;
+  // Board flash section wins over the component parameter (as tm4c123_memory).
+  const YAML::Node& fl = b.flash_node();
+  std::string tgt = fl && fl["target"] ? fl["target"].as<std::string>() : std::string();
+  tgt = tgt.substr(0, tgt.find('.'));
+  const bool is_target = tgt == c.id;
+  const std::string dir = (is_target || !b.options().flash_dir.empty()) && !b.flash_dir().empty()
+                              ? b.flash_dir() : b.resolve_path(p.s("flash_dir"));
+  f::F28388dConfig q;
+  q.cpu1.flash_dir = (fs::path(dir) / "cpu1").string();
+  if (fs::is_directory(fs::path(dir) / "cpu2")) q.cpu2.flash_dir = (fs::path(dir) / "cpu2").string();
+  if (fs::is_directory(fs::path(dir) / "cm")) q.cm.flash_dir = (fs::path(dir) / "cm").string();
+  q.cpu1.persist_flash = q.cpu2.persist_flash = p.b("persist_flash");
+  q.cpu1.boot = p.s("boot");
+  q.cpu1.gpio72 = p.b("gpio72");
+  q.cpu1.gpio84 = p.b("gpio84");
+  q.cpu1.xtal_hz = p.d("xtal_hz");
+  q.cpu1.adc_vrefhi = p.d("adc_vrefhi_v");
+  q.cpu1.stop_on_estop = q.cpu2.stop_on_estop = p.b("stop_on_estop");
+  q.sync_ps = static_cast<uint64_t>(p.d("sync_s") * 1e12 + 0.5);
+  own(b, c, new f::F28388D(c.id.c_str(), q, sc_time(p.d("quantum_s"), SC_SEC)));
+});
+
+// ---- serial NOR flash (FPGA configuration flash on Hakan's board) ---------------------------
+Register r_mt25ql256("mt25ql256", [](Board& b, Component& c, const Params& p) {
+  namespace m = dt::memory::mt25ql256;
+  m::Params q;
+  const std::string t = p.s("timing");
+  q.core.timing = t == "max" ? m::Timing::Max : t == "instant" ? m::Timing::Instant : m::Timing::Typical;
+  q.core.nvcr = static_cast<uint16_t>(p.u("nvcr"));
+  q.core.status_nv = static_cast<uint8_t>(p.u("status_nv"));
+  const std::string uid = p.s("uid");
+  if (!uid.empty()) {
+    if (uid.size() != 28) throw SimError(p.who() + ".params.uid: 28 hex digits (14 bytes)");
+    for (size_t k = 0; k < 14; ++k) q.core.uid[k] = static_cast<uint8_t>(std::stoul(uid.substr(2 * k, 2), nullptr, 16));
+  }
+  q.core.check_clock = p.b("check_clock");
+  q.image_file = p.s("image_file").empty() ? std::string() : b.resolve_path(p.s("image_file"));
+  q.image_offset = static_cast<uint32_t>(p.u("image_offset"));
+  q.state_file = p.s("state_file").empty() ? std::string() : b.resolve_path(p.s("state_file"));
+  own(b, c, new m::Mt25ql256(c.id.c_str(), q));
+});
+
+// ---- Intel Cyclone V E (5CEA7 family) -------------------------------------------------------
+namespace cv5 = dt::fpga::cyclone5;
+static cv5::Params cv5_params(const YAML::Node& n) {
+  cv5::Params r;
+  if (n && n.IsMap()) for (auto kv : n) r[kv.first.as<std::string>()] = kv.second.as<std::string>();
+  return r;
+}
+static std::vector<cv5::BlockReq> cv5_blocks(const YAML::Node& n) {
+  std::vector<cv5::BlockReq> v;
+  if (!n || !n.IsSequence()) return v;
+  for (auto e : n) {
+    cv5::BlockReq r;
+    r.id = e["id"].as<std::string>("");
+    r.type = e["type"].as<std::string>("");
+    r.base = e["base"] ? std::stoull(e["base"].as<std::string>(), nullptr, 0) : 0;
+    r.irq = e["irq"] ? e["irq"].as<int>() : -1;
+    r.params = cv5_params(e["params"]);
+    v.push_back(std::move(r));
+  }
+  return v;
+}
+static std::vector<cv5::PinReq> cv5_pins(const YAML::Node& n) {
+  std::vector<cv5::PinReq> v;
+  if (n && n.IsSequence())
+    for (auto e : n) v.push_back({e["pin"].as<std::string>(""), e["block"].as<std::string>(""), e["signal"].as<std::string>("")});
+  return v;
+}
+Register r_cyclone5("intel_cyclone5_5cea7", [](Board& b, Component& c, const Params& p) {
+  cv5::Cv5Config q;
+  q.part = p.s("part"); q.msel = static_cast<unsigned>(p.u("msel"));
+  q.as_width = static_cast<unsigned>(p.u("as_width")); q.as_dclk_hz = p.d("as_dclk_hz");
+  q.as_read = p.s("as_read"); q.auto_restart = p.b("auto_restart");
+  q.por_delay_s = p.d("por_delay_s"); q.init_time_s = p.d("init_time_s");
+  q.error_pulse_s = p.d("error_pulse_s"); q.clock_hz = p.d("clock_hz");
+  q.fabric_clock = p.s("fabric_clock"); q.irq_count = static_cast<unsigned>(p.u("irq_count"));
+  q.addr_space = p.u("addr_space"); q.unmapped = p.s("unmapped"); q.unknown_cost = p.s("unknown_cost");
+  const YAML::Node im = p.node("images");
+  if (im && im.IsSequence() && im.size() > 0) {
+    q.images.clear();
+    for (auto e : im) q.images.push_back({e["name"].as<std::string>(""), cv5_blocks(e["blocks"]), cv5_pins(e["pins"])});
+  } else {
+    q.images = {cv5::ImageConfig{"", cv5_blocks(p.node("blocks")), cv5_pins(p.node("pins"))}};
+  }
+  const YAML::Node pl = p.node("plls");
+  if (pl && pl.IsSequence())
+    for (auto e : pl) {
+      cv5::PllReq r;
+      r.id = e["id"].as<std::string>("pll1");
+      if (e["out_hz"]) for (auto f : e["out_hz"]) r.out_hz.push_back(f.as<double>());
+      if (e["lock_time_s"]) r.lock_time_s = e["lock_time_s"].as<double>();
+      q.plls.push_back(std::move(r));
+    }
+  try {
+    own(b, c, new cv5::Cyclone5Fpga(c.id.c_str(), q));
+  } catch (const std::invalid_argument& e) {
+    throw SimError(p.who() + ": " + e.what());
+  }
 });
 
 }  // namespace

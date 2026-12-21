@@ -60,6 +60,14 @@ bool F28388d::power_on(PowerOnReport* rep) {
   return ok;
 }
 
+void F28388d::skip_to(uint64_t ps) {
+  if (ps <= now_) return;
+  cpu1_->skip_to(ps);
+  cpu2_->skip_to(ps);
+  cm_->skip_to(ps);
+  now_ = ps;
+}
+
 // CPU1 wrote CPU2RESCTL (in the middle of CPU1's slice): CPU2 catches up to CPU1's time and,
 // when released, goes through its boot ROM (as c28x_dual).
 void F28388d::on_cpu2_reset(bool hold) {

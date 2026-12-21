@@ -63,7 +63,12 @@ bir çevre birimi, ör. ePWM, sürüyorsa sürer, yoksa Hi-Z; bağlı her pinin 
 çıkış kenarları tele kendi cihaz zamanlarında, girişler cihaza en çok bir quantum geç ulaşır),
 `adcin[16 x adc + kanal]` (volt, ADCA..D), `cmpin[n]` (CMPSS(n+1) pozitif girişi, yüksek ve düşük
 karşılaştırıcı).
-Kart simülatörüne (`library/sim` fabrikası, kart dosyası, izleme ekranı) bağlanması M7'de.
+M7 (kart): `ext_reset` girişi (XRSn, C3 kutbu: true = düşük tutuluyor; TPS3808.rst gibi). Tutulurken
+hiçbir çekirdek çalışmaz, zaman akar (`F28388d::skip_to`); bırakılınca CPU1 boot ROM'dan yeniden
+başlar, CPU2 ve CM CPU1 açana kadar resette kalır. `adc_vrefhi_v` parametresi ADC VREFHI'yi verir
+(harici referans, ör. AD780). Port dizileri artık adlı (`sc_vector`: `gpio_5` ...), böylece kart
+dosyası `mcu.gpio[5]` diye bağlayabiliyor. İzleme: `monitor/` (üç çekirdeğin ana registerları,
+çekirdek başına `halt` / `continue`). Kart: `boards/f28388d_kart.yaml`.
 
 ## Modelde neler var
 
@@ -100,8 +105,9 @@ Kart simülatörüne (`library/sim` fabrikası, kart dosyası, izleme ekranı) b
 
 ## Bu adımda olmayanlar
 
-- Kart simülatörüne bağlanma (`library/sim` fabrikası, kart dosyası, izleme ekranındaki debug
-  komutları): M7.
+- C28x için işlemci penceresi aracı (register paneli, bacak tablosu) ve adım / kesme noktası debug;
+  izleme ekranında çekirdek başına durdur / sürdür var (M7).
+- I2C ve SPI modelleri: kart dosyasında TMP100 ve MT25QL256 MCU'ya bağlanamıyor.
 - Öteki CPUSELx birimleri (SPI, I2C, CAN, eCAP, SDFM, DAC ...): CPU2'de yazılanı saklar. CPUSEL kilidi
   (DEVCFGLOCK1), çevre birimi saat kapıları (PCLKCR; TBCLKSYNC dışında).
 - Kontrol birimlerinde olmayanlar (yazılanı saklar): HRPWM, PWM chopper, valley, global load, DC

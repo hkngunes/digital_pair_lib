@@ -1,0 +1,48 @@
+# Hakan'ın F28388D kartı - canlı izleme dosyası (kart dosyası f28388d_kart.yaml'ın yanında, M7).
+# Biçim: library/monitor/README.md "Kart izleme dosyası". Çalıştırma:
+#   python3 library/monitor/gui/dt_monitor.py boards/f28388d_kart.yaml --no-browser
+# İşlemci penceresinin C28x aracı ve bacak tablosu henüz yok: üç çekirdeğin registerları Birimler
+# penceresinde "mcu" sekmesinde (cpu1 / cpu2 / cm grupları); "mcu halt cpu2", "mcu continue cpu2".
+
+monitor:
+  board: f28388d_kart.yaml
+  sample_hz: 30
+  speed: 1.0
+  tick_ms: 1
+  levels:
+    mcu: warn
+    fpga: warn
+    supervisor: info
+    sw_rst: info
+
+# ---- kart penceresi (birim 0.1 mm; şematik, yerleşim VARSAYILAN: kartın çizimi yok) -------------
+board_view:
+  title: F28388D kartı (controlCARD temelli)
+  size: [600, 420]
+  pcb_color: "#1d5c2e"
+  items:
+    - { kind: usb,     label: "USB (SCI-A)", at: [20, 0], size: [90, 40] }
+    - { kind: chip,    comp: mcu, label: TMS320F28388D, at: [220, 130], size: [160, 160], window: cpu }
+    - { kind: crystal, label: "25 MHz", at: [160, 200] }
+    - { kind: chip,    comp: fpga, label: "Cyclone V E 5CEFA7", at: [430, 120], size: [140, 140], small: true }
+    - { kind: chip,    comp: cfgflash, label: MT25QL256, at: [450, 300], size: [100, 50], small: true }
+    - { kind: crystal, label: "XO 25 MHz", at: [440, 60] }
+    - { kind: chip,    comp: hotswap, label: TPS2420, at: [20, 80], size: [80, 50], small: true }
+    - { kind: chip,    comp: supervisor, label: TPS3808, at: [20, 160], size: [80, 50], small: true }
+    - { kind: chip,    comp: watchdog, label: LTC6993, at: [20, 240], size: [80, 50], small: true }
+    - { kind: chip,    comp: temp, label: TMP100, at: [120, 320], size: [70, 40], small: true }
+    - { kind: chip,    comp: rs485_b, label: "LTC2855 (SCI-B)", at: [220, 340], size: [70, 50], small: true }
+    - { kind: chip,    comp: rs422_c, label: "ADM2682E (SCI-C)", at: [300, 340], size: [70, 50], small: true }
+    - { kind: chip,    comp: rs485_d, label: "ADM2491E (SCI-D)", at: [380, 340], size: [70, 50], small: true }
+    - { kind: reset,   comp: sw_rst, label: RESET, at: [140, 20] }
+    - { kind: led,     comp: led1, label: "LED1 (GPIO31)", at: [240, 60] }
+    - { kind: led,     comp: led2, label: "LED2 (GPIO34)", at: [320, 60] }
+
+units_view:
+  consoles: { mcu: usb_uart }
+  groups:
+    - { title: İşlemci,    comps: [mcu] }
+    - { title: Seri,       comps: [usb_uart, cm_uart, rs485_b, rs422_c, rs485_d] }
+    - { title: Güç/Reset,  comps: [hotswap, supervisor, watchdog, sw_rst, pfail_cmp] }
+    - { title: FPGA,       comps: [fpga, cfgflash, osc25] }
+    - { title: Kart,       comps: [temp, led1, led2, and_gate, lvl_2t45, buf_244, lvl_4t245] }

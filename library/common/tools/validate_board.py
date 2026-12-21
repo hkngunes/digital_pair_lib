@@ -237,7 +237,8 @@ def main():
         tid = fl["target"].split(".")[0]
         if tid not in comps:
             err("flash.target", f"no component '{tid}'")
-        elif comps[tid].get("kind") != "memory":
+        elif comps[tid].get("kind") != "memory" and "flash_dir" not in (comps[tid].get("params") or {}):
+            # a processor that keeps its own flash folder (ti_f28388d: cpu1/, cpu2/, cm/) is fine too
             warn("flash.target", f"'{tid}' is not a memory component")
     if fl.get("dir"):
         d = pathlib.Path(fn).parent / fl["dir"]

@@ -149,6 +149,22 @@ Kod görünümü:
   `clang-format -i firmware/tm4c123gxl-demo/src/demo.c`. Satır başına tek komut, satır adımını da
   anlamlı kılar: her adım tek bir işi yürütür.
 
+## 5b. F28388D kartı (Hakan'ın kartı, taslak)
+
+`boards/f28388d_kart.yaml`: TMS320F28388D (CPU1 + CPU2 + CM), Cyclone V E ve yapılandırma flash'ı,
+sıcaklık sensörü, bekçi köpeği, besleme denetleyicisi, hot-swap, üç RS-485/422 alıcı-verici ve
+diğer parça listesi. Şema olmadığı için bağlantılar controlCARD varsayımı; hepsi ve açık sorular
+`boards/f28388d_kart.kesif.md` içinde. Flash klasörü çekirdek başına: `boards/f28388d_kart/flash/cpu1`,
+`cpu2`, `cm` (bugün M5 test programları).
+
+```sh
+build/sim/dt_board_sim boards/f28388d_kart.yaml --time 0.1 --stop-on "CPU1: M5 bitti"
+python3 library/monitor/gui/dt_monitor.py boards/f28388d_kart.yaml --no-browser   # izleme
+```
+
+İzleme ekranında üç çekirdeğin registerları Birimler penceresinin "İşlemci" sekmesinde; çekirdek
+başına durdurma: `curl -X POST -d '{"cmd":"mcu halt cpu2"}' localhost:8765/api/cmd` (`continue` ile sürer).
+
 ## 6. Kartı değiştirmek
 
 Kartı değiştirmek, `boards/ek_tm4c123gxl.yaml` metin dosyasını açıp satır eklemek, silmek ya da bir

@@ -131,6 +131,7 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   c2000::ControlConfig cc;
   cc.epwms = 16;
   cc.f2838x = true;
+  cc.vrefhi = cfg_.adc_vrefhi;
   control_ = std::make_unique<c2000::ControlUnits>(cc, gpio_);
   sh_->control = control_.get();
   control_->on_protected_write = prot;

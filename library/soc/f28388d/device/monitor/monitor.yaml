@@ -1,0 +1,33 @@
+# İzleme sözleşmesi: ti_f28388d (library/monitor/README.md). probe.cpp değerleri cihazın gözlem
+# API'sinden okur (modelin koduna dokunmaz). Üç çekirdek ayrı gruplarda; her çekirdek ayrı
+# durdurulup sürdürülür (diğer ikisi ve kart çalışmaya devam eder, M5 debug).
+# Eylemler: "halt cpu1|cpu2|cm", "continue cpu1|cpu2|cm".
+type: ti_f28388d
+values:
+  - { name: in_reset, type: bool, group: device, doc: "XRSn kart tarafından düşük tutuluyor (ext_reset)" }
+  - { name: sysclk_hz, type: f64, group: device, unit: Hz, doc: "CPU1/CPU2 SYSCLK" }
+  - { name: cmclk_hz, type: f64, group: device, unit: Hz, doc: "CM saati" }
+  - { name: cpu1_pc, type: u32, group: cpu1, fmt: hex }
+  - { name: cpu1_sp, type: u32, group: cpu1, fmt: hex }
+  - { name: cpu1_acc, type: u32, group: cpu1, fmt: hex }
+  - { name: cpu1_st0, type: u32, group: cpu1, fmt: hex }
+  - { name: cpu1_st1, type: u32, group: cpu1, fmt: hex, fields: [{ name: INTM, lsb: 0, width: 1 }, { name: EALLOW, lsb: 6, width: 1 }, { name: VMAP, lsb: 3, width: 1 }] }
+  - { name: cpu1_ier, type: u32, group: cpu1, fmt: hex }
+  - { name: cpu1_ifr, type: u32, group: cpu1, fmt: hex }
+  - { name: cpu1_stop, type: u32, group: cpu1, enum: [running, idle, estop, bus_error, halted], doc: "Çekirdek durumu" }
+  - { name: cpu1_halted, type: bool, group: cpu1, doc: "Hata ayıklayıcı durdurdu" }
+  - { name: cpu1_cycles, type: u64, group: cpu1, fmt: dec }
+  - { name: cpu2_running, type: bool, group: cpu2, doc: "CPU1 CPU2'yi resetten çıkardı" }
+  - { name: cpu2_pc, type: u32, group: cpu2, fmt: hex }
+  - { name: cpu2_sp, type: u32, group: cpu2, fmt: hex }
+  - { name: cpu2_acc, type: u32, group: cpu2, fmt: hex }
+  - { name: cpu2_stop, type: u32, group: cpu2, enum: [running, idle, estop, bus_error, halted] }
+  - { name: cpu2_halted, type: bool, group: cpu2 }
+  - { name: cpu2_cycles, type: u64, group: cpu2, fmt: dec }
+  - { name: cm_state, type: u32, group: cm, enum: [held, boot_wait, running, stopped], doc: "held = resette, boot_wait = CPU1'in boot modunu bekliyor" }
+  - { name: cm_pc, type: u32, group: cm, fmt: hex }
+  - { name: cm_sp, type: u32, group: cm, fmt: hex }
+  - { name: cm_halted, type: bool, group: cm }
+actions:
+  - { name: halt, doc: "halt cpu1|cpu2|cm: o çekirdek bir sonraki komuttan önce durur, diğerleri ve kart sürer" }
+  - { name: continue, doc: "continue cpu1|cpu2|cm" }

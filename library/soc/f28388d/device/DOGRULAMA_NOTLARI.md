@@ -35,9 +35,10 @@ kapsar. Önceki adımlar: `../cpu1/DOGRULAMA_NOTLARI.md` (M1), `../c28x_dual/DOG
 | A-T3 | Üç çekirdeğin sırası | Her dilimde önce CPU1, sonra CPU2, sonra CM; varsayılan dilim 1 µs. IPC sayacı CPU1'in zamanıyla ilerler (A-IPC4) | Planın riski |
 | A-TO1 | IPC zaman aşımı | Donanımda zaman aşımı yok; test yazılımı IPC sayacını (IPCCOUNTERL) okuyarak bekler. Resetteki CPU2'ye kurulan bayrak onaylanmaz, kurulu kalır; CPU1 temizler | TRM, `ipc.h` |
 | A-DBG1 | Debug durdurma | Duran çekirdek bir sonraki komuttan önce durur, öteki çekirdekler çalışır; duran çekirdeğin çevre birimleri (timer, watchdog, SCI) için zaman geçer, emülasyon askıya alma (FREE/SOFT) modellenmedi | TRM |
+| A-XRS1 | XRSn tutma (M7, `ext_reset`) | Tutulurken CPU1 resette ve hiçbir çekirdek çalışmaz, cihaz saatleri SystemC zamanıyla birlikte atlar (çevre birimleri sayılmaz, olay yok); bırakılınca CPU1 yeniden reset alır ve boot ROM'dan başlar. Giriş quantum sınırında (varsayılan 10 µs) görülür. XRSn'in iki yönlü açık akaçlı çıkışı (watchdog resetinin dışarı sürülmesi) modellenmedi | TRM XRSn tanımı |
 | A-DBG2 | Devam | C28x çekirdeği IDLE'deyken durdurulduysa devamda IDLE'den çıkar; CM'in WFI'ı sürer (cortex_m4f debug). C28x reseti durdurmayı bitirir, CM'inki resetten sonra da sürer | |
 
 ## Bilerek eksik
-- Kart simülatörüne bağlanma (fabrika, kart dosyası, izleme ekranı): M7. Sarmalayıcıda manifest
-  parametreleri (`sync_s`, `quantum_s` ...) `F28388dConfig`'e fabrikada çevrilecek.
+- Kart simülatörüne bağlanma M7'de yapıldı (`library/sim/src/factories.cpp` `ti_f28388d`,
+  `boards/f28388d_kart.yaml`). XRSn'in dışarı sürülmesi (A-XRS1) yok.
 - Öteki CPUSELx birimleri, PCLKCR saat kapıları, DEVCFGLOCK1, CPU2<->CM IPC, CLA, DMA, DCSM.

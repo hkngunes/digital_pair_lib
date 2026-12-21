@@ -7,7 +7,9 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../common ${CMAKE_BINARY_DIR}/dt_common)
+if(NOT TARGET dt_common)   # a parent (library/sim) may have it already
+  add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../common ${CMAKE_BINARY_DIR}/dt_common)
+endif()
 
 # Core model: plain C++ (no SystemC). Only dt/obs/event.hpp from library/common is used.
 add_library(dt_c28x_core src/core.cpp src/decode.cpp src/exec.cpp src/fpu.cpp)

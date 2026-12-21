@@ -73,6 +73,9 @@ class F28388d {
   // Run until pred() (checked after every slice) or max_ps elapsed.
   bool run_until(const std::function<bool()>& pred, uint64_t max_ps);
   uint64_t now_ps() const { return now_; }
+  // Let time pass without running any core (the board holds XRSn low): the clocks of all three
+  // move to `ps`, nothing executes [M7, A-XRS1]. No effect when `ps` is not in the future.
+  void skip_to(uint64_t ps);
   double now_s() const { return double(now_) / double(c2000::kPsPerS); }
 
   // Debugger run control, one core at a time: a halted core stops before its next instruction

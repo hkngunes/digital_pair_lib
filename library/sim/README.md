@@ -19,7 +19,11 @@ cmake --build build/sim -j
 build/sim/dt_board_sim boards/ek_tm4c123gxl.yaml --press-on-prompt
 build/sim/dt_board_sim boards/ek_tm4c123gxl.yaml --flash başka/klasör --uart-log emu.log
 build/sim/dt_board_sim boards/ek_tm4c123gxl.yaml --set icdi.mode=tcp --set icdi.realtime=true --no-stop   # sonra: nc 127.0.0.1 5000
+build/sim/dt_board_sim boards/f28388d_kart.yaml --time 0.1 --stop-on "CPU1: M5 bitti"   # F28388D kartı (M7)
 ```
+
+F28388D kartının flash klasörü çekirdek başına alt klasör taşır (`cpu1/`, `cpu2/`, `cm/`); bugünkü
+M5 test programları `END` satırı yazmaz, bu yüzden çıkış kodu 3'tür (sonuç `test_board_f28388d`'de).
 
 | Seçenek | Anlamı |
 |---|---|
@@ -107,3 +111,7 @@ bugünkü sonuçlar bundan etkilenmiyor.
 | `src/factories.cpp` | Tip -> model fabrikaları (TM4C123 birimleri, Cortex-M4F, kart parçaları, bağlantılar) |
 | `tools/dt_board_sim.cpp` | Komut satırı programı |
 | `tests/test_sim.cpp` | Hatalı kart dosyaları ve küçük bir kartın çalıştırılması |
+| `tests/test_board_f28388d.cpp` | `boards/f28388d_kart.yaml` (M7): açılış zinciri (hot-swap -> TPS3808 -> XRSn), üç çekirdeğin raporu (SCI-A, RS-485 hattı, CM UART0), pinler, FPGA'nın boş AS flash'ı, reset düğmesi; LTC6993 OUT -> MR bağlanırsa kartın açılmadığı |
+
+C2000 ve FPGA tipleri (`ti_f28388d`, `intel_cyclone5_5cea7`) kendi CMake projelerinden gelir
+(`add_subdirectory`); birim testleri bu ctest'e katılır. `mt25ql256` `DT_UNITS` içinde.
