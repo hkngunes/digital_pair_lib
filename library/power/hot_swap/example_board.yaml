@@ -1,0 +1,20 @@
+# Örnek kart parçası: TPS2420 12 V'luk bir rayı açar; yazılım EN'i bir GPIO ile sürer,
+# PG ve FLT'yi iki GPIO girişinden okur, IMON'u ADC'den ölçer.
+components:
+  - id: u_hs
+    type: hot_swap                # TPS2420RSAT: varsayılanlar bu parça
+    params:
+      vin_v: 12.0
+      ifault_a: 2.0               # R_IFLT = 100 kΩ -> 200k/100k = 2 A
+      imax_a: 5.0                 # R_IMAX = 40.2 kΩ -> 201k/40.2k = 5 A
+      ct_nf: 100                  # hata süresi 3.89 ms, retry bekleme 100 ms
+      fault_mode: latch           # LTCH pini boş ya da yüksek: latch; GND'ye bağlıysa retry
+      imon_r_ohm: 10000           # IMON direnci; 5 A -> 0.82 V
+
+connections:
+  - { from: "gpiob.pad[0]", to: u_hs.en }     # EN aktif düşük: GPIO Low -> çıkış açılır
+  - { from: u_hs.pg_n, to: "gpiob.pad[1]" }   # PG: güç iyiyken Low, pull-up modelde
+  - { from: u_hs.flt_n, to: "gpiob.pad[3]" }  # FLT: hatada Low
+  # - { from: u_hs.imon, to: "adc0.ain[1]" }  # IMON -> ADC (kart dosyasındaki ADC port adıyla)
+  # - { from: u_hs.vout, to: sup.vmon }       # çıkış rayını bir TPS3808 izleyebilir
+  # - { from: tb.load_a, to: u_hs.iload }     # test sistemi yük akımını sürer

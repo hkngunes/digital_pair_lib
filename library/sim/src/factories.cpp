@@ -3,14 +3,17 @@
 // One entry per manifest (manifest.yaml params map 1:1 to the C++ Params fields).
 #include "dt/sim/board.hpp"
 
+#include "dt/analog/comparator/comparator_sc.hpp"
 #include "dt/board_parts/led.hpp"
 #include "dt/board_parts/push_button.hpp"
 #include "dt/board_parts/reset_button.hpp"
+#include "dt/clocks/oscillator/oscillator_sc.hpp"
 #include "dt/common/bus_router.hpp"
 #include "dt/cpu/cortex_m4f/cortex_m4f_sc.hpp"
 #include "dt/i2c/i2c_bus.hpp"
 #include "dt/i2c/i2c_mem_slave.hpp"
 #include "dt/can/can_bus.hpp"
+#include "dt/power/hot_swap/hot_swap_sc.hpp"
 #include "dt/sensors/quadrature_encoder/encoder_sc.hpp"
 #include "dt/sensors/tmp100/tmp100_sc.hpp"
 #include "dt/supervisors/tps3808/tps3808_sc.hpp"
@@ -356,6 +359,51 @@ Register r_ltc6993("ltc6993", [](Board& b, Component& c, const Params& p) {
   q.core.twidth_s = p.d("twidth_s"); q.core.tretrig_s = p.d("tretrig_s");
   q.core.startup_s = p.d("startup_s"); q.core.powered_at_start = p.b("powered_at_start");
   own(b, c, new l::Ltc6993(c.id.c_str(), q));
+});
+
+// ---- common board parts: comparator, hot-swap, oscillator ----------------------------------
+Register r_comparator("comparator", [](Board& b, Component& c, const Params& p) {
+  namespace k = dt::analog::comparator;
+  k::Params q;
+  q.core.output = k::output_from_string(p.s("output"));
+  q.core.vref_v = p.d("vref_v"); q.core.vref_error_pct = p.d("vref_error_pct");
+  q.core.ref_to = k::ref_to_from_string(p.s("ref_to"));
+  q.core.in_p_scale = p.d("in_p_scale"); q.core.in_n_scale = p.d("in_n_scale");
+  q.core.offset_v = p.d("offset_v"); q.core.hysteresis_v = p.d("hysteresis_v");
+  q.core.tpd_lh_s = p.d("tpd_lh_s"); q.core.tpd_hl_s = p.d("tpd_hl_s");
+  q.core.vdd_min_v = p.d("vdd_min_v"); q.core.vdd_v = p.d("vdd_v");
+  q.core.in_p_v = p.d("in_p_v"); q.core.in_n_v = p.d("in_n_v");
+  q.out_pullup = p.b("out_pullup");
+  own(b, c, new k::Comparator(c.id.c_str(), q));
+});
+
+Register r_hot_swap("hot_swap", [](Board& b, Component& c, const Params& p) {
+  namespace h = dt::power::hot_swap;
+  h::Params q;
+  q.core.en_active_low = p.b("en_active_low");
+  q.core.fault_mode = h::fault_mode_from_string(p.s("fault_mode"));
+  q.core.uvlo_rise_v = p.d("uvlo_rise_v"); q.core.uvlo_hys_v = p.d("uvlo_hys_v");
+  q.core.ron_ohm = p.d("ron_ohm"); q.core.ifault_a = p.d("ifault_a"); q.core.imax_a = p.d("imax_a");
+  q.core.ct_nf = p.d("ct_nf"); q.core.fault_time_s = p.d("fault_time_s");
+  q.core.retry_time_s = p.d("retry_time_s"); q.core.start_time_s = p.d("start_time_s");
+  q.core.pg_threshold_v = p.d("pg_threshold_v"); q.core.imon_ratio = p.d("imon_ratio");
+  q.core.imon_r_ohm = p.d("imon_r_ohm"); q.core.imon_clamp_v = p.d("imon_clamp_v");
+  q.core.enabled = p.b("enabled"); q.core.vin_v = p.d("vin_v"); q.core.iload_a = p.d("iload_a");
+  q.pg_pullup = p.b("pg_pullup"); q.flt_pullup = p.b("flt_pullup");
+  q.pg_active_low = p.b("pg_active_low"); q.flt_active_low = p.b("flt_active_low");
+  own(b, c, new h::HotSwap(c.id.c_str(), q));
+});
+
+Register r_oscillator("oscillator", [](Board& b, Component& c, const Params& p) {
+  namespace o = dt::clocks::oscillator;
+  o::Params q;
+  q.core.freq_hz = p.d("freq_hz"); q.core.stability_ppm = p.d("stability_ppm");
+  q.core.corner = o::corner_from_string(p.s("corner")); q.core.ppm_offset = p.d("ppm_offset");
+  q.core.startup_s = p.d("startup_s");
+  q.core.enable_mode = o::enable_mode_from_string(p.s("enable_mode"));
+  q.core.enable_time_s = p.d("enable_time_s"); q.core.vdd_min_v = p.d("vdd_min_v");
+  q.core.enabled = p.b("enabled"); q.core.vdd_v = p.d("vdd_v");
+  own(b, c, new o::Oscillator(c.id.c_str(), q));
 });
 
 }  // namespace

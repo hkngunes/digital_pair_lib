@@ -1,0 +1,16 @@
+# Örnek kart parçası: TLV3011 bir rayı izler ve sonucu bir GPIO pinine verir.
+# 3.3 V ray 100 kΩ / 100 kΩ bölücüyle IN+'ya, parçanın REF pini (1.242 V) IN-'ye bağlı.
+# Ray 2.484 V'un altına inince OUT düşer (13.5 µs sonra), yukarı çıkınca bırakılır (12 µs).
+components:
+  - id: u_cmp
+    type: comparator          # TLV3011AMDBVREP: varsayılanlar bu parça
+    params:
+      ref_to: in_n            # REF -> IN-
+      in_p_scale: 0.5         # R1 = R2 = 100 kΩ
+      # hysteresis_v: 0.02    # kartta geri besleme direnci varsa toplam histerezis
+      # output: push_pull     # TLV3012 için
+
+connections:
+  - { from: tb.rail_3v3, to: u_cmp.in_p }   # test sistemi rayı sürer (bağlı değilse in_p_v = 0)
+  - { from: u_cmp.out, to: "gpiob.pad[2]" }   # açık akaçlı; pull-up modelin içinde
+  # Kutupsuz bool olarak (ör. bir kesme girişine): { from: u_cmp.out_level, to: ... }

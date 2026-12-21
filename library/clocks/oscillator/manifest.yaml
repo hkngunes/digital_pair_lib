@@ -1,0 +1,67 @@
+# library/clocks/oscillator/manifest.yaml
+# Ortak (genel) saat osilatörü modeli. Varsayılanlar Euroquartz XO32025UITA'dır.
+# "source": DS = Euroquartz XO32 serisi veri sayfası (issue 5); O-n = model varsayımı
+# (VERI_SAYFASI_NOTLARI.md); MODEL = modelin kendi özelliği.
+name: oscillator
+kind: board_part
+description: >
+  Etkinleştirme pinli kristal / MEMS saat osilatörü (XO, ortak model). Besleme gelince
+  başlama süresinden sonra saat verir; çıkış C1 kuralında frekanstır (Hz, 0 = saat yok).
+  OE pini düşükken çıkış kapanır (tristate: kristal çalışmaya devam eder, standby: durur).
+  Frekans nominal x (1 + ppm); kararlılık köşeleri seçilebilir. Varsayılanlar XO32025UITA:
+  ±25 ppm, 3.3 V, 5 ms başlama. Bu parça numarasında frekans yok; kartın frekansı freq_hz ile
+  verilmeli (varsayılan 25 MHz).
+part_numbers: [XO32025UITA, XO32]
+model_level: behavioral
+implementation:
+  cpp_class: dt::clocks::oscillator::Oscillator   # include/dt/clocks/oscillator/oscillator_sc.hpp
+  core_class: dt::clocks::oscillator::Core
+  header: dt/clocks/oscillator/oscillator_sc.hpp
+  cmake_target: dt_oscillator_sc
+
+params:
+  freq_hz:        { type: number, unit: Hz, default: 25000000, min: 1, source: O-1,
+                    doc: "Nominal frekans. Parça numarasının sonundaki frekans ekinden (ör. -25.000 = 25 MHz) ya da şemadan alınır" }
+  stability_ppm:  { type: number, default: 25, min: 0, source: DS,
+                    doc: "Sıcaklık aralığındaki kararlılık (±ppm). XO32 kodu: 025 = 25, 050 = 50, 100 = 100" }
+  corner:         { type: string, enum: [nominal, min, max], default: nominal, source: MODEL,
+                    doc: "nominal, -stability_ppm ya da +stability_ppm ile çalış (köşe denemesi)" }
+  ppm_offset:     { type: number, default: 0, source: MODEL, doc: "Ek sabit hata (ppm), ör. kartta ölçülen" }
+  startup_s:      { type: number, unit: s, default: 0.005, min: 0, source: DS,
+                    doc: "Beslemeden saate kadar süre. XO32: 32 MHz'e kadar en çok 5 ms, üstü 10 ms" }
+  enable_mode:    { type: string, enum: [tristate, standby], default: tristate, source: O-3,
+                    doc: "OE düşükken: tristate = çıkış kapanır, kristal çalışır (hızlı döner); standby = kristal durur (başlama süresi kadar döner)" }
+  enable_time_s:  { type: number, unit: s, default: 0.0000001, min: 0, source: O-3, doc: "Tristate kipinde çıkışın açılma / kapanma gecikmesi" }
+  vdd_min_v:      { type: number, unit: V, default: 2.97, min: 0, source: DS,
+                    doc: "Bunun altında saat yok. XO32 'A' = 3.3 V ±%10" }
+  enabled:        { type: boolean, default: true, source: O-2, doc: "OE girişi bağlı değilken çıkış açık mı (pad 1 boş = açık)" }
+  vdd_v:          { type: number, unit: V, default: 3.3, min: 0, source: MODEL, doc: "vdd portu bağlı değilken besleme" }
+
+ports:
+  clk:       { iface: clock, dir: out, unit: Hz, doc: "Saat (C1): çalışırken frekans, değilse 0. Saat girişlerine bağlanır, ör. fpga.clk_in" }
+  oe:        { iface: net, dir: in, doc: "Pad 1 (Enable/Disable) teli: Low = çıkış kapalı; High ya da kimsenin sürmediği tel = açık [O-2]" }
+  oe_assert: { iface: signal, dir: in, doc: "false = çıkış kapalı (kutupsuz, GPIO modelleri için)" }
+  vdd:       { iface: analog, dir: in, unit: V, doc: "Besleme; bağlı değilse vdd_v" }
+  running:   { iface: signal, dir: out, doc: "true = saat var (saat-var denetimi için)" }
+
+events:
+  - clock      # Info: hz, cause=started|enable|disable|standby|vdd_low|ppm|starting
+  - started    # Debug: kristal başladı
+  - vdd_low    # Warn: besleme vdd_min_v altına indi
+
+test_hooks:
+  - "set_enable(on), set_vdd(v), set_ppm(ppm)"
+  - "clk_hz(), core().running(), core().oscillating(), core().starts()"
+  - "set_event_sink(fn)"
+
+verification:
+  tests: "8 çekirdek testi + SystemC senaryosu (saat girişi döngü sayar, OE teli, besleme kaybı, ppm)"
+  sources: "Euroquartz XO32 iss5 metni (WebFetch); PDF depoda yok"
+
+example: |
+  components:
+    - id: x1
+      type: oscillator                    # XO32025UITA
+      params: { freq_hz: 25000000 }       # kartın frekansı
+  connections:
+    - { from: x1.clk, to: fpga.clk_in }

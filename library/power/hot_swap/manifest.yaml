@@ -1,0 +1,92 @@
+# library/power/hot_swap/manifest.yaml
+# Ortak (genel) hot-swap / eFuse modeli. Varsayılanlar TI TPS2420'dir.
+# "source": DS = TI TPS2420 veri sayfası SLUS903F (Ocak 2014), bölüm adı köşeli parantezde;
+# H-n = model varsayımı (VERI_SAYFASI_NOTLARI.md); MODEL = modelin kendi özelliği.
+name: hot_swap
+kind: board_part
+description: >
+  Anahtarı içinde olan hot-swap denetleyici / eFuse (ortak model). EN etkinken ve VIN UVLO
+  eşiğinin üstündeyken çıkış rayını açar; kalkış süresinden sonra PG verir. Yük akımı
+  ifault_a'yı geçerse hata zamanlayıcısı çalışır, süre dolunca anahtar kapanır ve FLT verilir;
+  latch kipinde EN ya da VIN kapatılıp açılana kadar kapalı kalır, retry kipinde bekleyip
+  yeniden dener. Varsayılanlar TPS2420: EN aktif düşük, PG ve FLT aktif düşük açık akaçlı,
+  30 mΩ, CT 100 nF ile 3.89 ms hata süresi. Yazılımın gördüğü kısım dijitaldir (EN, PG, FLT,
+  IMON); güç tarafı birkaç sayıdır, devre benzetimi yapılmaz.
+part_numbers: [TPS2420RSAT, TPS2420]   # aile adı: diğer makara/kılıf sürümleri de aynı
+model_level: behavioral
+implementation:
+  cpp_class: dt::power::hot_swap::HotSwap   # include/dt/power/hot_swap/hot_swap_sc.hpp
+  core_class: dt::power::hot_swap::Core
+  header: dt/power/hot_swap/hot_swap_sc.hpp
+  cmake_target: dt_hot_swap_sc
+
+params:
+  en_active_low:  { type: boolean, default: true, source: DS EN,
+                    doc: "true: EN pini düşükken çalışır (TPS2420). Etkinleştirme pini yüksekte çalışan parçalar için false" }
+  fault_mode:     { type: string, enum: [latch, retry], default: latch, source: DS LTCH,
+                    doc: "Hata sonrası: latch = EN ya da VIN kapatılıp açılana kadar kapalı; retry = retry_time sonra yeniden dener. TPS2420'de LTCH pini açık/yüksek = latch, düşük = retry" }
+  uvlo_rise_v:    { type: number, unit: V, default: 2.85, min: 0, source: DS EC UVLO, doc: "VIN yükselirken açma eşiği" }
+  uvlo_hys_v:     { type: number, unit: V, default: 0.15, min: 0, source: DS EC UVLO, doc: "UVLO histerezisi" }
+  ron_ohm:        { type: number, unit: ohm, default: 0.03, min: 0, source: DS, doc: "Anahtar direnci; VOUT = VIN - Ron x I" }
+  ifault_a:       { type: number, unit: A, default: 2.0, min: 0, source: DS eq. 3,
+                    doc: "Bu akımın üstünde hata zamanlayıcısı çalışır. TPS2420: 200 kΩ / R_IFLT (100 kΩ -> 2 A, en az 1 A)" }
+  imax_a:         { type: number, unit: A, default: 5.0, min: 0, source: DS eq. 4,
+                    doc: "Sert akım sınırı (ifault_a'dan küçük olamaz). TPS2420: 201 kΩ / R_IMAX (40.2 kΩ -> 5 A)" }
+  ct_nf:          { type: number, unit: nF, default: 100, min: 0, source: DS eq. 1-2,
+                    doc: "CT kapasitörü. Hata süresi CT x 38.9e3 s/F (100 nF -> 3.89 ms), retry bekleme CT x 1e6 s/F (100 ms)" }
+  fault_time_s:   { type: number, unit: s, default: 0, min: 0, source: MODEL, doc: "0'dan büyükse CT hesabı yerine hata süresi" }
+  retry_time_s:   { type: number, unit: s, default: 0, min: 0, source: MODEL, doc: "0'dan büyükse CT hesabı yerine retry bekleme süresi" }
+  start_time_s:   { type: number, unit: s, default: 0.001, min: 0, source: H-2,
+                    doc: "Kalkış (çıkış kapasitörünün dolması) süresi; bitince PG verilir. Hata süresinden uzunsa kalkış başarısız olur (DS Startup)" }
+  pg_threshold_v: { type: number, unit: V, default: 0.5, min: 0, source: DS EC POWERGOOD,
+                    doc: "VIN - VOUT bunun altındayken PG verilir" }
+  imon_ratio:     { type: number, unit: "1", default: 61000, min: 1, source: DS EC IMON, doc: "Yük akımı / IMON akımı (61 A/mA)" }
+  imon_r_ohm:     { type: number, unit: ohm, default: 10000, min: 0, source: H-5,
+                    doc: "Kartta IMON pininden toprağa direnç; IMON gerilimi = I / imon_ratio x R. DS eq. 6 ile seçilir" }
+  imon_clamp_v:   { type: number, unit: V, default: 2.5, min: 0, source: DS IMON, doc: "IMON çıkışının sınırı" }
+  enabled:        { type: boolean, default: true, source: MODEL,
+                    doc: "Hiçbir EN girişi bağlı değilken etkin mi. en bağlıysa pin kararı verir" }
+  vin_v:          { type: number, unit: V, default: 12.0, min: 0, source: MODEL, doc: "vin portu bağlı değilken giriş rayı" }
+  iload_a:        { type: number, unit: A, default: 0, min: 0, source: MODEL, doc: "iload portu bağlı değilken yük akımı" }
+  pg_pullup:      { type: boolean, default: true, source: MODEL, doc: "PG telindeki kart pull-up direnci modelin içinde" }
+  flt_pullup:     { type: boolean, default: true, source: MODEL, doc: "FLT telindeki kart pull-up direnci modelin içinde" }
+  pg_active_low:  { type: boolean, default: true, source: DS PG, doc: "true: güç iyiyken PG pini düşük (TPS2420). Yüksekte iyi diyen parçalar için false" }
+  flt_active_low: { type: boolean, default: true, source: DS FLT, doc: "true: hatada FLT pini düşük (TPS2420)" }
+
+ports:
+  en:         { iface: net, dir: in, doc: "EN pini teli. en_active_low iken Low = çalış; kimsenin sürmediği tel kapalı sayılır [H-1]" }
+  en_assert:  { iface: signal, dir: in, doc: "true = çalış (kutupsuz, GPIO modelleri için)" }
+  vin:        { iface: analog, dir: in, unit: V, doc: "Giriş rayı; bağlı değilse vin_v" }
+  iload:      { iface: analog, dir: in, unit: A, doc: "Yükün çektiği akım; bağlı değilse iload_a" }
+  vout:       { iface: analog, dir: out, unit: V, doc: "Çıkış rayı (kapalıyken 0). Sonraki parçalara: ör. tps3808.vmon" }
+  imon:       { iface: analog, dir: out, unit: V, doc: "IMON pini gerilimi; bir ADC girişine" }
+  pg_n:       { iface: net, dir: out, doc: "PG pini: açık akaçlı, güç iyiyken Low (pg_active_low)" }
+  flt_n:      { iface: net, dir: out, doc: "FLT pini: açık akaçlı, hatada Low (flt_active_low)" }
+  power_good: { iface: signal, dir: out, doc: "true = güç iyi (kutupsuz)" }
+  fault:      { iface: signal, dir: out, doc: "true = hata (kutupsuz; ör. bir kesme girişine)" }
+
+events:
+  - state          # Info: state=off|starting|on|fault_off, cause
+  - fault          # Warn: cause=overcurrent|start_timeout|thermal, mode=latch|retry
+  - fault_cleared  # Info: EN ya da VIN kapatılıp açıldı
+  - retry          # Info: retry bekleme süresi doldu
+  - overcurrent    # Debug: yük ifault_a'yı geçti, zamanlayıcı başladı
+
+test_hooks:
+  - "set_enable(on), set_vin(v), set_iload(a), set_overtemp(hot)"
+  - "power_good_now(), fault_now(), state(), core().fault_count(), core().fault_time(), core().retry_time()"
+  - "set_event_sink(fn)"
+
+verification:
+  tests: "10 çekirdek testi + SystemC senaryosu (EN teli, PG/FLT telleri, aşırı akım ve retry, VIN çöküşü, VOUT ve IMON)"
+  sources: "TI SLUS903F metni (WebFetch); PDF depoda yok"
+
+example: |
+  components:
+    - id: u_hs
+      type: hot_swap                      # TPS2420RSAT
+      params: { vin_v: 12.0, ifault_a: 2.0, imax_a: 5.0, ct_nf: 100, fault_mode: latch }
+  connections:
+    - { from: "gpiob.pad[0]", to: u_hs.en }       # yazılım EN'i düşük sürerek açar
+    - { from: u_hs.pg_n, to: "gpiob.pad[1]" }
+    - { from: u_hs.flt_n, to: "gpiob.pad[3]" }

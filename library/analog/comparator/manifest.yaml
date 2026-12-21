@@ -1,0 +1,79 @@
+# library/analog/comparator/manifest.yaml
+# Ortak (genel) karşılaştırıcı modeli. Varsayılanlar TI TLV3011'dir.
+# "source": DS = TI TLV3011-EP/TLV3012-EP veri sayfası SGLS349A (Mayıs 2023), bölüm numarası
+# köşeli parantezde; C-n = model varsayımı (VERI_SAYFASI_NOTLARI.md); MODEL = modelin kendi özelliği.
+name: comparator
+kind: board_part
+description: >
+  Tek kanallı gerilim karşılaştırıcı (ortak model). IN+ > IN- iken OUT yüksek (açık akaçlıda
+  bırakılmış), değilse düşük; değişim yayılım gecikmesi kadar sonra görünür. İç referanslı
+  parçalarda REF pininin hangi girişe bağlı olduğu ref_to ile, girişteki direnç bölücü
+  in_p_scale / in_n_scale ile yazılır. Varsayılanlar TLV3011: açık akaçlı çıkış, 1.242 V
+  referans, iç histerezis yok, 12 / 13.5 µs gecikme. Başka bir karşılaştırıcı için yalnız
+  parametreler değişir (README "Hangi parça bu modelle yazılır").
+part_numbers: [TLV3011AMDBVREP, TLV3011, TLV3012]   # aile adı: diğer kılıf/sıcaklık sürümleri de aynı
+model_level: behavioral
+implementation:
+  cpp_class: dt::analog::comparator::Comparator   # include/dt/analog/comparator/comparator_sc.hpp
+  core_class: dt::analog::comparator::Core
+  header: dt/analog/comparator/comparator_sc.hpp
+  cmake_target: dt_comparator_sc
+
+params:
+  output:         { type: string, enum: [open_drain, push_pull], default: open_drain, source: DS 7.4.1,
+                    doc: "Çıkış tipi. TLV3011 açık akaçlı (open_drain), TLV3012 itme-çekme (push_pull). Açık kollektörlü parçalar da open_drain" }
+  vref_v:         { type: number, unit: V, default: 1.242, min: 0, source: DS 6.7,
+                    doc: "İç referans gerilimi (REF pini). Referansı olmayan parça için 0" }
+  vref_error_pct: { type: number, default: 0, source: DS 6.7,
+                    doc: "Referans hatası (%), köşe denemesi için. TLV3011: 1.208..1.276 V, yani yaklaşık ±2.7" }
+  ref_to:         { type: string, enum: [none, in_p, in_n], default: none, source: MODEL,
+                    doc: "Kartta REF pini hangi girişe bağlı: none (bağlı değil ya da dış referans), in_p (IN+), in_n (IN-)" }
+  in_p_scale:     { type: number, unit: "1", default: 1, min: 0, source: MODEL,
+                    doc: "IN+ önündeki bölücü oranı R2/(R1+R2). Bölücü yoksa 1" }
+  in_n_scale:     { type: number, unit: "1", default: 1, min: 0, source: MODEL,
+                    doc: "IN- önündeki bölücü oranı R2/(R1+R2). Bölücü yoksa 1" }
+  offset_v:       { type: number, unit: V, default: 0, source: DS 6.7,
+                    doc: "Giriş ofseti (IN-'ye eklenir). TLV3011: 0.5 mV tipik, 15 mV en çok; köşe denemesi için" }
+  hysteresis_v:   { type: number, unit: V, default: 0, min: 0, source: DS 8.1.1,
+                    doc: "Toplam histerezis (eşik çıkışa göre ±yarısı kayar). TLV3011'de iç histerezis yok; kartta geri besleme direnci varsa buraya yazılır [C-4]" }
+  tpd_lh_s:       { type: number, unit: s, default: 0.000012, min: 0, source: DS 6.7,
+                    doc: "Çıkış düşükten yükseğe gecikme (10 mV aşırı sürüş). 100 mV için 6 µs" }
+  tpd_hl_s:       { type: number, unit: s, default: 0.0000135, min: 0, source: DS 6.7,
+                    doc: "Çıkış yüksekten düşüğe gecikme (10 mV aşırı sürüş). 100 mV için 6.5 µs" }
+  vdd_min_v:      { type: number, unit: V, default: 1.8, min: 0, source: DS 6.5,
+                    doc: "Bunun altında parça çalışmaz: açık akaçlı çıkış bırakılır, itme-çekme düşük [C-3]" }
+  vdd_v:          { type: number, unit: V, default: 3.3, min: 0, source: MODEL, doc: "vdd portu bağlı değilken besleme" }
+  in_p_v:         { type: number, unit: V, default: 0, source: MODEL, doc: "in_p portu bağlı değilken IN+ önündeki gerilim" }
+  in_n_v:         { type: number, unit: V, default: 0, source: MODEL, doc: "in_n portu bağlı değilken IN- önündeki gerilim" }
+  out_pullup:     { type: boolean, default: true, source: DS 8.2,
+                    doc: "Açık akaçlı çıkışta kartın pull-up direnci modelin içinde (TLV3011 uygulamasında 10 kΩ). Aynı tele başka açık akaçlı kaynak bağlanabilir" }
+
+ports:
+  in_p:      { iface: analog, dir: in, unit: V, doc: "IN+ önündeki kart düğümü (in_p_scale'den önce)" }
+  in_n:      { iface: analog, dir: in, unit: V, doc: "IN- önündeki kart düğümü (in_n_scale'den önce)" }
+  vdd:       { iface: analog, dir: in, unit: V, doc: "Besleme; bağlı değilse vdd_v" }
+  out:       { iface: net, dir: out, doc: "OUT pini teli: open_drain Low/HiZ (+ out_pullup), push_pull Low/High. GPIO pinine bağlanır" }
+  out_level: { iface: signal, dir: out, doc: "true = OUT yüksek. Kutupsuz bool girişler için (irq, reset, sayaç)" }
+  ref:       { iface: analog, dir: out, unit: V, doc: "REF pini gerilimi (vref_v); kartta başka bir yerde kullanılıyorsa" }
+
+events:
+  - output         # Info açılışta, Debug her değişimde: level=high|low, vp, vn
+  - vdd_low        # Warn: besleme vdd_min_v altına indi
+
+test_hooks:
+  - "set_in_p(v), set_in_n(v), set_vdd(v)"
+  - "out_high(), core().toggles(), core().vref(), core().v_plus(), core().v_minus()"
+  - "set_event_sink(fn)"
+
+verification:
+  tests: "9 çekirdek testi + SystemC senaryosu (ray izleme bölücüsü, REF -> IN-, açık akaçlı OUT telinde ikinci kaynak, besleme kaybı)"
+  sources: "TI SGLS349A metni (WebFetch); PDF depoda yok"
+
+example: |
+  components:
+    - id: u_cmp
+      type: comparator                    # TLV3011AMDBVREP
+      params: { ref_to: in_n, in_p_scale: 0.5 }   # 3.3 V ray 100k/100k ile IN+'ya, REF IN-'ye: 2.48 V'ta düşer
+  connections:
+    - { from: tb.rail_3v3, to: u_cmp.in_p }
+    - { from: u_cmp.out, to: "gpiob.pad[2]" }

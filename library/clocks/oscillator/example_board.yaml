@@ -1,0 +1,14 @@
+# Örnek kart parçası: XO32025UITA osilatörü bir FPGA'nın saat girişini besler.
+# Parça numarasında frekans yok; kartın frekansı freq_hz ile yazılır (şema ya da BOM'dan).
+components:
+  - id: x1
+    type: oscillator              # XO32025UITA: varsayılanlar bu parça
+    params:
+      freq_hz: 25000000           # 25 MHz (parçanın frekans eki, ör. XO32025UITA-25.000)
+      # corner: max               # +25 ppm köşesinde dene
+
+connections:
+  - { from: x1.clk, to: fpga.clk_in }          # C1: frekans (Hz), 0 = saat yok
+  # OE pini bir GPIO'ya bağlıysa (Low = saat kapalı):
+  # - { from: "gpiob.pad[4]", to: x1.oe }
+  # Pad 1 boş ya da VDD'ye bağlıysa oe bağlanmaz; saat hep açıktır.
