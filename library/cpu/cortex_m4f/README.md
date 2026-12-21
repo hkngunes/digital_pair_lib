@@ -58,5 +58,12 @@ bir fonksiyonda (`debug_stop`), test yazılımında hız farkı ölçüm gürül
 `debug_hold_hook`'u çağırır (canlı izleme tüm simülasyonu orada bekletir; `library/monitor/README.md` "Debug").
 Test: `test_core` `debugger_halt_step_breakpoint_range`.
 
+## F28388D CM eklemesi (2026-12-21)
+
+F28388D'nin CM çekirdeği bu modeli `fpu = false`, `num_irq = 64` ile kullanır (`library/soc/f28388d/cm`).
+FPU'suz çekirdekte FP komutu artık UsageFault **NOCP** verir (önce UNDEFINSTR'di; ARMv7-M'de uygulanmamış
+yardımcı işlemci NOCP'dir); FPU'lu TM4C davranışı aynı. `m4f_run --no-fpu --num-irq N` ve
+`difftest.py --cm` bu ayarı QEMU'ya karşı dener (yalnız tamsayı/DSP komutları).
+
 ## Lisans
 Apache-2.0. QEMU yalnızca test kâhini olarak kullanılır, koda bağlı değildir.

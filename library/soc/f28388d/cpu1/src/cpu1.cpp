@@ -38,13 +38,15 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   // GS0-15 (0xD000..0x1CFFF), shared with CPU2: CPU1 writes the blocks it owns [A-GS1]
   add_shared_ram("gs", map::kGs0, map::kGsSize * map::kGsCount, sh_->gs.data(),
                  [this](uint32_t a) { return sh_->gs_owner(a) == 0; });
-  add_ram("cpu_to_cm_msg", map::kCpuToCmMsg, map::kMsgSize);
+  // CPU1 -> CM, shared with the CM (M4): CPU1 writes, the CM reads [A-CMM1]
+  add_shared_ram("cpu_to_cm_msg", map::kCpuToCmMsg, map::kMsgSize, sh_->cpu1_to_cm.data());
   add_shared_ram("cpu1_to_cpu2_msg", map::kCpu1ToCpu2Msg, map::kMsgSize, sh_->cpu1_to_cpu2.data());
   // Written by CPU2: CPU1 only reads it [A-M2]
   add_shared_ram("cpu2_to_cpu1_msg", map::kCpu2ToCpu1Msg, map::kMsgSize, sh_->cpu2_to_cpu1.data(),
                  [](uint32_t) { return false; });
-  // Written by the CM (M4/M5); CPU1 can only read it [A-M2].
-  add_rom("cm_to_cpu_msg", map::kCmToCpuMsg, map::kMsgSize);
+  // Written by the CM (M4); CPU1 can only read it [A-M2].
+  add_shared_ram("cm_to_cpu_msg", map::kCmToCpuMsg, map::kMsgSize, sh_->cm_to_cpu1.data(),
+                 [](uint32_t) { return false; });
   rom_ = &add_rom("boot_rom", map::kBootRom, map::kBootRomSize);
   otp_ = &add_rom("ti_otp", map::kTiOtp, map::kTiOtpSize);
   add_rom("dcsm_otp", map::kDcsmOtp, map::kDcsmOtpSize, /*debug_write*/ false);
@@ -79,6 +81,13 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   sh_->ipc.to_side[0] = [this](unsigned n) {
     if (n < 4) pie_.raise(1, 13 + n);
   };
+  // CPU1<->CM IPC (0x5CE40): flags 0-7 from the CM -> PIE INT11.9-11.16 (INT_CMTOCPUXIPC0..7)
+  ipc_cm_view_ = std::make_unique<Ipc28View>(sh_->cm_ipc, 0);
+  ipc_cm_view_->has_pump = false;
+  ipc_cm_view_->on_denied_write = ipc_view_->on_denied_write;
+  sh_->cm_ipc.to_side[0] = [this](unsigned n) {
+    if (n < 8) pie_.raise(11, 9 + n);
+  };
   wd_.on_reset_request = [this] { request_reset("watchdog"); };
   wd_.on_interrupt = [this] { pie_.raise(1, 8); };   // WAKEINT = INT1.8
   clk_.on_change = [this] { update_clocks(); };
@@ -103,7 +112,7 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   build_map();
   init_rom_otp();
   add_timed(&clk_);
-  add_timed(ipc_view_.get());
+  add_timed(ipc_view_.get());   // the CM channel shows this channel's counter [A-CMI2]
   for (Peripheral* p : std::initializer_list<Peripheral*>{timer_[0].get(), timer_[1].get(), timer_[2].get(),
                                                          sci_[0].get(), sci_[1].get(), sci_[2].get(),
                                                          sci_[3].get(), &wd_, dcc_[0].get(), dcc_[1].get(),
@@ -159,7 +168,7 @@ void Cpu1::build_map() {
   stor(0x57E00, 0x200, "ethercat_ss");
   stor(0x58000, 0x4A00, "mcan");        // message RAM 0x58000, MCANSS 0x5C400, MCAN 0x5C600, ERROR 0x5C800
   add_frame(map::kIpcCpu, 0x40, ipc_view_.get());
-  stor(map::kIpcCm, 0x40, "ipc_cm");
+  add_frame(map::kIpcCm, 0x40, ipc_cm_view_.get());
   devcfg_ = stor(0x5D000, 0x200, "devcfg");
   devcfg_->always_on = true;
   // PARTIDL: QUAL = 3 (production), PIN_COUNT = 7 (337-pin ZWT, as on the controlCARD) [A-D1]
@@ -170,7 +179,9 @@ void Cpu1::build_map() {
   stor(0x5D400, 0x100, "sysstat");
   stor(0x5D500, 0x200, "periphac");
   stor(0x5D700, 0x100, "analogsubsys");
-  stor(0x5DC00, 0x400, "cmconf");
+  cmconf_ = stor(map::kCmConf, 0x400, "cmconf");
+  cmconf_->always_on = true;
+  cmconf_->set_reset(0x00, 0x0001);   // CMRESCTL.RESET = 1, RESETSTS = 0: CM held in reset [A-CMR1]
   stor(0x5E000, 0x200, "hwbist");
   stor(0x5E200, 0x100, "pbist");
   for (unsigned i = 0; i < 3; ++i) add_frame(map::kDcc0 + map::kDccStride * i, map::kDccStride, dcc_[i].get());
@@ -219,7 +230,27 @@ void Cpu1::set_cpu2_held(bool hold) {
   }
 }
 
+void Cpu1::set_cm_held(bool hold) {
+  const bool changed = hold != cm_held_;
+  cm_held_ = hold;
+  // CMRESCTL: RESET (bit 0) as written, RESETSTS (bit 1) = 1 when the CM is out of reset, at
+  // once (driverlib SysCtl_isCMReset) [A-CMR2].
+  cmconf_->mem()[0x00] = hold ? 0x0001 : 0x0002;
+  if (changed) {
+    emit("cm_reset", {{"state", hold ? "held" : "released"}});
+    if (on_cm_reset_control) on_cm_reset_control(hold);
+  }
+}
+
 bool Cpu1::storage_write_hook(StorageFrame& s, uint32_t off, uint16_t v, bool eallow) {
+  if (&s == cmconf_ && off <= 0x01) {
+    // CMRESCTL (32-bit, EALLOW): RESET in bit 0, written only with KEY 0xA5A5 in 31:16
+    // (driverlib SysCtl_controlCMReset); RESETSTS read only [A-CMR3].
+    if (!eallow) { protected_write("CMRESCTL"); return true; }
+    if (off == 0x00) { cmresctl_lo_ = v; return true; }
+    if (v == 0xA5A5) set_cm_held(cmresctl_lo_ & 1);
+    return true;
+  }
   if (&s == devcfg_ && off >= 0x122 && off <= 0x125) {
     // CPU2RESCTL (32-bit, EALLOW): RESET in bit 0, written only with KEY 0xA5A5 in 31:16
     // (driverlib SysCtl_controlCPU2Reset). RSTSTAT/LPMSTAT: read-only here [A-R3].
@@ -298,6 +329,9 @@ void Cpu1::reset_hw() {
   ipc_view_->reset();
   cpu2resctl_lo_ = 0;
   cpu2_held_ = true;
+  ipc_cm_view_->reset();   // device reset: CM back into reset [A-CMR1]
+  cmresctl_lo_ = 0;
+  cm_held_ = true;
   update_clocks();
   if (on_device_reset) on_device_reset();
 }
@@ -329,6 +363,7 @@ void Cpu1::update_clocks() {
   wd_.set_intosc1_hz(s.intosc1_hz);
   if (ipc_view_) ipc_view_->set_clock_hz(s.sysclk_hz);
   if (on_sysclk) on_sysclk(s.sysclk_hz);
+  if (on_cmclk) on_cmclk(s.cmclk_hz);
 }
 
 // DCC clock sources (dcc.h DCC_Count0ClockSource / DCC_Count1ClockSource). CPU2 runs from the

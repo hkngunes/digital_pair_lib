@@ -61,7 +61,8 @@ hızlıdır. Testler 10 ns, 1 µs ve 20 µs ile aynı sonucu alır; yalnız biti
 
 - Paylaşılan çevre birimlerinin sahipliği (CPUSELx: SCI, SPI, ePWM ...) ve GPIO'nun çekirdek seçimi
   (GPxCSEL): CPU2'de bu çerçeveler yalnız yazılanı saklar, CPU2'nin SCI'ı bir şey göndermez (M5).
-- CPU2<->CM IPC (plan kapsamı dışında), CPU1<->CM IPC ve CM (M4).
+- CPU2<->CM IPC (plan kapsamı dışında); CPU1<->CM IPC ve CM ayrı ara adımda (`../cpu1_cm`, M4),
+  üçü birlikte M5'te.
 - IPC bayrağı yanlış çekirdekten erişim hataları, GS RAM erişim ihlali bayrakları/kesmesi,
   MEMCFG kilit/commit, DCSM, CLA ve DMA.
 - Bir çekirdek durunca ötekinin IPC zaman aşımına düşmesi M5 testinde ele alınacak.

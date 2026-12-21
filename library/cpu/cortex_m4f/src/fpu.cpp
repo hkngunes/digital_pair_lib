@@ -266,7 +266,9 @@ uint16_t single_to_half(uint32_t a, Fp& fp, bool ahp) {
 
 // ExecuteFPCheck() [ARM B1.5.x]
 void Core::fp_check_enabled() {
-  if (!cfg_.fpu) undefined();
+  // No FPU (e.g. the F2838x CM): CP10/CP11 are not implemented -> UsageFault NOCP [ARM B1.5.x]
+  // (changed 2026-12-21 for the F28388D CM; was UNDEFINSTR).
+  if (!cfg_.fpu) usage_fault(1u << 19);
   const unsigned cp10 = (cpacr_ >> 20) & 3;
   if (cp10 == 0 || cp10 == 2 || (cp10 == 1 && !privileged())) usage_fault(1u << 19);   // NOCP
   if (fpccr_ & 1) fp_preserve_lazy();

@@ -54,6 +54,7 @@ varsayımları `../cpu1/DOGRULAMA_NOTLARI.md`, ortak olanlar `../../c2000_common
 | A-T2 | İki çekirdeğin zamanı | Sırayla `sync_ps` dilimleri; bir çekirdeğin yazdığını öteki en geç bir dilim sonra görür. Varsayılan 1 µs | Planın riski |
 
 ## Bilerek eksik
-- CPU1<->CM IPC (0x5CE40) ve CPU2<->CM IPC: çerçeveler yalnız yazılanı saklar (M4/M5; CPU2-CM planın dışında).
+- CPU2<->CM IPC: çerçeve yalnız yazılanı saklar (CPU2-CM planın dışında). CPU1<->CM IPC M4'te eklendi
+  (`../cpu1_cm/DOGRULAMA_NOTLARI.md`).
 - GPIO çekirdek seçimi (GPxCSEL), CPUSELx, DMA/CLA paylaşımı, DCSM bölgeleri, flash pompa semaforunun
   flash durum makinesine etkisi.

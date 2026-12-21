@@ -117,7 +117,9 @@ zaman döngüsü, PIE, CPU zamanlayıcıları, SCI, watchdog, GPIO, program yük
 `library/soc/c2000_common/` katmanındadır. Çip klasörü (`soc/f28379d/`) yalnız çipe özgü olanı
 (bellek haritası, saat ağacı, boot pinleri) ekler. F28388D'nin CPU1'i (`soc/f28388d/cpu1/`) ve CPU2'si
 (`soc/f28388d/cpu2/`) de aynı katmanı kullanır; ikisi `soc/f28388d/c28x_dual/` ile IPC üzerinden
-birlikte çalışır. CM sonraki adımda eklenecek.
+birlikte çalışır. F28388D'nin CM çekirdeği (`soc/f28388d/cm/`) TM4C'nin Cortex-M4F modelini FPU'suz
+kullanır, UART0'ı TM4C UART modelidir; CPU1 ile `soc/f28388d/cpu1_cm/` üzerinden IPC ile çalışır.
+Üç çekirdeğin birlikte çalışması sonraki adımda (M5).
 
 ### 3.3 Kart dosyası (`boards/ek_tm4c123gxl.yaml`)
 
@@ -293,7 +295,7 @@ dijital-ikiz/
 │   │                                memory, package (bacak tablosu)
 │   ├── soc/c2000_common/            C2000 çiplerinin ortak katmanı (F28379D ve F28388D kullanır)
 │   ├── soc/f28379d/                 F28379D çipi (ayrı çalıştırıcı, kart simülatörüne henüz bağlı değil)
-│   ├── soc/f28388d/                 F28388D: cpu1, cpu2, shared, c28x_dual (CPU1 + CPU2 ve IPC, ara adım M3; ayrı çalıştırıcılar), dcan, mcan, emif birim modelleri; karta bağlı değil
+│   ├── soc/f28388d/                 F28388D: cpu1, cpu2, cm, shared, c28x_dual (CPU1 + CPU2 ve IPC, M3), cpu1_cm (CPU1 + CM, UART0 ve IPC, M4; ayrı çalıştırıcılar), dcan, mcan, emif birim modelleri; karta bağlı değil
 │   ├── board_parts/                 kart üstü parçalar: led, rgb_led, push_button, reset_button
 │   ├── sensors/                     sensörler: as5048a, quadrature_encoder
 │   ├── interfaces/rs485/            ortak RS-485 alıcı-verici (LTC2855, ADM2682E, ADM2491E; type: rs485_transceiver)
@@ -508,7 +510,7 @@ yazılabilir; diğerleri kendi klasöründe kendi testleri ve (bazılarında) ke
 | Kart parçaları | `led`, `rgb_led`, `push_button`, `reset_button`, `icdi_vcp`, `usb_host` | Evet |
 | Arayüz | `rs485_transceiver` (LTC2855, ADM2682E, ADM2491E tek modelde; parça eşleme kuralı `library/interfaces/rs485/manifest.yaml` başında) | Evet |
 | Yardımcılar | `bus_router`, `can_bus`, `i2c_bus`, `i2c_mem_slave`, `spi_cs_demux`, `quadrature_encoder` | Evet |
-| C2000 | `cpu/c28x`, `soc/c2000_common` (ortak katman), `soc/f28379d`, `soc/f28388d/cpu1`, `soc/f28388d/c28x_dual` | Hayır: kendi çalıştırıcıları var (`f28379d_run`, `f28388d_cpu1_run`, `f28388d_dual_run`) |
+| C2000 | `cpu/c28x`, `soc/c2000_common` (ortak katman), `soc/f28379d`, `soc/f28388d/cpu1`, `soc/f28388d/c28x_dual`, `soc/f28388d/cm`, `soc/f28388d/cpu1_cm` | Hayır: kendi çalıştırıcıları var (`f28379d_run`, `f28388d_cpu1_run`, `f28388d_dual_run`, `f28388d_cm_run`) |
 | FPGA | `fpga/container`, `fpga/devices/max10`, `fpga/devices/cyclone5`, `fpga/bridges/emif16` | Hayır: kendi testleri var |
 | Sensör | `sensors/as5048a` | Hayır: kendi testleri var |
 

@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the two C28x cores of the F28388D share (plain C++, no SystemC): GS0-15 RAM with its
-// owner selection (MEMCFG GSxMSEL, written by CPU1), the CPU1<->CPU2 message RAMs and the
-// CPU1<->CPU2 IPC channel. Cpu1 and Cpu2 map these into their buses; when a core is built
-// without one (Cpu1 alone, plan step M1), it makes its own.
+// What the cores of the F28388D share (plain C++, no SystemC): GS0-15 RAM with its owner
+// selection (MEMCFG GSxMSEL, written by CPU1), the CPU1<->CPU2 message RAMs and IPC channel
+// and (plan step M4) the CPU1<->CM message RAMs and IPC channel. Cpu1, Cpu2 and Cm map these
+// into their buses; when a core is built without one (Cpu1 alone, plan step M1), it makes its
+// own. The name stays from M3, when only the two C28x cores shared it.
 //
 //   GS RAM:    0x00D000-0x01CFFF, 16 blocks of 0x1000 words. Owner (GSxMSEL bit n: 0 CPU1,
 //              1 CPU2) may read, fetch and write; the other core may read and fetch, its
 //              writes have no effect [A-GS1].
 //   CPU1->CPU2 message RAM 0x03A000 (0x800 words): CPU1 writes, CPU2 reads.
 //   CPU2->CPU1 message RAM 0x03B000 (0x800 words): CPU2 writes, CPU1 reads.
-// Addresses are C28x word addresses (both cores see the same addresses).
+//   CPU1->CM message RAM 0x039000 (0x800 words; CM 0x20080000): CPU1 writes, CM reads.
+//   CM->CPU1 message RAM 0x038000 (0x800 words; CM 0x20082000): CM writes, CPU1 reads.
+// Addresses are C28x word addresses (both C28x cores see the same addresses). The CM sees a
+// message RAM word w at byte address base + 2*w (little endian) [A-CMM1].
 #pragma once
 
 #include <cstdint>
@@ -26,6 +30,9 @@ constexpr uint32_t kCpu1ToCpu2Msg = 0x03A000;
 constexpr uint32_t kCpu2ToCpu1Msg = 0x03B000;
 constexpr uint32_t kMsgSize = 0x800;
 constexpr uint32_t kIpcCpu = 0x05CE00;   // CPU1<->CPU2 IPC registers (both cores)
+constexpr uint32_t kCmToCpu1Msg = 0x038000;   // CM -> CPU1 (C28x word address)
+constexpr uint32_t kCpu1ToCmMsg = 0x039000;   // CPU1 -> CM
+constexpr uint32_t kIpcCm = 0x05CE40;    // CPU1<->CM IPC registers (CPU1's view)
 }  // namespace shared_map
 
 // Flash sectors of a C28x flash bank (2838x_FLASH_lnk_cpu1.cmd / _cpu2.cmd FLASH0..13, CPU1
@@ -42,20 +49,26 @@ inline const std::vector<dt::soc::c2000::FlashSector>& c28x_flash_sectors() {
 
 struct SharedC28x {
   SharedC28x() : gs(shared_map::kGsSize * shared_map::kGsCount, 0),
-                 cpu1_to_cpu2(shared_map::kMsgSize, 0), cpu2_to_cpu1(shared_map::kMsgSize, 0) {}
+                 cpu1_to_cpu2(shared_map::kMsgSize, 0), cpu2_to_cpu1(shared_map::kMsgSize, 0),
+                 cpu1_to_cm(shared_map::kMsgSize, 0), cm_to_cpu1(shared_map::kMsgSize, 0) {
+    cm_ipc.counter_from = &ipc;   // one IPC counter in the device [A-CMI2]
+  }
 
   std::vector<uint16_t> gs;             // GS0..GS15
   std::vector<uint16_t> cpu1_to_cpu2;   // message RAM 0x3A000
   std::vector<uint16_t> cpu2_to_cpu1;   // message RAM 0x3B000
   uint16_t gs_msel = 0;                 // MEMCFG GSxMSEL bits 15:0 (1 = CPU2 owns GSn)
   IpcChannel ipc;                       // CPU1 (side 0) <-> CPU2 (side 1)
+  std::vector<uint16_t> cpu1_to_cm;     // message RAM 0x39000 (CM 0x20080000)
+  std::vector<uint16_t> cm_to_cpu1;     // message RAM 0x38000 (CM 0x20082000)
+  IpcChannel cm_ipc;                    // CPU1 (side 0) <-> CM (side 1)
 
   // Owner of the GS block holding word address `a` (0 = CPU1, 1 = CPU2).
   unsigned gs_owner(uint32_t a) const {
     return (gs_msel >> ((a - shared_map::kGs0) / shared_map::kGsSize)) & 1;
   }
   // Device reset (XRS): registers to reset values; RAM contents stay (no RAM init on reset).
-  void reset() { gs_msel = 0; ipc.reset(); }
+  void reset() { gs_msel = 0; ipc.reset(); cm_ipc.reset(); }
 };
 
 }  // namespace dt::soc::f28388d

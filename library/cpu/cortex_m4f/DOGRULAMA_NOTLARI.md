@@ -23,6 +23,7 @@ modelini (NVIC, EXC_RETURN, yığınlama, tembel FP) sağlamıyor. Bunların hep
 | UsageFault (UDF, DIV0, hizasız), HardFault FORCED, ayrıcalıksız PPB erişimi BusFault, MPU MemManage + MMFAR, PSP/CONTROL, tembel FP yığınlama, EXC_RETURN 0xFFFFFFE9, LDREX/STREX, bit-band | aynı | aynı |
 | newlib ile derlenmiş C (printf float, libm, malloc, qsort, 64 bit) | QEMU ile | aynı çıktı |
 | Seviye kesme yeniden pending, ICPR, WFI uyanma, SysTick referans saati, kilitlenme, BKPT→HardFault, XN'den komut çekme, NOCP, SYSRESETREQ | C++ birim testleri | geçiyor |
+| F28388D CM ayarı (FPU yok, 64 kesme): tamsayı/DSP komutları (`difftest.py --cm`, `m4f_run --no-fpu --num-irq 64`) | QEMU'ya karşı rastgele blok | 500/500 aynı (2026-12-21) |
 | SystemC: TLM üzerinden (DMI açık/kapalı), IRQ zamanı ≤ 1 quantum, clk_hz değişimiyle SysTick | test_sc | geçiyor |
 
 ## Varsayımlar ve doğrulanmamış noktalar

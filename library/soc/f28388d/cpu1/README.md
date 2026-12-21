@@ -1,8 +1,9 @@
-# TMS320F28388D emülatörü: CPU1 (ara adımlar M1-M3)
+# TMS320F28388D emülatörü: CPU1 (ara adımlar M1-M4)
 
 F28388D planının ilk çekirdeği. Bu klasör çipin **CPU1** alt sistemini tek başına çalıştırır:
 flash klasörüne konan program kart açılınca flash'tan çalışır. CPU2 ile birlikte çalıştırmak için
-`../c28x_dual` (M3); CM M4'te gelir, son hedef üç çekirdeğin birlikte çalıştığı tam F28388D'dir.
+`../c28x_dual` (M3), CM ile birlikte `../cpu1_cm` (M4); son hedef üç çekirdeğin birlikte çalıştığı
+tam F28388D'dir.
 Kart dosyasına bağlanan bileşen ve manifest de o zaman (M5) eklenir; bu ara adımın manifesti yoktur.
 
 ## Nasıl kullanılır
@@ -26,13 +27,14 @@ build/f28388d_cpu1/f28388d_cpu1_run kart/flash/cpu1 -t 2 --events    # olaylar (
 |---|---|
 | Bellek | LS0-7 0x8000-0xBFFF, D0/D1 0xC000, GS0-15 0xD000-0x1CFFF (CPU2 ile ortak, GSxMSEL ile sahiplik); mesaj RAM'leri CPU1->CM 0x39000, CPU1->CPU2 0x3A000 (yazılır), CM->CPU1 0x38000 ve CPU2->CPU1 0x3B000 (CPU1 için salt okunur) |
 | IPC, CPU2 (M3) | CPU1<->CPU2 IPC registerları 0x5CE00 (`../shared`), CPU2RESCTL/RSTSTAT ile CPU2'yi resette tutma ve bırakma. Tek başına çalışırken CPU2 yoktur, CPU2'nin bayrakları gelmez |
+| IPC, CM (M4) | CPU1<->CM IPC registerları 0x5CE40 (CM bayrak 0-7 -> PIE INT11.9-11.16), CPU1<->CM mesaj RAM'leri CM ile ortak, CMRESCTL (0x5DC00) ile CM'i resette tutma ve bırakma, CMCLK değişince `on_cmclk`. Tek başına çalışırken CM yoktur |
 | PLL | IMULT (8 bit), REFDIV, ODIV; FMULT yok. SYSCLK = OSCCLK x IMULT / ((REFDIV+1)(ODIV+1)) / bölücü |
 | Kristal | XTALCR (kapalı/tek uçlu), X1CNT yazılımla temizlenip yeniden sayar |
 | DCC0-2 | Çift saat karşılaştırıcı (0x5E700/40/80): driverlib `SysCtl_setClock` PLL'i DCC ile doğrular |
-| AUXPLL, CM saati | AUXPLL aynı biçimde; CMCLKCTL ile CM saati (CM çekirdeği M4'te) |
+| AUXPLL, CM saati | AUXPLL aynı biçimde; CMCLKCTL ile CM saati (CM çekirdeği `../cm`) |
 | Pompa semaforu | 0x5CE24 (F28379D'de 0x50024) |
 | GPIO | GPxDAT_R okuma registerları (0x7F80) eklendi |
-| Yeni birimler | MCAN, EtherCAT, CMCONF, ERAD, FSI, PMBus, BGCRC, CPU1-CM IPC: yazılanı saklar, ilk erişimde olay verir |
+| Yeni birimler | MCAN, EtherCAT, CMCONF (CMRESCTL dışı), ERAD, FSI, PMBus, BGCRC: yazılanı saklar, ilk erişimde olay verir |
 | EMIF | Registerlar yalnız yazılanı saklar; EMIF pencerelerine bir şey bağlı değil (planın kararı) |
 
 Ortak olanlar (`library/soc/c2000_common`): C28x veri yolu, flash klasörü ve kalıcı flash, boot ROM
@@ -62,8 +64,8 @@ Test girdilerini yeniden üretmek için: `python3 tests/fw_cpu1.py` ve (C2000War
 `python3 tests/extract_ti_code.py <c2000ware>/driverlib/f2838x/driverlib/ccs/Release/driverlib.lib`.
 
 ## Sırada ne var
-1. M4: CM (Cortex-M4, FPU'suz) ve CPU1-CM IPC; M5: üç çekirdek tek cihazda, SystemC sarmalayıcı,
-   manifest, `f28388d_run`. (M2 FPU64 ve M3 CPU2 + IPC (`../c28x_dual`): tamamlandı.)
+1. M5: üç çekirdek tek cihazda, SystemC sarmalayıcı, manifest, `f28388d_run`. (M2 FPU64, M3 CPU2 +
+   IPC (`../c28x_dual`) ve M4 CM + UART0 + CPU1-CM IPC (`../cpu1_cm`): tamamlandı.)
 2. Gerçek kartla ya da cl2000 ile derlenmiş bir `.out` ile uçtan uca karşılaştırma.
 
 Varsayımlar ve kaynaklar: `DOGRULAMA_NOTLARI.md`.

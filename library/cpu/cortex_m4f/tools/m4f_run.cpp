@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // m4f_run: run an ELF on the Cortex-M4F core with flat memory and semihosting.
-//   m4f_run [--max-cycles N] [--hz F] [--trace] [--no-dmi] [--map base:size ...] program.elf
+//   m4f_run [--max-cycles N] [--hz F] [--trace] [--no-dmi] [--map base:size ...]
+//           [--no-fpu] [--num-irq N] program.elf
+// --no-fpu --num-irq 64: the core as the F28388D CM uses it (Cortex-M4 without FPU, 80 vectors).
 // Default map: 0x00000000 4 MiB (code, read/write so the loader can fill it),
 //              0x20000000 4 MiB SRAM, 0x40000000 64 KiB scratch.
 // Exit status = semihosting exit code; 124 when the cycle budget runs out; 125 on lockup.
@@ -17,7 +19,8 @@ using namespace dt::cpu::cortex_m4f;
 int main(int argc, char** argv) {
   uint64_t max_cycles = 2'000'000'000ull;
   double hz = 25e6;
-  bool trace = false, dmi = true, stats = false;
+  bool trace = false, dmi = true, stats = false, fpu = true;
+  unsigned num_irq = 0;
   std::string elf;
   test::FlatMemory mem;
   bool custom_map = false;
@@ -28,6 +31,8 @@ int main(int argc, char** argv) {
     else if (a == "--trace") trace = true;
     else if (a == "--no-dmi") dmi = false;
     else if (a == "--stats") stats = true;
+    else if (a == "--no-fpu") fpu = false;
+    else if (a == "--num-irq" && i + 1 < argc) num_irq = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 0));
     else if (a == "--map" && i + 1 < argc) {
       std::string m = argv[++i];
       const auto c = m.find(':');
@@ -46,6 +51,8 @@ int main(int argc, char** argv) {
   if (!mem.load_elf(elf)) { std::fprintf(stderr, "cannot load %s\n", elf.c_str()); return 2; }
   Config cfg;
   cfg.semihosting = true;
+  cfg.fpu = fpu;
+  if (num_irq) cfg.num_irq = num_irq;
   Core core(cfg, mem);
   core.set_cpu_hz(hz);
   int code = -1;

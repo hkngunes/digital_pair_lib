@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // TMS320F28388D, CPU1 subsystem (plain C++, no SystemC). Plan step M1: CPU1 alone; M3 adds
 // the CPU1<->CPU2 IPC, the shared GS/message RAMs (SharedC28x) and the CPU2 reset control
-// (CPU2 itself: soc/f28388d/cpu2, both together: soc/f28388d/c28x_dual). The CM comes in M4/M5.
+// (CPU2 itself: soc/f28388d/cpu2, both together: soc/f28388d/c28x_dual). M4 adds the CPU1<->CM
+// IPC (0x5CE40), the CPU1<->CM message RAMs and the CM reset control (CMRESCTL); the CM
+// itself: soc/f28388d/cm, CPU1 + CM together: soc/f28388d/cpu1_cm.
 //
 // C28x core + F2838x memory map + boot ROM model + flash folder + PIE, CPU timers 0-2,
 // SCI A-D, watchdog, GPIO, the F2838x clock tree (PLL with IMULT/REFDIV/ODIV), DCC0-2 (the
@@ -70,7 +72,8 @@ constexpr uint32_t kDcsmOtp = 0x078000, kDcsmOtpSize = 0x400; // Z1 0x078000, Z2
 constexpr uint32_t kBootRom = 0x3F8000, kBootRomSize = 0x8000;   // reset vector 0x3FFFC0 [A-B5]
 constexpr uint32_t kBootRomDefaultIsr = 0x3FF000;             // model: default ISR (SB $,UNC)
 constexpr uint32_t kIpcCpu = shared_map::kIpcCpu;   // IPC CPU1<->CPU2 registers (PUMPREQUEST at +0x24)
-constexpr uint32_t kIpcCm = 0x05CE40;          // IPC CPU1<->CM registers
+constexpr uint32_t kIpcCm = shared_map::kIpcCm; // IPC CPU1<->CM registers (no PUMPREQUEST)
+constexpr uint32_t kCmConf = 0x05DC00;         // CMCONF: CMRESCTL at +0, PALLOCATE0 at +0x20
 constexpr uint32_t kDcc0 = 0x05E700, kDccStride = 0x40;
 // EMIF chip-select windows: no device on them (plan decision, EMIF/FPGA not connected) [A-E1]
 constexpr uint32_t kEmif1Cs2 = 0x100000, kEmif1Cs4End = 0x3E0000;
@@ -114,6 +117,13 @@ class Cpu1 : public c2000::DeviceBase {
   std::function<void(bool hold)> on_cpu2_reset_control;   // CPU1 changed CPU2RESCTL.RESET
   std::function<void()> on_device_reset;                  // XRS/watchdog/power-on reset of CPU1
   std::function<void(double sysclk_hz)> on_sysclk;        // SYSCLK changed (CPU2 runs from it too)
+  // CM reset control (CMCONF CMRESCTL, key 0xA5A5 in 31:16, EALLOW): RESET in bit 0, RESETSTS
+  // in bit 1 (1 = CM out of reset). The CM is held in reset after a device reset until CPU1
+  // releases it (Device_bootCM) [A-CMR1].
+  bool cm_held() const { return cm_held_; }
+  Ipc28View& ipc_cm() { return *ipc_cm_view_; }
+  std::function<void(bool hold)> on_cm_reset_control;     // CPU1 changed CMRESCTL.RESET
+  std::function<void(double cmclk_hz)> on_cmclk;          // CMCLK changed (the CM runs from it)
 
   std::function<void(unsigned sci, const SciFrame&)> on_sci_tx;   // character sent on SCI A..D
   void sci_receive(unsigned sci, const SciFrame& f);
@@ -152,6 +162,11 @@ class Cpu1 : public c2000::DeviceBase {
   std::unique_ptr<SharedC28x> own_shared_;
   SharedC28x* sh_ = nullptr;
   std::unique_ptr<Ipc28View> ipc_view_;
+  std::unique_ptr<Ipc28View> ipc_cm_view_;
+  StorageFrame* cmconf_ = nullptr;
+  uint16_t cmresctl_lo_ = 0;
+  bool cm_held_ = true;
+  void set_cm_held(bool hold);
   uint16_t cpu2resctl_lo_ = 0;
   bool cpu2_held_ = true;
   void set_cpu2_held(bool hold);

@@ -4,7 +4,10 @@
 tools/m4f_run. Final r0-r12, APSR (NZCVQ+GE), s0-s31, FPSCR and a 256-byte
 scratch buffer must match bit for bit.
 
-usage: difftest.py --runner build/m4f_run [--count 200] [--seed 1] [--len 40] [--keep DIR] [--jobs 4]
+usage: difftest.py --runner build/m4f_run [--count 200] [--seed 1] [--len 40] [--keep DIR] [--jobs 4] [--cm]
+--cm: the core as the F28388D CM (no FPU, 64 interrupts): integer/DSP instructions only, built with
+-mfloat-abi=soft, m4f_run --no-fpu --num-irq 64 (QEMU keeps its Cortex-M4F; the integer results
+must be the same). Added 2026-12-21 for plan step M4.
 Needs: arm-none-eabi-gcc, qemu-system-arm."""
 import argparse, os, random, struct, subprocess, sys, tempfile, concurrent.futures as cf
 
@@ -206,6 +209,14 @@ def gen_fp(r):
                          f"vldmdb r11!, {{s{f0}-s{f0+n-1}}}\n    add r11, r11, #{4*n}"])
     return f"vmrs {d(r)}, fpscr" if r.random() < 0.5 else f"vmsr fpscr, {s(r)}"
 
+CM = False   # --cm (set in main)
+
+def gen_int_only(r):
+    while True:
+        x = gen_int(r)
+        if not x.lstrip().startswith("v"):
+            return x
+
 def make_test(seed, length, fp_bias, body_override=None):
     r = random.Random(seed)
     regs = [rint(r) for _ in range(13)]
@@ -217,10 +228,21 @@ def make_test(seed, length, fp_bias, body_override=None):
     mem = [rint(r) for _ in range(64)]
     body = list(body_override) if body_override else []
     for _ in range(0 if body_override else length):
-        body.append(gen_fp(r) if r.random() < fp_bias else gen_int(r))
+        if CM: body.append(gen_int_only(r))
+        else: body.append(gen_fp(r) if r.random() < fp_bias else gen_int(r))
     words = regs + [apsr] + sregs + [fpscr] + mem
     data = "\n".join(f"    .word 0x{w:08x}" for w in words)
     insns = "\n    ".join(body)
+    fp_in = "" if CM else """    ldr r1, [r0, #184]
+    vmsr fpscr, r1
+    add r1, r0, #56
+    vldm r1, {s0-s31}
+"""
+    fp_out = "" if CM else """    vmrs r1, fpscr
+    str r1, [r0, #184]
+    add r1, r0, #56
+    vstm r1, {s0-s31}
+"""
     src = f"""    .syntax unified
     .thumb
     .data
@@ -234,11 +256,7 @@ init:
 test_block:
     push {{r4-r11, lr}}
     ldr r0, =init
-    ldr r1, [r0, #184]
-    vmsr fpscr, r1
-    add r1, r0, #56
-    vldm r1, {{s0-s31}}
-    ldr r1, [r0, #52]
+{fp_in}    ldr r1, [r0, #52]
     msr APSR_nzcvqg, r1
     ldr r12, [r0, #48]
     ldr r10, [r0, #40]
@@ -258,11 +276,7 @@ test_block:
     mrs r1, APSR
     ldr r0, =out
     str r1, [r0, #52]
-    vmrs r1, fpscr
-    str r1, [r0, #184]
-    add r1, r0, #56
-    vstm r1, {{s0-s31}}
-    movs r2, #0
+{fp_out}    movs r2, #0
 1:  ldr r1, [sp, r2]
     str r1, [r0, r2]
     adds r2, r2, #4
@@ -277,7 +291,8 @@ test_block:
 def build(src, workdir, name):
     s = os.path.join(workdir, name + ".S"); e = os.path.join(workdir, name + ".elf")
     open(s, "w").write(src)
-    cmd = ["arm-none-eabi-gcc", "-mcpu=cortex-m4", "-mthumb", "-mfloat-abi=hard", "-mfpu=fpv4-sp-d16", "-O1",
+    fpflags = ["-mfloat-abi=soft"] if CM else ["-mfloat-abi=hard", "-mfpu=fpv4-sp-d16"]
+    cmd = ["arm-none-eabi-gcc", "-mcpu=cortex-m4", "-mthumb"] + fpflags + ["-O1",
            "-nostdlib", "-ffreestanding", "-T", os.path.join(HERE, "link.ld"), os.path.join(HERE, "harness.c"), s, "-o", e]
     p = subprocess.run(cmd, capture_output=True, text=True)
     if p.returncode: return None, p.stderr
@@ -290,7 +305,8 @@ def run_qemu(elf):
     return p.stdout + p.stderr     # QEMU writes semihosting console output to stderr
 
 def run_ours(runner, elf):
-    p = subprocess.run([runner, "--max-cycles", "10000000", elf], capture_output=True, text=True, timeout=30)
+    extra = ["--no-fpu", "--num-irq", "64"] if CM else []
+    p = subprocess.run([runner, "--max-cycles", "10000000"] + extra + [elf], capture_output=True, text=True, timeout=30)
     return p.stdout + (p.stderr if p.returncode not in (0,) else "")
 
 NAMES = [f"r{i}" for i in range(13)] + ["APSR"] + [f"s{i}" for i in range(32)] + ["FPSCR"] + [f"mem[{i}]" for i in range(64)]
@@ -322,7 +338,10 @@ def main():
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
     ap.add_argument("--keep", default=None)
     ap.add_argument("--body", default=None, help="run one test with these instructions (';'-separated)")
+    ap.add_argument("--cm", action="store_true", help="F28388D CM: no FPU, 64 interrupts, integer/DSP only")
     args = ap.parse_args()
+    global CM
+    CM = args.cm
     if args.body:
         workdir = args.keep or tempfile.mkdtemp(prefix="m4f_diff_")
         os.makedirs(workdir, exist_ok=True)
