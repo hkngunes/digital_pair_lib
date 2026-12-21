@@ -1,0 +1,29 @@
+# Örnek kart parçaları: MT25QL256'nın bir kart dosyasında nasıl yazılacağı.
+components:
+  # 1) FPGA'nın yapılandırma flash'ı: içerik bir dosyadan, yazılanlar bir sonraki çalıştırmaya kalır
+  - id: cfgflash
+    type: mt25ql256
+    params:
+      image_file: fpga/top.rbf      # ham ikili (ör. Quartus .rpd / .rbf), 0 adresine
+      image_offset: 0
+      state_file: .dt_state/cfgflash.bin
+      timing: typical               # instant: yazma/silme süresiz (hızlı simülasyon)
+
+  # 2) Mikrodenetleyiciye bağlı veri flash'ı (EK-TM4C123GXL, SSI0 = PA2..PA5, CS = GPIO)
+  - id: dataflash
+    type: mt25ql256
+    params:
+      timing: typical
+  - id: spidemux0
+    type: spi_cs_demux
+    params: { slaves: 1, end_marker: [true] }   # flash S# yükselişini görmeli (SP6)
+
+connections:
+  # FPGA modeli QSPI/active serial denetleyicisini sunduğunda (port adları örnek; FPGA manifestine göre).
+  # Not: mt25ql256 ve FPGA henüz kart simülatörüne (library/sim) kayıtlı değil, bu kısım şimdilik örnek.
+  - { from: fpga0.as_qspi, to: cfgflash.spi }
+  - { from: fpga0.nconfig_flash_rst, to: cfgflash.reset_n }   # isteğe bağlı
+
+  - { from: ssi0.spi_out, to: spidemux0.spi_in }
+  - { from: "spidemux0.spi_out[0]", to: dataflash.spi }
+  - { from: "gpioa.din[3]", to: "spidemux0.cs_n[0]" }          # PA3: yazılım çıkış yapıp sürer = flash S#

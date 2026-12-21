@@ -1,0 +1,101 @@
+# library/memory/mt25ql256/manifest.yaml
+# "source" alanları: DS = Micron MT25QL256ABA veri sayfası (Rev. H 10/16, Rev. I 07/17), tablo
+# numaraları VERI_SAYFASI_NOTLARI.md'de; DM = Micron değeri, bu ortamda tablodan okunamadı
+# (Table 49 ile kontrol edilmeli); F-n = model varsayımı; MODEL = modelin kendi özelliği.
+name: mt25ql256
+kind: memory
+description: >
+  Micron MT25QL256ABA 256 Mb (32 MB) 3 V seri NOR flash. Ortak SPI hattına (spi_frame +
+  spi_link) bağlanır; tek hatlı SPI, dual ve quad (QSPI) ile DTR okumaları için önerilen
+  SpiLanesExtension'ı (QS1..QS6) da anlar. Komut seti, 3/4 bayt adresleme ve genişletilmiş
+  adres registerı, sayfa yazma, 4/32/64 KB ve toplu silme, askıya alma/sürdürme, BP/TB
+  koruması ve kilit bitleri, OTP, SFDP, XIP, derin uyku, yazılım ve RESET# sıfırlaması,
+  gerçek yazma/silme süreleri modellenir. İçerik bir görüntü dosyasından yüklenir ve dosyaya
+  kalıcı saklanabilir; FPGA açılışı (active serial / QSPI) ve mikrodenetleyici sürücüleri için.
+part_numbers: [MT25QL256ABA8ESF-0SIT, MT25QL256ABA8ESF-0SIT TR, MT25QL256ABA8E12-0SIT, MT25QL256ABA1EW9-0SIT]
+model_level: behavioral
+implementation:
+  cpp_class: dt::memory::mt25ql256::Mt25ql256      # include/dt/memory/mt25ql256/mt25ql256_sc.hpp
+  core_class: dt::memory::mt25ql256::Core          # SystemC'siz çekirdek
+  header: dt/memory/mt25ql256/mt25ql256_sc.hpp
+  cmake_target: dt_mt25ql256_sc
+
+params:
+  timing:       { type: string, enum: [typical, max, instant], default: typical, source: DM,
+                  doc: "Yazma/silme süreleri: tPP 0.12/1.8 ms, 4 KB 50/400 ms, 32 KB 0.1/1 s, 64 KB 0.15/1 s, toplu 153/460 s, WRSR 1.3/8 ms, NVCR 0.2/1 s. instant: hepsi 0 (hızlı simülasyon)" }
+  nvcr:         { type: integer, default: 65535, min: 0, max: 65535, source: DS,
+                  doc: "Kalıcı yapılandırma registerı açılış değeri (fabrika FFFFh). Bit 0 = 0: 4 bayt adres, bit 3 = 0: quad protokol, bit 11:9: açılışta XIP, bit 15:12: dummy sayısı (DS Table 8)" }
+  status_nv:    { type: integer, default: 0, min: 0, max: 255, source: F-1,
+                  doc: "Durum registerının kalıcı bitleri (SRWD, BP3..0, TB) açılışta" }
+  uid:          { type: string, default: "", source: F-2,
+                  doc: "READ ID bayt 7..20 (fabrika benzersiz kimliği), 28 onaltılık hane; boşsa 0" }
+  check_clock:  { type: boolean, default: true, source: DS,
+                  doc: "SCLK sınırı (133 MHz STR, 90 MHz DTR) ve dummy sayısına göre en yüksek frekans (DS Table 10/11) aşılınca uyarı olayı" }
+  image_file:   { type: string, default: "", source: MODEL,
+                  doc: "Açılışta image_offset'e yüklenen ham ikili dosya (ör. FPGA .rpd/.bin); geri kalan silinmiş (FFh)" }
+  image_offset: { type: integer, default: 0, min: 0, max: 33554431, source: MODEL }
+  state_file:   { type: string, default: "", source: MODEL,
+                  doc: "Kalıcılık: varsa açılışta yüklenir (image_file'ı geçersiz kılar), simülasyon sonunda 32 MiB dizi + <dosya>.nv (durum, NVCR, OTP, kilit bitleri) yazılır" }
+
+ports:
+  spi:     { iface: bus, dir: target, protocol: spi_frame, bit_order: msb_first,
+             doc: "Çerçeve seviyesi SPI. SpiLinkExtension (cs_begin/cs_end, SP6 bitiş işareti) ile bir S# düşük dönemi birden çok çağrıya yayılır; SpiLanesExtension (dt/iface/spi_lanes.hpp) ile 2/4 hat ve DTR. SSI'nin spi_out'una, spi_cs_demux.spi_out'a (end_marker: true) ya da bir FPGA'nın QSPI denetleyicisine bağlanır" }
+  mem:     { iface: bus, dir: target, protocol: tlm_lt, window_size: 33554432,
+             doc: "Arka kapı: bayt adresli dizi, b_transport yalnız okur, transport_dbg okur ve yazar. Zamanlama, koruma ve komut yok; yükleyici, izleme ve test sistemi içindir" }
+  reset_n: { iface: signal, dir: in, doc: "RESET# pini (16 pinli SOP2'de ayrı pin, seçenek 8). Düşükken sıfırlama; bağlı değilse yüksek" }
+  wp_n:    { iface: signal, dir: in, doc: "W#/DQ2. SRWD=1 ve W# düşükken WRITE STATUS REGISTER çalışmaz (yalnız tek hatlı protokolde)" }
+  hold_n:  { iface: signal, dir: in, doc: "HOLD#/DQ3. Yalnız olay olarak bildirilir (F-20)" }
+
+events:
+  - command                  # Debug: çözülen her komut (opcode, ad)
+  - read                     # Debug: S# yükselince okunan adres ve bayt sayısı
+  - program_done             # Info
+  - otp_program_done         # Info
+  - erase_done               # Info
+  - program_failed           # Warn: fail_next_operation() ile
+  - erase_failed             # Warn
+  - protection_error         # Warn: korunan sektöre yazma/silme (FSR bit 1 ve 4/5)
+  - write_enable_missing     # Warn: WEL=0 iken yazma komutu
+  - command_ignored          # Warn: meşgul, askıda, derin uyku, protokolde yok, sıfırlama etkin değil
+  - unknown_command          # Warn
+  - not_modeled              # Warn: parola, CRC, global freeze, sektör koruma registerı
+  - incomplete_command       # Warn: S# bayt sınırında yükselmedi
+  - io_width_mismatch        # Warn: hat sayısı ya da DTR komutun beklediğinden farklı
+  - partial_clock            # Warn
+  - sclk_too_fast            # Warn
+  - dummy_cycles_too_few     # Warn: DS Table 10/11
+  - program_page_overflow    # Warn: 256 bayttan fazla veri (son 256 bayt yazılır)
+  - status_write_protected   # Warn: SRWD=1 ve W# düşük
+  - read_in_suspended_erase  # Warn
+  - suspended
+  - resumed
+  - operation_aborted        # Warn: sıfırlama süren yazma/silmeyi kesti
+  - reset
+  - deep_power_down
+  - xip
+  - address_mode
+  - protocol
+  - register_write           # Debug
+  - volatile_lock            # Debug
+  - nv_lock
+  - hold                     # Warn
+  - not_selected             # Warn: S# yüksekken veri
+  - lsb_first_ignored        # Warn
+
+test_hooks:
+  - "core().peek(addr), core().poke(addr, ptr, n), core().fill(v), core().array()"
+  - "core().load_image(path, offset), save_state(path), core().load_state(path)"
+  - "status(), flag_status(), busy(), core().nvcr()/vcr()/evcr()/ear(), core().four_byte(), core().protocol()"
+  - "core().sector_protected(s), core().volatile_lock(s), core().nv_locked(s), core().otp(), core().sfdp()"
+  - "fail_next_operation()   # sonraki yazma/silme başarısız (FSR bit 4/5)"
+  - "power_cycle()           # kalıcı durum kalır, uçucu registerlar NVCR'den"
+  - "set_event_sink(fn), publisher()"
+
+verification:
+  tests: "23 çekirdek testi + SystemC senaryosu (TM4C123 SSI0 -> spi_cs_demux -> flash; QSPI denetleyici -> flash, quad I/O, 4 bayt, arka kapı, RESET#, state_file)"
+
+example: |
+  components:
+    - { id: cfgflash, type: mt25ql256, params: { image_file: fpga/top.rbf, timing: typical } }
+  connections:
+    - { from: fpga0.as_qspi, to: cfgflash.spi }
