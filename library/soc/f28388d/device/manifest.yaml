@@ -11,8 +11,10 @@ description: >
   başlatır; CPU1-CPU2 ve CPU1-CM IPC (bayraklar, komut/yanıt, mesaj RAM'leri, IPC sayacı), GS RAM
   sahipliği (GSxMSEL), SCI A-D sahipliği (CPUSEL5), GPIO çekirdek seçimi (GPxCSEL). CPU1: bellek
   haritası, boot ROM modeli, yeni PLL + DCC, PIE, timer, SCI A-D, watchdog, GPIO; CPU2: kendi RAM'i,
-  flash'ı, PIE, timer, watchdog; CM: harita, boot ROM modeli, NVIC, SysTick, UART0. Çekirdek başına
-  flash klasörü (cpu1/, cpu2/, cm/) ve debug durdurma. Diğer çevre birimleri yazılanı saklar.
+  flash'ı, PIE, timer, watchdog; CM: harita, boot ROM modeli, NVIC, SysTick, UART0. Kontrol birimleri
+  (M6, c2000_common): ePWM1-16, ADCA-D, eQEP1-3, CMPSS1-8, giriş/ePWM X-BAR; CPUSEL0/2/11/12 ile
+  CPU2'ye verilir; pin mux ile GPIO pinlerine çıkar. Çekirdek başına flash klasörü (cpu1/, cpu2/, cm/)
+  ve debug durdurma. Diğer çevre birimleri yazılanı saklar.
 part_numbers: [TMS320F28388D, TMDSCNCD28388D]
 model_level: instruction
 implementation:
@@ -43,10 +45,21 @@ ports:
   sci_rx:   { iface: bus, dir: target, protocol: uart_frame, count: 4, doc: "SCI-A..D RX karakter çerçeveleri; sahibi olan çekirdeğe kesme verir" }
   uart0_tx: { iface: bus, dir: initiator, protocol: uart_frame, doc: "CM UART0 TX karakter çerçeveleri" }
   uart0_rx: { iface: bus, dir: target, protocol: uart_frame, doc: "CM UART0 RX karakter çerçeveleri" }
+  gpio:     { iface: signal, dir: inout, protocol: net, count: 169,
+              doc: "gpio[0..168] kart telleri (dt::common::Net). GPIO çıkışı ya da mux ile çevre birimi (ePWM) sürer, değilse Hi-Z; tel seviyesi giriş olarak okunur (eQEP, input X-BAR, GPIO). Giriş en çok bir quantum geç ulaşır" }
+  adcin:    { iface: signal, dir: in, protocol: analog_v, count: 64, doc: "adcin[16 x adc + kanal], volt; ADCA..D" }
+  cmpin:    { iface: signal, dir: in, protocol: analog_v, count: 8, doc: "cmpin[n] = CMPSS(n+1) pozitif girişi (HP ve LP), volt" }
 
 registers:
   window_size: 4194304
   list:
+    - { name: ADCRESULT_A..D, offset: 0x000B00, access: ro, source: C2KW, doc: "ADC sonuçları (+0x20/ADC), sahibi okur" }
+    - { name: EPWM1..16,     offset: 0x004000, access: rw, source: C2KW, doc: "+0x100/ePWM; CPUSEL0 sahibi seçer (A-CU1); ePWM n -> PIE 3.n, TZ -> 2.n" }
+    - { name: EQEP1..3,      offset: 0x005100, access: rw, source: C2KW, doc: "+0x40/eQEP; CPUSEL2; PIE 5.n" }
+    - { name: CMPSS1..8,     offset: 0x005C80, access: rw, source: C2KW, doc: "+0x20/CMPSS; CPUSEL12" }
+    - { name: ADCA..D,       offset: 0x007400, access: rw, source: C2KW, doc: "+0x80/ADC; CPUSEL11; ADCINT1 -> PIE 1.1/1.2/1.3/1.6" }
+    - { name: INPUTXBAR,     offset: 0x007900, access: rw, source: C2KW, doc: "Yalnız CPU1; INPUT1-3 -> TZ1-3" }
+    - { name: EPWMXBAR,      offset: 0x007A00, access: rw, source: C2KW, doc: "Yalnız CPU1; TRIP4,5,7..12" }
     - { name: CPUTIMER0..2,  offset: 0x000C00, access: rw, source: C2KW, doc: "Her C28x çekirdeğinde ayrı. Timer0 -> PIE 1.7, Timer1 -> INT13, Timer2 -> INT14" }
     - { name: PIECTRL,       offset: 0x000CE0, access: rw, source: C2KW, doc: "Her C28x çekirdeğinde ayrı PIE" }
     - { name: GSRAM,         offset: 0x00D000, access: rw, source: C2KW, doc: "GS0-15, iki C28x çekirdeğinde ortak; yazma hakkı GSxMSEL'e göre (A-GS1)" }
@@ -59,6 +72,7 @@ registers:
     - { name: CPU2TOCPU1MSGRAM, offset: 0x03B000, access: ro, source: C2KW, doc: "CPU2 yazar, CPU1 okur" }
     - { name: IPC_CPU1_CPU2, offset: 0x05CE00, access: rw, source: C2KW, doc: "ACK/STS/SET/CLR/FLG, COUNTERL/H, komut/yanıt, BOOTMODE/BOOTSTS, PUMPREQUEST" }
     - { name: IPC_CPU1_CM,   offset: 0x05CE40, access: rw, source: C2KW, doc: "CPU1'in CM IPC görünümü; CM'de 0x400FD000" }
+    - { name: CPUSEL0,       offset: 0x05D0D6, access: rw, source: C2KW, doc: "ePWM1-16 sahibi (bit n-1, 1 = CPU2), EALLOW; CPUSEL2 0x5D0DA eQEP, CPUSEL11 0x5D0EC ADC, CPUSEL12 0x5D0EE CMPSS" }
     - { name: CPUSEL5,       offset: 0x05D0E0, access: rw, source: C2KW, doc: "SCI A-D sahibi (bit 3:0, 1 = CPU2), EALLOW" }
     - { name: CPU2RESCTL,    offset: 0x05D122, access: rw, source: C2KW, doc: "CPU2 reseti, anahtar 0xA5A5; RSTSTAT 0x5D124" }
     - { name: CLKCFG,        offset: 0x05D200, access: rw, source: C2KW, doc: "PLL (IMULT/REFDIV/ODIV), AUXPLL, CMCLKCTL 0x38" }
@@ -79,10 +93,10 @@ test_hooks:
 
 verification:
   sources: "C2000Ware (github.com/TexasInstruments/c2000ware-core-sdk) f2838x: hw_memmap.h, hw_ipc.h, ipc.c, hw_sysctl.h, sysctl.h/.c, hw_gpio.h, gpio.h/.c, hw_memcfg.h, hw_ints.h, device.c/.h, 2838x_FLASH_lnk_cpu1.cmd/_cpu2.cmd/_cm.cmd; driverlib_cm hw_ipc.h, hw_ints.h, hw_uart.h"
-  verified: "Register ofsetleri/bitleri, kesme hatları ve boot el sıkışmaları C2000Ware ile; TI'nin derlenmiş SysCtl_setClock, SysCtl_setAuxClock, IPC_sendCommand, IPC_readCommand kodu ve driverlib_cm ipc.c/uart.c/interrupt.c testte değiştirilmeden çalışır. Testler: device 355 kontrol + SystemC testi, cpu1 306, c28x_dual 373, cpu1_cm 352, cm 116"
+  verified: "Register ofsetleri/bitleri, kesme hatları ve boot el sıkışmaları C2000Ware ile; TI'nin derlenmiş SysCtl_setClock, SysCtl_setAuxClock, IPC_sendCommand, IPC_readCommand kodu ve driverlib_cm ipc.c/uart.c/interrupt.c testte değiştirilmeden çalışır. Testler: device 355 kontrol + SystemC testi, M6 30 + SystemC 15 (motor + enkoder), c2000_common kontrol birimleri 72 + TI driverlib epwm/adc/eqep/cmpss/xbar 41, cpu1 306, c28x_dual 373, cpu1_cm 352, cm 116"
   not_verified: "TRM (SPRUII0) okunamadı: CPUSELx/GPxCSEL'de sahibi olmayanın erişimi, boot ROM ayrıntıları, IPC reset davranışı ve diğer varsayımlar (DOGRULAMA_NOTLARI.md)"
-  not_modelled: "CPU2-CM IPC, CLA, DMA, ADC, ePWM, eQEP, CMPSS (M6), SPI, I2C, CAN, MCAN, Ethernet, EtherCAT, USB, EMIF (bağlanmaz); öteki CPUSELx birimleri ve PCLKCR saat kapıları; Flash API (F021), DCSM"
-  tests: "tests/test_device.cpp (355), tests/test_sc.cpp"
+  not_modelled: "CPU2-CM IPC, CLA, DMA, HRPWM ve kontrol birimlerinin README'de sayılan parçaları, eCAP, SDFM, DAC, SPI, I2C, CAN, MCAN, Ethernet, EtherCAT, USB, EMIF (bağlanmaz); öteki CPUSELx birimleri ve PCLKCR saat kapıları; Flash API (F021), DCSM"
+  tests: "tests/test_device.cpp (355), tests/test_sc.cpp, tests/test_m6.cpp (30), tests/test_sc_m6.cpp (15)"
 
 example: |
   - id: mcu

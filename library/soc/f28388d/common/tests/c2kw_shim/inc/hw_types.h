@@ -6,6 +6,12 @@
 #define HW_TYPES_H
 #include <stdbool.h>
 #include <stdint.h>
+// TI hw_types.h float types (epwm.h, adc.h use float32_t, M6)
+#ifndef C2000_IEEE754_TYPES
+#define C2000_IEEE754_TYPES
+typedef float float32_t;
+typedef double float64_t;
+#endif
 extern "C++" {
 #include "c2kw_shim.hpp"
 }

@@ -5,7 +5,9 @@
 // IPC (0x5CE40), the CPU1<->CM message RAMs and the CM reset control (CMRESCTL); the CM
 // itself: soc/f28388d/cm, CPU1 + CM together: soc/f28388d/cpu1_cm. M5 adds the owner selection
 // of SCI A-D (DEVCFG CPUSEL5) and of the GPIO pins (GPxCSEL), shared with CPU2 through
-// SharedC28x; all three cores together: soc/f28388d/device.
+// SharedC28x; all three cores together: soc/f28388d/device. M6 adds the control units
+// (c2000::ControlUnits: ePWM1-16, ADCA-D, eQEP1-3, CMPSS1-8, X-BARs) and their owner selection
+// (CPUSEL0/2/11/12).
 //
 // C28x core + F2838x memory map + boot ROM model + flash folder + PIE, CPU timers 0-2,
 // SCI A-D, watchdog, GPIO, the F2838x clock tree (PLL with IMULT/REFDIV/ODIV), DCC0-2 (the
@@ -29,6 +31,7 @@
 #include <string>
 #include <vector>
 
+#include "dt/soc/c2000/control.hpp"
 #include "dt/soc/c2000/device_base.hpp"
 #include "dt/soc/c2000/gpio.hpp"
 #include "dt/soc/c2000/peripherals.hpp"
@@ -129,6 +132,13 @@ class Cpu1 : public c2000::DeviceBase {
   std::function<void(bool hold)> on_cm_reset_control;     // CPU1 changed CMRESCTL.RESET
   std::function<void(double cmclk_hz)> on_cmclk;          // CMCLK changed (the CM runs from it)
 
+  // Control peripherals (M6): ePWM1-16, ADCA-D, eQEP1-3, CMPSS1-8, input and ePWM X-BAR. CPU2
+  // reaches the units that DEVCFG CPUSEL0/2/11/12 give it; their interrupts go to its PIE.
+  c2000::ControlUnits& control() { return *control_; }
+  // The level the device drives on a GPIO pin changed (GPIO latch or a peripheral such as an
+  // ePWM output); driven = false: the pin is released (input or Hi-Z).
+  std::function<void(unsigned pin, bool level, bool driven)> on_pin;
+
   // Character sent on SCI A..D (whichever core owns the SCI by CPUSEL5: the pin is the same).
   std::function<void(unsigned sci, const SciFrame&)> on_sci_tx;
   void sci_receive(unsigned sci, const SciFrame& f);
@@ -177,6 +187,8 @@ class Cpu1 : public c2000::DeviceBase {
   bool cpu2_held_ = true;
   void set_cpu2_held(bool hold);
   ExtMem emif_none_;   // no device on the EMIF windows (open bus, reported once)
+  std::unique_ptr<c2000::ControlUnits> control_;            // M6
+  std::vector<std::unique_ptr<OwnedFrame>> control_frames_; // control units as CPU1 sees them (CPUSELx)
 };
 
 }  // namespace dt::soc::f28388d

@@ -127,10 +127,39 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   gpio_.on_output = [this](unsigned pin, bool lv) {
     emit("gpio_out", {{"pin", std::to_string(pin)}, {"level", lv ? "1" : "0"}});
   };
+  // ---- control peripherals (M6): F2838x has ePWM1-16, the F2838x sync scheme, 3 eQEP, 8 CMPSS
+  c2000::ControlConfig cc;
+  cc.epwms = 16;
+  cc.f2838x = true;
+  control_ = std::make_unique<c2000::ControlUnits>(cc, gpio_);
+  sh_->control = control_.get();
+  control_->on_protected_write = prot;
+  // interrupts go to the PIE of the owner core (CPUSEL0 ePWM, CPUSEL11 ADC, CPUSEL2 eQEP) [A-SEL3]
+  control_->on_irq = [this](c2000::ControlUnits::Unit u, unsigned idx, unsigned g, unsigned b) {
+    using U = c2000::ControlUnits::Unit;
+    unsigned owner = 0;
+    if (u == U::Epwm || u == U::EpwmTz) owner = (sh_->cpusel0 >> (idx - 1)) & 1;
+    else if (u == U::Adc) owner = (sh_->cpusel11 >> idx) & 1;
+    else owner = (sh_->cpusel2 >> (idx - 1)) & 1;
+    auto& r = sh_->pie_raise[owner];
+    if (r) r(g, b);
+  };
+  for (unsigned i = 0; i < 3; ++i) timer_[i]->on_tint = [this, i] { control_->cpu_timer_tint(1, i); };
+  gpio_.on_pin = [this](unsigned pin, bool lv, bool drv) {
+    control_->pin_changed(pin);
+    if (on_pin) on_pin(pin, lv, drv);
+  };
+  gpio_.on_input = [this](unsigned pin, bool) { control_->pin_changed(pin); };
+  gpio_.on_ctrl_write = [this](uint32_t off) {
+    const uint32_t o = off % 0x40;   // GPxMUX1/2 (0x06-0x09), GPxGMUX1/2 (0x20-0x23)
+    if ((o >= 0x06 && o <= 0x09) || (o >= 0x20 && o <= 0x23)) control_->remap_pins();
+  };
   set_vector_pie(&pie_);
 
   build_map();
   init_rom_otp();
+  // the control units first: a CPU timer TINT later in the same step finds the ADCs there
+  add_timed(control_.get());
   add_timed(&clk_);
   add_timed(ipc_view_.get());   // the CM channel shows this channel's counter [A-CMI2]
   for (Peripheral* p : std::initializer_list<Peripheral*>{timer_[0].get(), timer_[1].get(), timer_[2].get(),
@@ -145,11 +174,25 @@ Cpu1::~Cpu1() {
   for (auto& p : sh_->sci) p = nullptr;
   sh_->gpio = nullptr;
   sh_->pie_raise[0] = nullptr;
+  sh_->control = nullptr;
 }
 
 void Cpu1::build_map() {
   auto stor = [this](uint32_t base, uint32_t size, const char* name) { return add_storage(base, size, name); };
-  stor(0x0B00, 0x80, "adc_result");
+  // control peripherals (M6): ePWM, eQEP, CMPSS, ADC (+ results) by owner (CPUSELx), X-BARs CPU1 only
+  for (const auto& f : control_->frames()) {
+    if (f.base == 0x7900 || f.base == 0x7A00) { add_frame(f.base, f.size, f.p); continue; }
+    c2000::Peripheral* p = f.p;
+    const uint32_t base = f.base;
+    auto fr = std::make_unique<OwnedFrame>([p] { return p; }, [this, base] { return sh_->control_owner(base) == 0; }, p->kind());
+    fr->on_denied = [this, base, p](bool w) {
+      const std::string name = std::string(p->kind()) + "@" + hex32(base);
+      if (report_once("owner_denied:" + name))
+        emit("periph_owner_denied", {{"peripheral", name}, {"owner", "cpu2"}, {"access", w ? "write" : "read"}});
+    };
+    add_frame(f.base, f.size, fr.get());
+    control_frames_.push_back(std::move(fr));
+  }
   add_frame(0x0C00, 8, timer_[0].get());
   add_frame(0x0C08, 8, timer_[1].get());
   add_frame(0x0C10, 8, timer_[2].get());
@@ -158,11 +201,8 @@ void Cpu1::build_map() {
   stor(0x1000, 0x200, "dma");
   stor(0x1400, 0x80, "cla1");
   stor(0x3000, 0x1000, "clb");
-  stor(0x4000, 0x1000, "epwm");
-  stor(0x5100, 0xC0, "eqep");
   stor(0x5200, 0x200, "ecap_hrcap");
   stor(0x5C00, 0x30, "dac");
-  stor(0x5C80, 0x100, "cmpss");
   stor(0x5E00, 0x100, "sdfm");
   stor(0x6000, 0x80, "mcbsp");
   stor(0x6100, 0x40, "spi");
@@ -174,13 +214,10 @@ void Cpu1::build_map() {
   stor(0x7070, 0x10, "xint");
   for (unsigned i = 0; i < 4; ++i) add_frame(0x7200 + 0x10 * i, 0x10, sci_frame_[i].get());
   stor(0x7300, 0x80, "i2c");
-  stor(0x7400, 0x200, "adc");
-  stor(0x7900, 0x20, "inputxbar");
   stor(0x7920, 0x20, "xbar");
   stor(0x7940, 0x20, "syncsoc");
   stor(0x7960, 0x20, "clbinputxbar");
   stor(0x7980, 0x40, "dmaclasrcsel");
-  stor(0x7A00, 0x40, "epwmxbar");
   stor(0x7A40, 0x40, "clbxbar");
   stor(0x7A80, 0x40, "outputxbar");
   stor(0x7BC0, 0x40, "clboutputxbar");
@@ -278,6 +315,19 @@ bool Cpu1::storage_write_hook(StorageFrame& s, uint32_t off, uint16_t v, bool ea
     if (v == 0xA5A5) set_cm_held(cmresctl_lo_ & 1);
     return true;
   }
+  if (&s == devcfg_ && (off == 0xD6 || off == 0xD7 || off == 0xDA || off == 0xDB || (off >= 0xEC && off <= 0xEF))) {
+    // CPUSEL0 (ePWM1-16), CPUSEL2 (eQEP1-3), CPUSEL11 (ADCA-D), CPUSEL12 (CMPSS1-8): 32-bit,
+    // EALLOW, bit = 1 -> CPU2 (M6). DEVCFGLOCK1 not modelled [A-SEL1].
+    if (!eallow) { protected_write("CPUSEL"); return true; }
+    s.mem()[off] = v;
+    uint16_t* reg = off <= 0xD7 ? &sh_->cpusel0 : off <= 0xDB ? &sh_->cpusel2 : off <= 0xED ? &sh_->cpusel11 : &sh_->cpusel12;
+    const char* name = off <= 0xD7 ? "CPUSEL0" : off <= 0xDB ? "CPUSEL2" : off <= 0xED ? "CPUSEL11" : "CPUSEL12";
+    if (!(off & 1) && *reg != v) {
+      *reg = v;
+      emit("periph_owner", {{"register", name}, {"value", hex32(v)}});
+    }
+    return true;
+  }
   if (&s == devcfg_ && (off == 0xE0 || off == 0xE1)) {
     // CPUSEL5 (32-bit, EALLOW): SCI A-D owner in bits 3:0 (0 CPU1, 1 CPU2; sysctl.h
     // SysCtl_selectCPUForPeripheral). DEVCFGLOCK1 not modelled [A-SEL1].
@@ -362,6 +412,7 @@ void Cpu1::reset_hw() {
   gpio_.reset();
   gpio_.set_input(72, cfg_.gpio72);
   gpio_.set_input(84, cfg_.gpio84);
+  control_->reset();   // M6: ePWM, ADC, eQEP, CMPSS, X-BARs
   // Device reset: IPC registers, GS owner selection, CPU2 back into reset [A-R1]
   sh_->reset();
   ipc_view_->reset();
@@ -398,6 +449,9 @@ void Cpu1::update_clocks() {
   }
   timer_[2]->set_clock_hz(t2 / double(1u << cpusys_.tmr2_prescale()));
   for (auto& sc : sci_) sc->set_lspclk_hz(s.lspclk_hz);
+  // EPWMCLK = SYSCLK / (CLKCFG PERCLKDIVSEL.EPWMCLKDIV: 0 /1, 1 /2); TBCLKSYNC = PCLKCR0 bit 18 [A-CU1]
+  const double epwmclk = (clk_.get(0x26) & 3) ? s.sysclk_hz / 2 : s.sysclk_hz;
+  control_->set_clocks(s.sysclk_hz, epwmclk, cpusys_.get(0x23) & 0x4);
   wd_.set_intosc1_hz(s.intosc1_hz);
   if (ipc_view_) ipc_view_->set_clock_hz(s.sysclk_hz);
   if (on_sysclk) on_sysclk(s.sysclk_hz);

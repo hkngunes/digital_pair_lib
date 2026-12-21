@@ -76,6 +76,7 @@ class CpuTimer : public Peripheral {
   double clock_hz() const { return clk_hz_; }
   uint32_t tim() const { return tim_; }
   std::function<void()> on_interrupt;
+  std::function<void()> on_tint;   // TINT pulse whether or not TIE is set (ADC trigger, M6) [A-CU3]
 
  private:
   void tick(uint64_t n);

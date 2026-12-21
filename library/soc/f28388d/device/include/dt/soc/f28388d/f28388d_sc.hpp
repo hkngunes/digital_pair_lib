@@ -9,6 +9,13 @@
 //                          protocol as the TM4C UART and the F28379D). An SCI belongs to CPU1 or
 //                          CPU2 by CPUSEL5; the pins and so the ports are the same either way.
 //   uart0_tx / uart0_rx    the CM's UART0 character frames (same protocol)
+//   gpio[0..168]           board wires of the GPIO pins (dt::common::Net, M6): the device drives
+//                          a pin when the GPIO drives it as an output or a peripheral (ePWM) owns
+//                          it through the pin mux, Hi-Z otherwise; every bound pin is read as an
+//                          input (eQEP, input X-BAR, GPxDAT). Output edges reach the wire at their
+//                          device time; inputs reach the device at most one quantum late.
+//   adcin[16 x adc + ch]   analog inputs in volts (adc 0..3 = ADCA..D, ch 0..15)
+//   cmpin[n]               CMPSS(n+1) positive input (high and low comparator) in volts
 //   events                 device events go to dt::obs::Hub with source "<name>.cpu1",
 //                          "<name>.cpu2", "<name>.cm" (and ".cpu1_c28x", ".cpu2_c28x", ".cm_m4",
 //                          ".cm_uart0" for the cores and the UART)
@@ -20,12 +27,15 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <systemc>
 #include <tlm>
 #include <tlm_utils/simple_initiator_socket.h>
 #include <tlm_utils/simple_target_socket.h>
 
+#include "dt/common/net.hpp"
+#include "dt/common/signal.hpp"
 #include "dt/obs/hub.hpp"
 #include "dt/serial/serial_frame_tlm.hpp"
 #include "dt/soc/f28388d/device.hpp"
@@ -39,6 +49,10 @@ class F28388D : public sc_core::sc_module {
   tlm_utils::simple_target_socket_tagged_optional<F28388D> sci_rx[4];
   tlm_utils::simple_initiator_socket_optional<F28388D> uart0_tx;
   tlm_utils::simple_target_socket_optional<F28388D> uart0_rx;
+  static constexpr unsigned kPins = 169;
+  dt::common::NetPort gpio[kPins];
+  dt::common::AnalogInPort adcin[64];
+  dt::common::AnalogInPort cmpin[8];
 
   F28388D(sc_core::sc_module_name name, const F28388dConfig& cfg,
           const sc_core::sc_time& quantum = sc_core::sc_time(10, sc_core::SC_US));
@@ -49,6 +63,10 @@ class F28388D : public sc_core::sc_module {
 
  private:
   void run();
+  void end_of_elaboration() override;
+  void pin_thread();
+  void analog_thread();
+  struct PinEdge { uint64_t t_ps; unsigned pin; bool level; bool driven; };
   void sci_rx_b_transport(int id, tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);
   void uart0_rx_b_transport(tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);
   void send(tlm_utils::simple_initiator_socket_optional<F28388D>& s, const dt::serial::SerialFrame& f);
@@ -60,6 +78,9 @@ class F28388D : public sc_core::sc_module {
   std::map<std::string, std::unique_ptr<dt::obs::Publisher>> pubs_;
   bool powered_ = false;
   PowerOnReport report_;
+  std::vector<PinEdge> pin_q_;          // output edges of the last quantum (device time)
+  int pin_drv_[kPins];                  // Net driver id per bound pin (-1 = unbound)
+  std::vector<unsigned> bound_pins_;
 };
 
 }  // namespace dt::soc::f28388d

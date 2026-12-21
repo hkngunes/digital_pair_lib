@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "dt/soc/c2000/device_base.hpp"
+#include "dt/soc/c2000/control.hpp"
 #include "dt/soc/c2000/gpio.hpp"
 #include "dt/soc/f28388d/ipc.hpp"
 #include "dt/soc/f28388d/owned.hpp"
@@ -80,6 +81,19 @@ struct SharedC28x {
   // PIE of CPU1 (0) / CPU2 (1): where an owned peripheral raises its interrupt. Set by each core.
   std::function<void(unsigned group, unsigned bit)> pie_raise[2];
   unsigned sci_owner(unsigned i) const { return (cpusel5 >> i) & 1; }   // 0 CPU1, 1 CPU2
+  // ---- control peripherals (M6): DEVCFG CPUSEL0 (ePWM1-16), CPUSEL2 (eQEP1-3), CPUSEL11
+  // (ADCA-D), CPUSEL12 (CMPSS1-8); bit = 1 -> CPU2 owns the unit (sysctl.h
+  // SysCtl_selectCPUForPeripheral). The units live in Cpu1 (control).
+  uint16_t cpusel0 = 0, cpusel2 = 0, cpusel11 = 0, cpusel12 = 0;
+  dt::soc::c2000::ControlUnits* control = nullptr;
+  unsigned control_owner(uint32_t addr) const {   // owner of the unit at a C28x word address
+    if (addr >= 0x4000 && addr < 0x5000) return (cpusel0 >> ((addr - 0x4000) / 0x100)) & 1;
+    if (addr >= 0x5100 && addr < 0x51C0) return (cpusel2 >> ((addr - 0x5100) / 0x40)) & 1;
+    if (addr >= 0x5C80 && addr < 0x5D80) return (cpusel12 >> ((addr - 0x5C80) / 0x20)) & 1;
+    if (addr >= 0x7400 && addr < 0x7600) return (cpusel11 >> ((addr - 0x7400) / 0x80)) & 1;
+    if (addr >= 0x0B00 && addr < 0x0B80) return (cpusel11 >> ((addr - 0x0B00) / 0x20)) & 1;
+    return 0;   // X-BARs: CPU1
+  }
   // GPxCSEL of a pin: 0 CPU1, 1 CPU1.CLA1, 2 CPU2, 3 CPU2.CLA1, 4 CM (f2838x gpio.h GPIO_CoreSelect)
   unsigned gpio_core(unsigned pin) const { return gpio ? gpio_csel(*gpio, pin) : 0; }
 
@@ -88,7 +102,7 @@ struct SharedC28x {
     return (gs_msel >> ((a - shared_map::kGs0) / shared_map::kGsSize)) & 1;
   }
   // Device reset (XRS): registers to reset values; RAM contents stay (no RAM init on reset).
-  void reset() { gs_msel = 0; ipc.reset(); cm_ipc.reset(); cpusel5 = 0; }
+  void reset() { gs_msel = 0; ipc.reset(); cm_ipc.reset(); cpusel5 = 0; cpusel0 = cpusel2 = cpusel11 = cpusel12 = 0; }
 };
 
 }  // namespace dt::soc::f28388d

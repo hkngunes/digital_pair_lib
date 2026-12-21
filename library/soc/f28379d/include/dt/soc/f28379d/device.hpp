@@ -30,6 +30,7 @@
 #include <string>
 #include <vector>
 
+#include "dt/soc/c2000/control.hpp"
 #include "dt/soc/c2000/device_base.hpp"
 #include "dt/soc/c2000/gpio.hpp"
 #include "dt/soc/f28379d/loader.hpp"
@@ -91,7 +92,14 @@ class Device : public c2000::DeviceBase {
   Gpio& gpio() { return gpio_; }
   const DeviceConfig& config() const { return cfg_; }
 
+  // Control peripherals (M6 of the F28388D plan, shared layer): ePWM1-12, ADCA-D, eQEP1-3,
+  // CMPSS1-8, input and ePWM X-BAR.
+  c2000::ControlUnits& control() { return *control_; }
+
   // External connections.
+  // The level the device drives on a GPIO pin changed (GPIO latch or a peripheral such as an
+  // ePWM output); driven = false: the pin is released (input or Hi-Z).
+  std::function<void(unsigned pin, bool level, bool driven)> on_pin;
   std::function<void(unsigned sci, const SciFrame&)> on_sci_tx;   // character sent on SCI A..D
   void sci_receive(unsigned sci, const SciFrame& f);
   // EMIF hooks (word address, as the EMIF16 bridge expects). Return false = no device
@@ -128,6 +136,7 @@ class Device : public c2000::DeviceBase {
   StorageFrame* memcfg_ = nullptr;
   StorageFrame* ipc_ = nullptr;
   uint16_t pump_low_ = 0;
+  std::unique_ptr<c2000::ControlUnits> control_;
 };
 
 }  // namespace dt::soc::f28379d

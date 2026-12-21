@@ -72,10 +72,26 @@ Device::Device(DeviceConfig cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std
   gpio_.on_output = [this](unsigned pin, bool lv) {
     emit("gpio_out", {{"pin", std::to_string(pin)}, {"level", lv ? "1" : "0"}});
   };
+  // ---- control peripherals (shared C2000 layer, F28388D plan step M6): ePWM1-12 with the
+  // F2837xD sync chain, ADCA-D, eQEP1-3, CMPSS1-8, X-BARs
+  control_ = std::make_unique<c2000::ControlUnits>(c2000::ControlConfig{}, gpio_);
+  control_->on_protected_write = prot;
+  control_->on_irq = [this](c2000::ControlUnits::Unit, unsigned, unsigned g, unsigned b) { pie_.raise(g, b); };
+  for (unsigned i = 0; i < 3; ++i) timer_[i]->on_tint = [this, i] { control_->cpu_timer_tint(1, i); };
+  gpio_.on_pin = [this](unsigned pin, bool lv, bool drv) {
+    control_->pin_changed(pin);
+    if (on_pin) on_pin(pin, lv, drv);
+  };
+  gpio_.on_input = [this](unsigned pin, bool) { control_->pin_changed(pin); };
+  gpio_.on_ctrl_write = [this](uint32_t off) {
+    const uint32_t o = off % 0x40;   // GPxMUX1/2 (0x06-0x09), GPxGMUX1/2 (0x20-0x23)
+    if ((o >= 0x06 && o <= 0x09) || (o >= 0x20 && o <= 0x23)) control_->remap_pins();
+  };
   set_vector_pie(&pie_);
 
   build_map();
   init_rom_otp();
+  add_timed(control_.get());   // before the CPU timers: a TINT in the same step finds the ADCs there
   for (Peripheral* p : std::initializer_list<Peripheral*>{timer_[0].get(), timer_[1].get(), timer_[2].get(),
                                                          sci_[0].get(), sci_[1].get(), sci_[2].get(),
                                                          sci_[3].get(), &wd_})
@@ -84,7 +100,7 @@ Device::Device(DeviceConfig cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std
 
 void Device::build_map() {
   auto stor = [this](uint32_t base, uint32_t size, const char* name) { return add_storage(base, size, name); };
-  stor(0x0B00, 0x80, "adc_result");
+  for (const auto& f : control_->frames()) add_frame(f.base, f.size, f.p);   // ePWM, eQEP, CMPSS, ADC, X-BARs
   add_frame(0x0C00, 8, timer_[0].get());
   add_frame(0x0C08, 8, timer_[1].get());
   add_frame(0x0C10, 8, timer_[2].get());
@@ -93,11 +109,8 @@ void Device::build_map() {
   stor(0x1000, 0x200, "dma");
   stor(0x1400, 0x80, "cla1");
   stor(0x3000, 0x1000, "clb");
-  stor(0x4000, 0xC00, "epwm");
   stor(0x5000, 0xC0, "ecap");
-  stor(0x5100, 0xC0, "eqep");
   stor(0x5C00, 0x30, "dac");
-  stor(0x5C80, 0x100, "cmpss");
   stor(0x5E00, 0x100, "sdfm");
   stor(0x6000, 0x80, "mcbsp");
   stor(0x6100, 0x30, "spi");
@@ -108,12 +121,9 @@ void Device::build_map() {
   stor(0x7070, 0x10, "xint");
   for (unsigned i = 0; i < 4; ++i) add_frame(0x7200 + 0x10 * i, 0x10, sci_[i].get());
   stor(0x7300, 0x80, "i2c");
-  stor(0x7400, 0x200, "adc");
-  stor(0x7900, 0x20, "inputxbar");
   stor(0x7920, 0x20, "xbar");
   stor(0x7940, 0x10, "syncsoc");
   stor(0x7980, 0x40, "dmaclasrcsel");
-  stor(0x7A00, 0x40, "epwmxbar");
   stor(0x7A40, 0x40, "clbxbar");
   stor(0x7A80, 0x40, "outputxbar");
   add_frame(0x7C00, 0x300, &gpio_ctrl_, false);
@@ -212,6 +222,7 @@ void Device::reset_hw() {
   gpio_.reset();
   gpio_.set_input(72, cfg_.gpio72);
   gpio_.set_input(84, cfg_.gpio84);
+  control_->reset();
   pump_low_ = 0;
   update_clocks();
 }
@@ -242,6 +253,9 @@ void Device::update_clocks() {
   timer_[2]->set_clock_hz(t2 / double(1u << cpusys_.tmr2_prescale()));
   for (auto& sc : sci_) sc->set_lspclk_hz(s.lspclk_hz);
   wd_.set_intosc1_hz(s.intosc1_hz);
+  // EPWMCLK = SYSCLK / (PERCLKDIVSEL.EPWMCLKDIV: 0 /1, 1 /2); TBCLKSYNC = PCLKCR0 bit 18 [A-CU1]
+  const double epwmclk = (clk_.get(0x26) & 3) ? s.sysclk_hz / 2 : s.sysclk_hz;
+  control_->set_clocks(s.sysclk_hz, epwmclk, cpusys_.get(0x23) & 0x4);
 }
 
 void Device::sci_receive(unsigned i, const SciFrame& f) {

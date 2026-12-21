@@ -26,7 +26,10 @@
 // CPU2; every core reads the pin levels). The GPIO control registers belong to CPU1: on CPU2
 // they keep what is written [A-CSEL2]. Without CPU1 (tests) these frames keep what is written.
 //
-// Not modelled (README): the other CPUSELx peripherals (SPI, ePWM ...: on CPU2 their frames
+// M6: the control units (ePWM, eQEP, CMPSS, ADC) live in Cpu1; CPU2 reaches the ones DEVCFG
+// CPUSEL0/2/11/12 give it (OwnedFrame) and gets their interrupts; its timers' TINT trigger the
+// ADCs (29-31) [A-CU2].
+// Not modelled (README): the other CPUSELx peripherals (SPI, I2C, CAN ...: on CPU2 their frames
 // keep what is written), CPU2<->CM IPC, CLA, DMA.
 #pragma once
 
@@ -98,6 +101,7 @@ class Cpu2 : public c2000::DeviceBase {
   c2000::Watchdog wd_;
   c2000::StorageFrame* memcfg_ = nullptr;
   std::unique_ptr<OwnedFrame> sci_frame_[4];          // SCI A-D through CPUSEL5 (M5)
+  std::vector<std::unique_ptr<OwnedFrame>> control_frames_;   // ePWM/eQEP/CMPSS/ADC through CPUSELx (M6)
   std::unique_ptr<CselGpioDataFrame> gpio_data_;      // GPIO data through GPxCSEL (M5)
   std::unique_ptr<c2000::GpioDataReadFrame> gpio_data_read_;
   double sysclk_hz_ = 10e6;      // INTOSC2 until CPU1 changes the clocks [A-C2C1]

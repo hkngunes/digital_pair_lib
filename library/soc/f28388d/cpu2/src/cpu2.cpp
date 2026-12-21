@@ -74,6 +74,9 @@ Cpu2::Cpu2(Cpu2Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   timer_[0]->on_interrupt = [this] { pie_.raise(1, 7); };
   timer_[1]->on_interrupt = [this] { cpu().raise_int(13); };
   timer_[2]->on_interrupt = [this] { cpu().raise_int(14); };
+  // CPU2 timer TINT0-2 -> ADC triggers 29-31 (M6)
+  for (unsigned i = 0; i < 3; ++i)
+    timer_[i]->on_tint = [this, i] { if (sh_->control) sh_->control->cpu_timer_tint(2, i); };
   // CPU2 watchdog: resets CPU2 only [A-C2W1]
   wd_.on_reset_request = [this] { request_reset("watchdog"); };
   wd_.on_interrupt = [this] { pie_.raise(1, 8); };
@@ -95,7 +98,6 @@ Cpu2::~Cpu2() {
 
 void Cpu2::build_map() {
   auto stor = [this](uint32_t base, uint32_t size, const char* name) { return add_storage(base, size, name); };
-  stor(0x0B00, 0x80, "adc_result");
   add_frame(0x0C00, 8, timer_[0].get());
   add_frame(0x0C08, 8, timer_[1].get());
   add_frame(0x0C10, 8, timer_[2].get());
@@ -103,14 +105,33 @@ void Cpu2::build_map() {
   add_frame(0x0D00, 0x200, &pie_vectors_, /*notify*/ false);
   stor(0x1000, 0x200, "dma");
   stor(0x1400, 0x80, "cla1");
-  // Peripherals shared by CPUSELx (owner CPU1 after reset): SCI A-D are modelled (below);
-  // the others keep what is written on CPU2 [A-C2P1].
+  // Peripherals shared by CPUSELx (owner CPU1 after reset): SCI A-D and the control units
+  // (ePWM, eQEP, CMPSS, ADC; M6) are modelled (below); the others keep what is written on CPU2 [A-C2P1].
+  if (sh_->control) {
+    // the control units live in CPU1: CPU2 reaches the ones CPUSEL0/2/11/12 give it
+    for (const auto& f : sh_->control->frames()) {
+      if (f.base == 0x7900 || f.base == 0x7A00) continue;   // X-BARs: CPU1 only (in "xbar" below)
+      c2000::Peripheral* p = f.p;
+      const uint32_t base = f.base;
+      auto fr = std::make_unique<OwnedFrame>([p] { return p; }, [this, base] { return sh_->control_owner(base) == 1; }, p->kind());
+      fr->on_denied = [this, base, p](bool w) {
+        const std::string name = std::string(p->kind()) + "@" + hex32(base);
+        if (report_once("owner_denied:" + name))
+          emit("periph_owner_denied", {{"peripheral", name}, {"owner", "cpu1"}, {"access", w ? "write" : "read"}});
+      };
+      add_frame(f.base, f.size, fr.get());
+      control_frames_.push_back(std::move(fr));
+    }
+  } else {
+    stor(0x0B00, 0x80, "adc_result");
+    stor(0x4000, 0x1000, "epwm");
+    stor(0x5100, 0xC0, "eqep");
+    stor(0x5C80, 0x100, "cmpss");
+    stor(0x7400, 0x200, "adc");
+  }
   stor(0x3000, 0x1000, "clb");
-  stor(0x4000, 0x1000, "epwm");
-  stor(0x5100, 0xC0, "eqep");
   stor(0x5200, 0x200, "ecap_hrcap");
   stor(0x5C00, 0x30, "dac");
-  stor(0x5C80, 0x100, "cmpss");
   stor(0x5E00, 0x100, "sdfm");
   stor(0x6000, 0x80, "mcbsp");
   stor(0x6100, 0x40, "spi");
@@ -136,7 +157,6 @@ void Cpu2::build_map() {
     stor(0x7200, 0x40, "sci");
   }
   stor(0x7300, 0x80, "i2c");
-  stor(0x7400, 0x200, "adc");
   stor(0x7900, 0x300, "xbar");
   stor(0x7C00, 0x300, "gpio_ctrl");     // CPU1 only: kept here, no effect [A-CSEL2]
   if (sh_->gpio) {

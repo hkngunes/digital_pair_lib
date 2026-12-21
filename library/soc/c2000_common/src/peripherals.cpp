@@ -150,6 +150,7 @@ void CpuTimer::tick(uint64_t n) {
   }
   if (fired) {
     tcr_ |= 0x8000;
+    if (on_tint) on_tint();
     if ((tcr_ & 0x4000) && on_interrupt) on_interrupt();
   }
 }

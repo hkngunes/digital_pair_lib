@@ -58,7 +58,52 @@ F28388D::F28388D(sc_module_name name, const F28388dConfig& cfg, const sc_time& q
   uart0_rx.register_b_transport(this, &F28388D::uart0_rx_b_transport);
   dev_->cpu1().on_sci_tx = [this](unsigned i, const SciFrame& f) { if (i < 4) send(sci_tx[i], to_serial(f)); };
   dev_->cm().on_uart_tx = [this](const dt::serial::SerialFrame& f) { send(uart0_tx, f); };
+  for (auto& d : pin_drv_) d = -1;
+  dev_->cpu1().on_pin = [this](unsigned pin, bool lv, bool drv) {
+    if (pin < kPins && pin_drv_[pin] >= 0) pin_q_.push_back({dev_->cpu1().now_ps(), pin, lv, drv});
+  };
   SC_THREAD(run);
+  SC_THREAD(pin_thread);
+  SC_THREAD(analog_thread);
+}
+
+void F28388D::end_of_elaboration() {
+  for (unsigned p = 0; p < kPins; ++p) {
+    if (gpio[p].size() == 0) continue;
+    pin_drv_[p] = gpio[p]->register_driver(std::string(name()) + ".gpio" + std::to_string(p));
+    bound_pins_.push_back(p);
+  }
+}
+
+// Board -> device: every bound pin's level is the GPIO input (the device's own drive included).
+void F28388D::pin_thread() {
+  if (bound_pins_.empty()) return;
+  sc_event_or_list any;
+  for (unsigned p : bound_pins_) any |= gpio[p]->value_changed_event();
+  for (;;) {
+    for (unsigned p : bound_pins_) dev_->cpu1().gpio().set_input(p, gpio[p]->level());
+    wait(any);
+  }
+}
+
+// Board -> device: analog inputs (ADC channels, CMPSS positive inputs).
+void F28388D::analog_thread() {
+  sc_event_or_list any;
+  bool have = false;
+  for (auto& a : adcin) if (a.size() > 0) { any |= a->value_changed_event(); have = true; }
+  for (auto& a : cmpin) if (a.size() > 0) { any |= a->value_changed_event(); have = true; }
+  if (!have) return;
+  auto& cu = dev_->cpu1().control();
+  for (;;) {
+    for (unsigned i = 0; i < 64; ++i)
+      if (adcin[i].size() > 0) cu.set_analog(i / 16, i % 16, adcin[i]->read());
+    for (unsigned n = 0; n < 8; ++n) {
+      if (cmpin[n].size() == 0) continue;
+      cu.set_cmpss_input(n + 1, c2000::Cmpss::HP, cmpin[n]->read());
+      cu.set_cmpss_input(n + 1, c2000::Cmpss::LP, cmpin[n]->read());
+    }
+    wait(any);
+  }
 }
 
 dt::obs::Publisher& F28388D::pub(const std::string& source) {
@@ -105,10 +150,23 @@ void F28388D::run() {
   powered_ = dev_->power_on(&report_);
   if (!powered_) pub("f28388d_cpu1").emit(0.0, "power_on_failed", {{"error", report_.cpu1}}, dt::obs::Level::Error);
   const uint64_t q = uint64_t(quantum_.to_seconds() * double(kPsPerS));
+  using dt::common::Drive;
+  for (unsigned p : bound_pins_)   // the pins as the device drives them after power on
+    gpio[p]->drive(pin_drv_[p], dev_->cpu1().gpio().driven(p) ? (dev_->cpu1().gpio().level(p) ? Drive::High : Drive::Low) : Drive::HiZ);
   for (;;) {
-    const uint64_t target = uint64_t(sc_time_stamp().to_seconds() * double(kPsPerS)) + q;
+    const sc_time start = sc_time_stamp();
+    const uint64_t target = uint64_t(start.to_seconds() * double(kPsPerS)) + q;
     if (dev_->now_ps() < target) dev_->run_for(target - dev_->now_ps());
-    wait(quantum_);
+    // output edges of this quantum at their own (device) time
+    std::vector<PinEdge> q_now;
+    q_now.swap(pin_q_);
+    for (const PinEdge& e : q_now) {
+      const sc_time t(double(e.t_ps), SC_PS);
+      if (t > sc_time_stamp()) wait(t - sc_time_stamp());
+      gpio[e.pin]->drive(pin_drv_[e.pin], e.driven ? (e.level ? Drive::High : Drive::Low) : Drive::HiZ);
+    }
+    const sc_time end = start + quantum_;
+    if (end > sc_time_stamp()) wait(end - sc_time_stamp());
   }
 }
 
