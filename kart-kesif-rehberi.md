@@ -90,6 +90,7 @@ Adım 7  DMA var mı?
 Adım 8  Kesmeler
 Adım 9  Kullanılan çevre birimleri (her biri için alt adım)
 Adım 10 Karttaki diğer çipler ve sensörler
+          └─ arayüz, glue, karşılaştırıcı, osilatör vb. → 10a ortak modeller
 Adım 11 Bağlantılar (connections)
 Adım 12 Test sistemine açılan arayüzler
 Adım 13 YAML'ı yaz, doğrula, düzelt
@@ -558,8 +559,93 @@ Her birim için bir alt adım aç ve aşağıdaki tabloyu doldur:
 **Dallanma:**
 
 - Kütüphanede bu sensör veya çip için manifest var → kullan.
+- Parça bir kapı, tampon, seviye çevirici, RS-485 transceiver, karşılaştırıcı, hot-swap denetleyicisi ya da osilatörse → önce **Adım 10a**'ya bak. Bu parçaların çoğu için ayrı manifest yoktur; ortak bir model kullanılır.
 - Yok → kütüphane eksiği sorusu (ÖNEMLİ). Raporda çipin parça numarasını, arayüzünü ve yazılımın onu nasıl kullandığını yaz.
 - Analog zincirde (ör. sensör → opamp → ADC) ara devre varsa ve manifestte ara devre parametresi yoksa → soru aç.
+
+---
+
+### Adım 10a — Ortak modeller (arayüz ve glue parçaları)
+
+**Ne belirlenecek:** Karttaki küçük arayüz ve glue parçalarının hangi **ortak modelle** yazılacağı.
+
+**Neden gerekli:** Bu parçaların her biri için ayrı manifest yoktur. Kütüphanede birkaç **ortak model** vardır. Bir ortak model, aynı işi yapan birçok parçayı kapsar. Parça, `type` alanına ortak modelin adı, `params` alanına da tablodaki değerler yazılarak tanımlanır. Bir modelin desteklediği parçalar manifestindeki `part_numbers` alanında da yazar.
+
+**Kurallar (sırayla uygula):**
+
+1. Parça numarasını şematikten ya da parça listesinden **tam** al (ör. `SN74LVC2T45MDCTTEP`).
+2. Aşağıdaki **Tablo A**'da parça numarasının başını ara. Sondaki paket ve sıcaklık ekleri önemsizdir: `SN74AC08MDREP` = `SN74AC08`, `74LCX244BQX` = `74LCX244`.
+3. Tabloda varsa: `type` ve `params` sütununu **aynen** yaz. Başka parametre uydurma.
+4. Tabloda yoksa **Tablo B**'deki "benzer parça" kuralına bak. Parçanın veri sayfasından işlevini, kanal sayısını, OE ve DIR pinlerini oku. Kurala uyuyorsa `part: custom` ile yaz ve güven seviyesini `CIKARIM` yap. Hakan'a onay sorusu aç.
+5. Hiçbir kurala uymuyorsa ya da emin değilsen: **yazma.** Kütüphane eksiği sorusu aç (ÖNEMLİ). Parça numarasını, işlevini ve yazılımın onu nasıl kullandığını yaz.
+6. Tablo C'deki parçalar **model istemez.** Bileşen ekleme; değeri ilgili parametreye yaz.
+7. "Planlanan" diye işaretli modeller henüz kütüphanede yok. Önce `library/**/manifest.yaml` içinde `name:` alanını ara. Bulursan kullan, bulamazsan kütüphane eksiği sorusu aç ve parçayı bu tabloya göre raporda yaz.
+8. Port adlarını her zaman manifestten al. Dizi portlarda köşeli parantez ve tırnak kullan: `"u1.a[0]"`.
+
+**Tablo A — Bilinen parçalar**
+
+| Parça numarası (başı) | İşlev | `type` | `params` | Durum |
+|---|---|---|---|---|
+| SN74AC08 | 4 x 2 girişli AND | `glue_logic` | `{ part: sn74ac08 }` | var |
+| 74LCX244 | 8 x tampon, 2 OE (1OE: kanal 0-3, 2OE: kanal 4-7) | `glue_logic` | `{ part: 74lcx244 }` | var |
+| SN74LVC2T45 | 2 bit seviye çevirici, DIR pini, OE yok | `glue_logic` | `{ part: sn74lvc2t45, vccb_v: <B beslemesi> }` | var |
+| FXL4T245 | 4 bit seviye çevirici, OE ve T/R pini | `glue_logic` | `{ part: fxl4t245, vccb_v: <B beslemesi> }` | var |
+| LTC2855 | RS-485 transceiver | RS-485 ortak modeli | sürüm ön ayarı | planlanan |
+| ADM2682E | RS-485 transceiver (yalıtımlı) | RS-485 ortak modeli | sürüm ön ayarı | planlanan |
+| ADM2491E | RS-485 transceiver (yalıtımlı) | RS-485 ortak modeli | sürüm ön ayarı | planlanan |
+| TLV3011 | karşılaştırıcı, iç 1.242 V referans, açık akaçlı çıkış | `comparator` | varsayılanlar bu parça; eşik bölücüsünü `in_p_scale` / `in_n_scale` ve `ref_to` ile yaz | var |
+| TPS2420 | hot-swap denetleyicisi (EN, PG, FLT) | `hot_swap` | varsayılanlar bu parça; `vin_v`, `ifault_a`, `imax_a`, `ct_nf`, `fault_mode` şematikten | var |
+| XO32 (ör. XO32025UITA) | kristal osilatör, saat kaynağı | `oscillator` | `{ freq_hz: <frekans> }` (parça numarasında yok, şematikten ya da sor) | var |
+
+Pin eşlemesi (`glue_logic`):
+
+| Parça pini | Port |
+|---|---|
+| SN74AC08: nA, nB, nY (n = 1..4) | `a[n-1]`, `b[n-1]`, `y[n-1]` |
+| 74LCX244: 1A1..1A4, 2A1..2A4 | `a[0..3]`, `a[4..7]` |
+| 74LCX244: 1Y1..1Y4, 2Y1..2Y4 | `y[0..3]`, `y[4..7]` |
+| 74LCX244: 1OE, 2OE | `oe[0]`, `oe[1]` |
+| SN74LVC2T45: A1, A2 / B1, B2 / DIR | `a[0]`, `a[1]` / `b[0]`, `b[1]` / `dir` |
+| FXL4T245: A0..A3 / B0..B3 / OE / T/R | `a[0..3]` / `b[0..3]` / `oe[0]` / `dir` |
+| VCC ya da VCCA / VCCB | `vcca` / `vccb` (bağlamazsan `vcca_v` / `vccb_v` parametresi) |
+
+**Tablo B — Benzer parça kuralları (`glue_logic`, `part: custom`)**
+
+| Veri sayfasında gördüğün | `params` |
+|---|---|
+| n tane 2 girişli AND / NAND / OR / NOR / XOR / XNOR (ör. 74xx08, 00, 32, 02, 86) | `{ part: custom, function: and, channels: n }` (işleve göre `nand`, `or`, `nor`, `xor`, `xnor`) |
+| n tane tampon ya da ters çevirici, OE yok (ör. 74xx04, 74xx17, 1G04) | `{ part: custom, function: inverter, channels: n }` ya da `function: buffer` |
+| Açık akaçlı çıkış (ör. 74xx07, 1G07) | yukarıdakine ek: `output: open_drain` |
+| OE'li tampon, tek OE bütün kanallara (ör. 1G125, 74xx541) | `{ part: custom, function: tristate_buffer, channels: n, oe_groups: 1 }` |
+| Her kanalın kendi OE'si var (ör. 74xx125) | Her kanal için **ayrı** bir bileşen: `{ part: custom, function: tristate_buffer, channels: 1, oe_groups: 1 }` |
+| OE'li tampon, iki OE ve her biri kanalların yarısı (ör. 74xx244, 74xx240) | `{ part: custom, function: tristate_buffer, channels: 8, oe_groups: 2 }` (240 ise `tristate_inverter`) |
+| OE pini yüksekken etkin | ek: `oe_active_low: false` |
+| İki beslemeli çevirici, DIR ile yön (ör. SN74LVC1T45, 74AVC4T245, 74LVC8T245) | `{ part: custom, function: translator, channels: n, oe_groups: 0 ya da 1 }` (OE pini varsa 1) |
+| 2:1 mux, tek seçim pini (ör. 74xx157, 1G157) | `{ part: custom, function: mux2, channels: n }`, seçim `sel` portu |
+
+Bu kurallara uymayanlar (flip-flop ve latch'ler (74xx74, 373, 574), sayıcılar, kaydırma register'ları, otomatik yönlü çeviriciler (TXB0108, TXS0108)) için `glue_logic` **kullanma**; kütüphane eksiği sorusu aç.
+
+**Tablo C — Model istemeyen parçalar**
+
+| Parça | Ne yapılır |
+|---|---|
+| Gerilim referansı (ör. AD780BR, REF50xx) | Bileşen ekleme. Referans gerilimini bağlı ADC'nin referans parametresine yaz (manifestteki adıyla) |
+| Pasifler, filtreler, ESD diyotları, ferritler | Bileşen ekleme |
+
+**YAML'a ne yazılır:**
+
+```yaml
+  - id: u12
+    type: glue_logic
+    params: { part: sn74lvc2t45, vccb_v: 1.8 }   # KESIN | şematik s.4 U12 SN74LVC2T45MDCTTEP ; vccb: KESIN | şematik s.4 1V8 rayı
+```
+
+```yaml
+  - { from: "gpiob.pad[4]", to: "u12.a[0]" }   # KESIN | şematik s.4 PB4 -> U12 A1
+  - { from: "gpiob.pad[5]", to: u12.dir }      # KESIN | şematik s.4 PB5 -> U12 DIR
+```
+
+**Bulunamazsa:** Parça numarası okunamıyorsa ya da işlevi belirsizse soru aç. Tahminle `glue_logic` yazma. Ayrıntılar: `library/logic/glue_logic/README.md`.
 
 ---
 

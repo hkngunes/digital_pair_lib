@@ -1,0 +1,39 @@
+# Örnek kart parçaları: glue_logic modelinin dört ön ayarı ve ön ayarı olmayan bir parça.
+# EK-TM4C123GXL üzerinde örnek bağlantılar; gerçek kartta pinleri şematikten alın.
+components:
+  - id: u_and                # SN74AC08MDREP: 4 x 2 girişli AND
+    type: glue_logic
+    params: { part: sn74ac08 }
+  - id: u_buf                # 74LCX244BQX: 8 x tampon, 1OE kanal 0-3, 2OE kanal 4-7
+    type: glue_logic
+    params: { part: 74lcx244 }
+  - id: u_2t45               # SN74LVC2T45MDCTTEP: 2 bit çevirici, A 3.3 V, B 1.8 V
+    type: glue_logic
+    params: { part: sn74lvc2t45, vcca_v: 3.3, vccb_v: 1.8 }
+  - id: u_fxl                # FXL4T245BQX: 4 bit çevirici, OE + T/R
+    type: glue_logic
+    params: { part: fxl4t245, vccb_v: 1.8 }
+  - id: u_inv                # ön ayarı olmayan parça: 74LVC1G04 gibi tek ters çevirici
+    type: glue_logic
+    params: { part: custom, function: inverter, channels: 1, tpd_s: 4.0e-9 }
+  - id: led_en
+    type: led
+    params: { active_high: true, color: green }
+
+connections:
+  # AND: iki GPIO -> LED
+  - { from: "gpioa.pad[2]", to: "u_and.a[0]" }
+  - { from: "gpioa.pad[3]", to: "u_and.b[0]" }
+  - { from: "u_and.y[0]", to: led_en.in }
+  # 244: GPIO çıkışı tamponlanır, 1OE de bir GPIO'dan
+  - { from: "gpiob.pad[0]", to: "u_buf.a[0]" }
+  - { from: "gpiob.pad[1]", to: "u_buf.oe[0]" }
+  # 2T45: MCU tarafı A, karşı cihaz B; yönü yazılım DIR pininden seçer
+  - { from: "gpiob.pad[4]", to: "u_2t45.a[0]" }
+  - { from: "gpiob.pad[5]", to: u_2t45.dir }
+  # FXL4T245: OE ve T/R iki GPIO
+  - { from: "gpioe.pad[0]", to: "u_fxl.a[0]" }
+  - { from: "gpioe.pad[1]", to: "u_fxl.oe[0]" }
+  - { from: "gpioe.pad[2]", to: u_fxl.dir }
+  # İsteğe bağlı: besleme test sisteminden (V). Bağlı değilse vcca_v / vccb_v.
+  # - { from: tb.v1v8, to: u_2t45.vccb }

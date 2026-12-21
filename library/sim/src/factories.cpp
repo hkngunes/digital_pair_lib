@@ -12,6 +12,7 @@
 #include "dt/cpu/cortex_m4f/cortex_m4f_sc.hpp"
 #include "dt/i2c/i2c_bus.hpp"
 #include "dt/i2c/i2c_mem_slave.hpp"
+#include "dt/logic/glue_logic/glue_sc.hpp"
 #include "dt/can/can_bus.hpp"
 #include "dt/power/hot_swap/hot_swap_sc.hpp"
 #include "dt/sensors/quadrature_encoder/encoder_sc.hpp"
@@ -404,6 +405,21 @@ Register r_oscillator("oscillator", [](Board& b, Component& c, const Params& p) 
   q.core.enable_time_s = p.d("enable_time_s"); q.core.vdd_min_v = p.d("vdd_min_v");
   q.core.enabled = p.b("enabled"); q.core.vdd_v = p.d("vdd_v");
   own(b, c, new o::Oscillator(c.id.c_str(), q));
+});
+
+Register r_glue("glue_logic", [](Board& b, Component& c, const Params& p) {
+  namespace g = dt::logic::glue_logic;
+  g::Params q;
+  q.core.part = g::part_from_string(p.s("part"));
+  q.core.function = g::function_from_string(p.s("function"));
+  q.core.channels = static_cast<int>(p.i("channels"));
+  q.core.oe_groups = static_cast<int>(p.i("oe_groups"));
+  q.core.oe_active_low = p.b("oe_active_low"); q.core.dir_high_a_to_b = p.b("dir_high_a_to_b");
+  q.core.output = g::output_from_string(p.s("output"));
+  q.core.unpowered = g::unpowered_from_string(p.s("unpowered_output"));
+  q.core.tpd_s = p.d("tpd_s"); q.core.ten_s = p.d("ten_s"); q.core.tdis_s = p.d("tdis_s");
+  q.core.vcc_min_v = p.d("vcc_min_v"); q.core.vcca_v = p.d("vcca_v"); q.core.vccb_v = p.d("vccb_v");
+  own(b, c, new g::GlueLogic(c.id.c_str(), q));
 });
 
 }  // namespace

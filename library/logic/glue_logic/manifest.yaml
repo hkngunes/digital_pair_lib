@@ -1,0 +1,94 @@
+# library/logic/glue_logic/manifest.yaml
+# "source" alanları: DS-AC08 = TI SN74AC08-EP (SCAS718A); DS-244 = onsemi/Fairchild 74LCX244
+# (Rev 1.12.2); DS-2T45 = TI SN74LVC2T45 (SCES516); DS-FXL = onsemi FXL4T245; G-n = model
+# varsayımı (VERI_SAYFASI_NOTLARI.md); MODEL = modelin kendi özelliği.
+name: glue_logic
+kind: board_part
+description: >
+  Genel glue logic modeli: kapı (AND, NAND, OR, NOR, XOR, XNOR), tampon ve ters çevirici,
+  3 durumlu (OE'li) tampon, 2:1 mux ve iki beslemeli, yön kontrollü (DIR) seviye çevirici.
+  Tek model, `part` ön ayarıyla bilinen parçalara uyar; ön ayarı olmayan benzer bir parça
+  `part: custom` ve `function`, `channels`, `oe_groups` gibi alanlarla tarif edilir. Pin
+  seviyesinde dijital davranış: yayılma gecikmesi, OE ile HiZ, besleme kesilince çıkışların
+  davranışı (Ioff), boşta giriş uyarısı. Gerilim seviyeleri ve akımlar modellenmez.
+part_numbers: [SN74AC08MDREP, SN74AC08-EP, 74LCX244BQX, 74LCX244, SN74LVC2T45MDCTTEP, SN74LVC2T45, FXL4T245BQX, FXL4T245]
+model_level: behavioral
+implementation:
+  cpp_class: dt::logic::glue_logic::GlueLogic        # include/dt/logic/glue_logic/glue_sc.hpp
+  core_class: dt::logic::glue_logic::Core            # SystemC'siz çekirdek
+  header: dt/logic/glue_logic/glue_sc.hpp
+  cmake_target: dt_glue_logic_sc
+
+params:
+  part:            { type: string, enum: [custom, sn74ac08, 74lcx244, sn74lvc2t45, fxl4t245], default: custom, source: MODEL,
+                     doc: "Ön ayar. sn74ac08: 4 x AND; 74lcx244: 8 x OE'li tampon (oe[0]=1OE kanal 0-3, oe[1]=2OE kanal 4-7); sn74lvc2t45: 2 bit çevirici, yalnız DIR; fxl4t245: 4 bit çevirici, OE + T/R. custom: aşağıdaki alanlarla tarif" }
+  function:        { type: string, enum: [auto, and, nand, or, nor, xor, xnor, buffer, inverter, tristate_buffer, tristate_inverter, mux2, translator],
+                     default: auto, source: MODEL,
+                     doc: "auto: part'tan (custom'da buffer). Gateler y[i] = f(a[i], b[i]); mux2 y[i] = sel ? b[i] : a[i]; translator a[i] <-> b[i]" }
+  channels:        { type: integer, default: 0, min: 0, max: 8, source: MODEL,
+                     doc: "Kanal (kapı / bit) sayısı. 0: part'tan (custom'da 1)" }
+  oe_groups:       { type: integer, default: -1, min: -1, max: 2, source: MODEL,
+                     doc: "OE pini sayısı. 0: OE yok; 1: tek OE bütün kanallar; 2: kanalların ilk yarısı oe[0], ikinci yarısı oe[1]. -1: part'tan (custom 3 durumlu ve çeviricide 1)" }
+  oe_active_low:   { type: boolean, default: true, source: DS-244,
+                     doc: "OE düşükken çıkışlar etkin (dört parçada da böyle). Bağlı olmayan oe portu etkin sayılır" }
+  dir_high_a_to_b: { type: boolean, default: true, source: DS-2T45,
+                     doc: "Çeviricide DIR (T/R) yüksek = A'dan B'ye. Bağlı olmayan dir portu A'dan B'ye sayılır" }
+  output:          { type: string, enum: [push_pull, open_drain], default: push_pull, source: MODEL,
+                     doc: "open_drain: çıkış yalnız düşük sürer, yüksekte HiZ (ör. 74LVC07). Dört parça push_pull" }
+  unpowered_output: { type: string, enum: [auto, hiz, low], default: auto, source: G-4,
+                     doc: "Besleme yokken tek beslemeli parçanın çıkışı. auto: part'tan (sn74ac08 low, diğerleri ve custom hiz). Çeviricide her zaman hiz" }
+  tpd_s:           { type: number, unit: s, default: -1, source: DS,
+                     doc: "Girişten çıkışa gecikme (en çok, 3.3 V). -1: part'tan: AC08 7.5 ns (5 V değeri, G-3), 244 6.5 ns, 2T45 5.8 ns, FXL 3.5 ns; custom 5 ns" }
+  ten_s:           { type: number, unit: s, default: -1, source: DS,
+                     doc: "HiZ'den sürülen çıkışa (OE ya da DIR ile). -1: part'tan: 244 8 ns, 2T45 15.8 ns, FXL 4 ns; custom tpd_s" }
+  tdis_s:          { type: number, unit: s, default: -1, source: DS,
+                     doc: "Sürülen çıkıştan HiZ'e. -1: part'tan: 244 7 ns, 2T45 10.8 ns, FXL 3.8 ns; custom tpd_s" }
+  vcc_min_v:       { type: number, unit: V, default: -1, source: DS,
+                     doc: "Bu gerilimin altında parça kapalı sayılır. -1: part'tan: AC08 2.0, 244 2.0, 2T45 1.65, FXL 1.1; custom 1.65" }
+  vcca_v:          { type: number, unit: V, default: 3.3, min: 0, source: MODEL,
+                     doc: "vcca portu bağlı değilse besleme (VCC ya da çeviricinin VCCA'sı)" }
+  vccb_v:          { type: number, unit: V, default: 3.3, min: 0, source: MODEL,
+                     doc: "vccb portu bağlı değilse çeviricinin B beslemesi. Çevirici dışında kullanılmaz" }
+
+ports:
+  a:    { iface: net, dir: inout, count: 8, doc: "Kanal i'nin A girişi. Çeviricide A tarafı (DIR B->A iken model sürer). Bağlı değilse düşük sayılır" }
+  b:    { iface: net, dir: inout, count: 8, doc: "Kanal i'nin B girişi (kapılar, mux2). Çeviricide B tarafı (DIR A->B iken model sürer)" }
+  y:    { iface: net, dir: out, count: 8, doc: "Kanal i'nin çıkışı (çevirici dışında her şey). OE kapalıyken HiZ" }
+  oe:   { iface: net, dir: in, count: 2, doc: "Çıkış etkinleştirme pinleri. 74LCX244: oe[0] = 1OE, oe[1] = 2OE; FXL4T245: oe[0] = OE" }
+  dir:  { iface: net, dir: in, doc: "Çevirici yönü (SN74LVC2T45 DIR, FXL4T245 T/R)" }
+  sel:  { iface: net, dir: in, doc: "mux2 seçimi. Düşük: a, yüksek: b" }
+  vcca: { iface: analog, dir: in, unit: V, doc: "Besleme (VCC ya da VCCA). Bağlı değilse vcca_v" }
+  vccb: { iface: analog, dir: in, unit: V, doc: "Çeviricinin B beslemesi. Bağlı değilse vccb_v" }
+
+events:
+  - power               # Info: state=on|off (açılışta yalnız kapalıysa)
+  - direction           # Info: a_to_b=0|1, çeviricide DIR değişti
+  - output_enable       # Debug: group, enabled
+  - input_floating      # Warn: pin, state=floating|conflict. Tanımsız giriş düşük okunur (G-5)
+
+test_hooks:   # test sisteminin aynı simülasyon saatinde çağırdığı C++ yöntemleri
+  - "out(Side::A|B|Y, i)   # pinin sürdüğü değer: HiZ, Low, High"
+  - "set_supply(vcca_v, vccb_v)   # vcca/vccb bağlı değilse besleme kesintisi"
+  - "core().powered(), core().a_to_b(), core().enabled(i), core().output_changes()"
+  - "set_event_sink(fn)"
+
+verification:
+  tests: "16 çekirdek testi + SystemC senaryosu (AND kapısı, 244'te iki OE grubu ve boşta giriş, 2T45'te yön değişimi ve hat çakışması, FXL4T245'te OE ve VCCB kesintisi)"
+
+example: |
+  components:
+    - id: u_and
+      type: glue_logic
+      params: { part: sn74ac08 }
+    - id: u_lvl
+      type: glue_logic
+      params: { part: sn74lvc2t45, vccb_v: 1.8 }
+    - id: u_inv
+      type: glue_logic
+      params: { part: custom, function: inverter, channels: 6 }    # ör. 74LVC04, ön ayarı yok
+  connections:
+    - { from: "gpioa.pad[2]", to: "u_and.a[0]" }
+    - { from: "gpioa.pad[3]", to: "u_and.b[0]" }
+    - { from: "u_and.y[0]", to: led_en.in }
+    - { from: "gpiob.pad[0]", to: "u_lvl.a[0]" }   # 3.3 V MCU tarafı
+    - { from: "gpiob.pad[1]", to: u_lvl.dir }

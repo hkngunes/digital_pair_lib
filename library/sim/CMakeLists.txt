@@ -20,7 +20,7 @@ endif()
 
 set(DT_UNITS
   cpu/cortex_m4f board_parts sensors/quadrature_encoder sensors/tmp100
-  timers/ltc6993 supervisors/tps3808 analog/comparator power/hot_swap clocks/oscillator
+  timers/ltc6993 supervisors/tps3808 analog/comparator power/hot_swap clocks/oscillator logic/glue_logic
   soc/tm4c123/memory soc/tm4c123/sysctl soc/tm4c123/gpio soc/tm4c123/uart soc/tm4c123/timer
   soc/tm4c123/watchdog soc/tm4c123/adc soc/tm4c123/ssi soc/tm4c123/i2c soc/tm4c123/pwm
   soc/tm4c123/qei soc/tm4c123/udma soc/tm4c123/hibernation soc/tm4c123/can)
