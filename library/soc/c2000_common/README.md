@@ -1,8 +1,7 @@
 # C2000 ortak katmanı (`c2000_common`)
 
-TI C2000 ailesindeki C28x çiplerinin ortak parçaları. F28379D modeli (`soc/f28379d`) bunların
-üstüne yalnız kendine özgü olanı ekler; F28388D modeli (plan: M1 ve sonrası) de aynı katmanı
-kullanacak. Kart dosyasında kullanılan bir bileşen değildir, bu yüzden manifesti yoktur;
+TI C2000 ailesindeki C28x çiplerinin ortak parçaları. F28379D modeli (`soc/f28379d`) ve F28388D'nin
+CPU1 modeli (`soc/f28388d/cpu1`) bunların üstüne yalnız kendine özgü olanı ekler. Kart dosyasında kullanılan bir bileşen değildir, bu yüzden manifesti yoktur;
 çipin manifesti çip klasöründedir (ör. `soc/f28379d/manifest.yaml`).
 
 ## Ne var
@@ -12,7 +11,7 @@ kullanacak. Kart dosyasında kullanılan bir bileşen değildir, bu yüzden mani
 | `dt/soc/c2000/device_base.hpp` | `DeviceBase`: C28x çekirdeği, CPU veri yolu, çerçeve (frame) tablosu, cihaz başına bellek tablosu (RAM/ROM/OTP blokları, tek flash bankası), flash klasörü (en yeni firmware dosyası), kalıcı flash (`<flash_dir>/.dt_state/`), boot ROM çatısı (mod -> giriş noktası, nesne modu), zaman döngüsü (çevre birimleri CPU zamanına getirilir, IDLE atlanır, bekleyen reset), EMIF gibi dış pencereler. `CommonConfig`, `DeviceInfo`, `FlashSector` |
 | `dt/soc/c2000/periph.hpp` | `Peripheral`, `BusCtx`, `RegBank16` (EALLOW korumalı register bankası), `StorageFrame` (modellenmemiş birim: yazılanı saklar, ilk erişimde olay), `IrqId` |
 | `dt/soc/c2000/peripherals.hpp` | `Pie` (12x16 kesme, vektör tablosu, `PieVectorFrame`), `CpuTimer`, `Sci` (FIFO, kesmeler, baud zamanlaması), `Watchdog` |
-| `dt/soc/c2000/gpio.hpp` | `Gpio` (pin sayısı parametre; F2837xD ve F2838x: 169 pin, A..F portları), `GpioCtrlFrame`, `GpioDataFrame` |
+| `dt/soc/c2000/gpio.hpp` | `Gpio` (pin sayısı parametre; F2837xD ve F2838x: 169 pin, A..F portları), `GpioCtrlFrame`, `GpioDataFrame`, `GpioDataReadFrame` (F2838x'in GPxDAT_R okuma registerları, 0x7F80) |
 | `dt/soc/c2000/loader.hpp` | Yükleyici: TI ELF (EABI), TI COFF, hex2000 Intel HEX / S-record / TI-TXT, `.bin` |
 
 Çipe özgü kalanlar çip klasöründedir: bellek haritası ve çevre birimi çerçeve listesi, saat ağacı
@@ -29,7 +28,7 @@ pompa semaforunun yeri, kesme bağlantıları.
 3. `reset_hw()` içinde birimleri reset değerine getirip `cycle_ps_`'i (SYSCLK) ayarlayın.
    Gerekirse `boot_mode_from_pins()`, `storage_write_hook()` ve `after_periph_write()` kancalarını yazın.
 
-Örnek: `soc/f28379d/src/device.cpp`, en küçük örnek: `tests/test_common.cpp`.
+Örnek: `soc/f28379d/src/device.cpp` ve `soc/f28388d/cpu1/src/cpu1.cpp`, en küçük örnek: `tests/test_common.cpp`.
 
 ## Derleme ve test
 

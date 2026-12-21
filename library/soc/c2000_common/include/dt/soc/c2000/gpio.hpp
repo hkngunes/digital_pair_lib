@@ -60,4 +60,22 @@ class GpioDataFrame : public Peripheral {
   Gpio& g_;
 };
 
+// F2838x data read frame (GPIODATAREAD 0x7F80): GPxDAT_R, 32 bits per port (2 words), the
+// pin levels as GPxDAT reads them; writes have no effect (C2000Ware f2838x hw_gpio.h).
+class GpioDataReadFrame : public Peripheral {
+ public:
+  explicit GpioDataReadFrame(Gpio& g) : g_(g) {}
+  const char* kind() const override { return "gpio_data_read"; }
+  uint16_t read(uint32_t off, const BusCtx&) override {
+    uint16_t v = 0;
+    const unsigned first = (off / 2) * 32 + (off & 1) * 16;
+    for (unsigned b = 0; b < 16; ++b)
+      if (first + b < g_.pins() && g_.level(first + b)) v = uint16_t(v | (1u << b));
+    return v;
+  }
+  void write(uint32_t, uint16_t, const BusCtx&) override {}
+ private:
+  Gpio& g_;
+};
+
 }  // namespace dt::soc::c2000

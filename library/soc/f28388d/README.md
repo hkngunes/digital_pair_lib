@@ -6,6 +6,7 @@ listesine eklenecek. Ortak C2000 katmanı `library/soc/c2000_common` kullanılı
 
 | Klasör | Birim | Durum |
 |---|---|---|
+| `cpu1/` | CPU1 alt sistemi (plan adımı M1): bellek haritası, PLL + DCC, boot, PIE, timer, SCI, WD, GPIO; ayrı çalıştırıcı `f28388d_cpu1_run` | 303 kontrol geçiyor; DCAN/MCAN/EMIF çerçeveleri orada şimdilik yazılanı saklar (kendi README'si) |
 | `common/` | Bayt çevre birimi arabirimi (`BytePeripheral`, `BytePeripheralFrame`) ve driverlib test ara katmanı | Birim modellerinin ortak parçası |
 | `dcan/` | CAN-A, CAN-B (Bosch D_CAN, klasik CAN) | 14 birim testi + 8 TI driverlib senaryosu geçiyor |
 | `mcan/` | MCAN-A (Bosch M_CAN + TI MCANSS, CAN FD) | 16 birim testi + 5 TI driverlib senaryosu geçiyor |
