@@ -1,0 +1,92 @@
+# library/soc/f28388d/device/manifest.yaml
+# Şema: library/common/manifest.schema.json. "source": C2KW = TI C2000Ware driverlib/device_support
+# başlıkları ve bağlayıcı dosyaları (f2838x hw_memmap.h, hw_*.h, 2838x_FLASH_lnk_*.cmd, device.c),
+# TRM = TMS320F2838x TRM (SPRUII0, okunamadı), A-n = varsayım (DOGRULAMA_NOTLARI.md dosyaları:
+# bu klasör M5, ../cpu1 M1, ../c28x_dual M3, ../cpu1_cm M4).
+name: ti_f28388d
+kind: cpu
+description: >
+  TMS320F28388D, üç çekirdek birlikte: CPU1 ve CPU2 (C28x + FPU64 + TMU0) ve CM (Cortex-M4,
+  FPU'suz), tek zaman çizgisinde. CPU1 açılışta CPU2'yi (Device_bootCPU2) ve CM'i (Device_bootCM)
+  başlatır; CPU1-CPU2 ve CPU1-CM IPC (bayraklar, komut/yanıt, mesaj RAM'leri, IPC sayacı), GS RAM
+  sahipliği (GSxMSEL), SCI A-D sahipliği (CPUSEL5), GPIO çekirdek seçimi (GPxCSEL). CPU1: bellek
+  haritası, boot ROM modeli, yeni PLL + DCC, PIE, timer, SCI A-D, watchdog, GPIO; CPU2: kendi RAM'i,
+  flash'ı, PIE, timer, watchdog; CM: harita, boot ROM modeli, NVIC, SysTick, UART0. Çekirdek başına
+  flash klasörü (cpu1/, cpu2/, cm/) ve debug durdurma. Diğer çevre birimleri yazılanı saklar.
+part_numbers: [TMS320F28388D, TMDSCNCD28388D]
+model_level: instruction
+implementation:
+  cpp_class: dt::soc::f28388d::F28388D
+  core_class: dt::soc::f28388d::F28388d
+  header: dt/soc/f28388d/f28388d_sc.hpp
+  cmake_target: dt_f28388d_sc
+
+params:
+  flash_dir:     { type: string, default: flash, source: MODEL,
+                   doc: "Firmware klasörü; içinde cpu1/, cpu2/, cm/ (kart dosyasındaki flash.dir). CPU1 klasörü şart, CPU2 ve CM klasörü olmayabilir" }
+  persist_flash: { type: boolean, default: true, source: MODEL,
+                   doc: "CPU1 ve CPU2 flash içeriği <klasör>/.dt_state/ altında saklanır; firmware değişmedikçe sonraki açılışta geri yüklenir" }
+  boot:          { type: string, enum: [pins, flash, debugger], default: pins, source: MODEL,
+                   doc: "CPU1: pins = GPIO72/GPIO84 boot pinleri; flash = her zaman 0x080000; debugger = RAM bölümleri de yüklenir. CPU2 ve CM her zaman CPU1'in yazdığı IPC boot modu ile açılır" }
+  gpio72:        { type: boolean, default: true, source: A-B2, doc: "Boot pini GPIO72 seviyesi" }
+  gpio84:        { type: boolean, default: true, source: A-B2, doc: "Boot pini GPIO84 seviyesi. 1/1 = Get modu -> flash" }
+  xtal_hz:       { type: number, unit: Hz, default: 25000000, source: MODEL, doc: "Kristal (TI controlCARD ve Hakan'ın kartı: 25 MHz)" }
+  sync_s:        { type: number, unit: s, default: 1.0e-6, min: 1.0e-9, source: A-T3,
+                   doc: "Üç çekirdeğin buluşma aralığı: biri ötekinin yazdığını en geç bu kadar sonra görür. Küçük = cihaza yakın, büyük = hızlı" }
+  quantum_s:     { type: number, unit: s, default: 1.0e-5, min: 1.0e-8, source: MODEL,
+                   doc: "LT quantum. Kartın geri kalanı cihazı en çok bu kadar geriden görür" }
+  stop_on_estop: { type: boolean, default: true, source: MODEL, doc: "ESTOP0/1 C28x çekirdeğini durdurur (hata ayıklayıcı kesme noktası gibi)" }
+
+ports:
+  sci_tx:   { iface: bus, dir: initiator, protocol: uart_frame, count: 4,
+              doc: "sci_tx[0..3] = SCI-A..D TX karakter çerçeveleri (dt::serial::SerialFrameExtension). SCI CPUSEL5'e göre CPU1'in ya da CPU2'nin; bacak aynı" }
+  sci_rx:   { iface: bus, dir: target, protocol: uart_frame, count: 4, doc: "SCI-A..D RX karakter çerçeveleri; sahibi olan çekirdeğe kesme verir" }
+  uart0_tx: { iface: bus, dir: initiator, protocol: uart_frame, doc: "CM UART0 TX karakter çerçeveleri" }
+  uart0_rx: { iface: bus, dir: target, protocol: uart_frame, doc: "CM UART0 RX karakter çerçeveleri" }
+
+registers:
+  window_size: 4194304
+  list:
+    - { name: CPUTIMER0..2,  offset: 0x000C00, access: rw, source: C2KW, doc: "Her C28x çekirdeğinde ayrı. Timer0 -> PIE 1.7, Timer1 -> INT13, Timer2 -> INT14" }
+    - { name: PIECTRL,       offset: 0x000CE0, access: rw, source: C2KW, doc: "Her C28x çekirdeğinde ayrı PIE" }
+    - { name: GSRAM,         offset: 0x00D000, access: rw, source: C2KW, doc: "GS0-15, iki C28x çekirdeğinde ortak; yazma hakkı GSxMSEL'e göre (A-GS1)" }
+    - { name: SCIA..D,       offset: 0x007200, access: rw, source: C2KW, doc: "Tek takım; CPUSEL5 sahibi seçer, öteki çekirdek 0 okur (A-SEL1..4)" }
+    - { name: GPIOCTRL,      offset: 0x007C00, access: rw, source: C2KW, doc: "Yalnız CPU1. GPxCSEL 0x28 (+0x40/port): pin başına 4 bit, 0 CPU1, 2 CPU2, 4 CM" }
+    - { name: GPIODATA,      offset: 0x007F00, access: rw, source: C2KW, doc: "Her çekirdek yalnız GPxCSEL ile kendisine seçilmiş pinleri sürer (A-CSEL1)" }
+    - { name: CMTOCPU1MSGRAM, offset: 0x038000, access: ro, source: C2KW, doc: "CM -> CPU1 mesaj RAM'i (CM'de 0x20082000)" }
+    - { name: CPU1TOCMMSGRAM, offset: 0x039000, access: rw, source: C2KW, doc: "CPU1 -> CM mesaj RAM'i (CM'de 0x20080000)" }
+    - { name: CPU1TOCPU2MSGRAM, offset: 0x03A000, access: rw, source: C2KW, doc: "CPU1 yazar, CPU2 okur" }
+    - { name: CPU2TOCPU1MSGRAM, offset: 0x03B000, access: ro, source: C2KW, doc: "CPU2 yazar, CPU1 okur" }
+    - { name: IPC_CPU1_CPU2, offset: 0x05CE00, access: rw, source: C2KW, doc: "ACK/STS/SET/CLR/FLG, COUNTERL/H, komut/yanıt, BOOTMODE/BOOTSTS, PUMPREQUEST" }
+    - { name: IPC_CPU1_CM,   offset: 0x05CE40, access: rw, source: C2KW, doc: "CPU1'in CM IPC görünümü; CM'de 0x400FD000" }
+    - { name: CPUSEL5,       offset: 0x05D0E0, access: rw, source: C2KW, doc: "SCI A-D sahibi (bit 3:0, 1 = CPU2), EALLOW" }
+    - { name: CPU2RESCTL,    offset: 0x05D122, access: rw, source: C2KW, doc: "CPU2 reseti, anahtar 0xA5A5; RSTSTAT 0x5D124" }
+    - { name: CLKCFG,        offset: 0x05D200, access: rw, source: C2KW, doc: "PLL (IMULT/REFDIV/ODIV), AUXPLL, CMCLKCTL 0x38" }
+    - { name: CMRESCTL,      offset: 0x05DC00, access: rw, source: C2KW, doc: "CM reseti, anahtar 0xA5A5, RESETSTS bit 1" }
+    - { name: DCC0..2,       offset: 0x05E700, access: rw, source: C2KW, doc: "SysCtl_setClock'un PLL denetimi" }
+    - { name: MEMCFG,        offset: 0x05F400, access: rw, source: C2KW, doc: "GSxMSEL 0x44, xxINIT RAM başlatma" }
+
+events: [power_on, reset, boot, cpu2_reset, cpu2_boot, cm_reset, cm_boot, cm_stopped, gs_owner, periph_owner,
+         periph_owner_denied, gpio_csel_denied, ram_write_denied, ipc_write_denied, boot_mode_not_modelled,
+         unmodelled_peripheral, eallow_violation, sci_tx, gpio_out, dcc, cpu_exception, cpu_illegal,
+         cpu_unsupported, cpu_bus_error, cpu_stopped, power_on_failed]
+
+test_hooks:
+  - "device().power_on(&report) / run_for(ps) / run_until(pred, ps)   # SystemC'siz cihaz (F28388d)"
+  - "device().cpu1() / cpu2() / cm(): peek/poke, sci_receive, uart_receive, gpio().set_input(pin, lv)"
+  - "device().debug_halt(CoreId::Cpu2) / debug_continue(...) / debug_halted(...)   # çekirdek başına debug"
+  - "tools/f28388d_run <flash_dir> -t 1 --sci all --events   # komut satırından çalıştırma"
+
+verification:
+  sources: "C2000Ware (github.com/TexasInstruments/c2000ware-core-sdk) f2838x: hw_memmap.h, hw_ipc.h, ipc.c, hw_sysctl.h, sysctl.h/.c, hw_gpio.h, gpio.h/.c, hw_memcfg.h, hw_ints.h, device.c/.h, 2838x_FLASH_lnk_cpu1.cmd/_cpu2.cmd/_cm.cmd; driverlib_cm hw_ipc.h, hw_ints.h, hw_uart.h"
+  verified: "Register ofsetleri/bitleri, kesme hatları ve boot el sıkışmaları C2000Ware ile; TI'nin derlenmiş SysCtl_setClock, SysCtl_setAuxClock, IPC_sendCommand, IPC_readCommand kodu ve driverlib_cm ipc.c/uart.c/interrupt.c testte değiştirilmeden çalışır. Testler: device 355 kontrol + SystemC testi, cpu1 306, c28x_dual 373, cpu1_cm 352, cm 116"
+  not_verified: "TRM (SPRUII0) okunamadı: CPUSELx/GPxCSEL'de sahibi olmayanın erişimi, boot ROM ayrıntıları, IPC reset davranışı ve diğer varsayımlar (DOGRULAMA_NOTLARI.md)"
+  not_modelled: "CPU2-CM IPC, CLA, DMA, ADC, ePWM, eQEP, CMPSS (M6), SPI, I2C, CAN, MCAN, Ethernet, EtherCAT, USB, EMIF (bağlanmaz); öteki CPUSELx birimleri ve PCLKCR saat kapıları; Flash API (F021), DCSM"
+  tests: "tests/test_device.cpp (355), tests/test_sc.cpp"
+
+example: |
+  - id: mcu
+    type: ti_f28388d
+    params: { flash_dir: flash, xtal_hz: 25000000 }
+  # bağlantılar: mcu.sci_tx[0] -> usb_uart.rx_frame, usb_uart.tx_frame -> mcu.sci_rx[0],
+  #              mcu.uart0_tx -> term_cm.rx_frame

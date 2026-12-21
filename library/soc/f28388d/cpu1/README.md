@@ -64,8 +64,9 @@ Test girdilerini yeniden üretmek için: `python3 tests/fw_cpu1.py` ve (C2000War
 `python3 tests/extract_ti_code.py <c2000ware>/driverlib/f2838x/driverlib/ccs/Release/driverlib.lib`.
 
 ## Sırada ne var
-1. M5 SystemC sarmalayıcı ve manifest. (M2 FPU64, M3 CPU2 + IPC (`../c28x_dual`), M4 CM + UART0 +
-   CPU1-CM IPC (`../cpu1_cm`) ve M5'in üç çekirdekli cihazı ve `f28388d_run` (`../device`): tamamlandı.)
+1. M6 kontrol birimleri, M7 kart dosyası. (M2 FPU64, M3 CPU2 + IPC (`../c28x_dual`), M4 CM + UART0 +
+   CPU1-CM IPC (`../cpu1_cm`) ve M5 üç çekirdek birlikte, SystemC sarmalayıcı ve manifest (`../device`):
+   tamamlandı.)
 2. Gerçek kartla ya da cl2000 ile derlenmiş bir `.out` ile uçtan uca karşılaştırma.
 
 Varsayımlar ve kaynaklar: `DOGRULAMA_NOTLARI.md`.

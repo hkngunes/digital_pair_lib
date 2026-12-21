@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "dt/soc/f28388d/f28388d_sc.hpp"
+
+#include "dt/common/bus.hpp"
+
+namespace dt::soc::f28388d {
+
+using namespace sc_core;
+
+namespace {
+dt::serial::SerialFrame to_serial(const SciFrame& f) {
+  dt::serial::SerialFrame s;
+  s.data = f.data;
+  s.data_bits = f.data_bits;
+  s.has_parity = f.parity_en;
+  if (f.parity_en) s.parity_bit = dt::serial::parity_for(f.data, f.data_bits, f.parity_even ? 'E' : 'O');
+  s.stop_bits = f.stop_bits;
+  s.stop_ok = f.stop_ok;
+  s.is_break = f.is_break;
+  s.bit_time_s = f.bit_time_s;
+  s.break_s = f.is_break ? f.bit_time_s * 13 : 0.0;
+  return s;
+}
+
+SciFrame from_serial(const dt::serial::SerialFrame& s) {
+  SciFrame f;
+  f.data = s.data;
+  f.data_bits = s.data_bits;
+  f.parity_en = s.has_parity;
+  f.stop_bits = s.stop_bits;
+  f.stop_ok = s.stop_ok;
+  f.is_break = s.is_break;
+  f.bit_time_s = s.bit_time_s;
+  if (s.has_parity) {   // the receiver checks parity with its own setting
+    f.parity_even = dt::serial::parity_for(s.data, s.data_bits, 'E') == s.parity_bit;
+    f.parity_ok = true;
+  }
+  return f;
+}
+
+// "f28388d_cpu2_c28x" -> "cpu2_c28x"
+std::string short_source(const std::string& s) {
+  const std::string p = "f28388d_";
+  return s.compare(0, p.size(), p) == 0 ? s.substr(p.size()) : s;
+}
+}  // namespace
+
+F28388D::F28388D(sc_module_name name, const F28388dConfig& cfg, const sc_time& quantum)
+    : sc_module(name), uart0_tx("uart0_tx"), uart0_rx("uart0_rx"), quantum_(quantum) {
+  dev_ = std::make_unique<F28388d>(cfg);
+  dev_->set_event_sink([this](const dt::obs::Event& e) {
+    dt::obs::Level l = dt::obs::Level::Info;
+    if (e.type == "insn") l = dt::obs::Level::Trace;
+    else if (e.type == "sci_tx" || e.type == "gpio_out" || e.type == "uart_tx") l = dt::obs::Level::Debug;
+    pub(e.source).emit(e.time_s, e.type, e.data, l);
+  });
+  for (int i = 0; i < 4; ++i) sci_rx[i].register_b_transport(this, &F28388D::sci_rx_b_transport, i);
+  uart0_rx.register_b_transport(this, &F28388D::uart0_rx_b_transport);
+  dev_->cpu1().on_sci_tx = [this](unsigned i, const SciFrame& f) { if (i < 4) send(sci_tx[i], to_serial(f)); };
+  dev_->cm().on_uart_tx = [this](const dt::serial::SerialFrame& f) { send(uart0_tx, f); };
+  SC_THREAD(run);
+}
+
+dt::obs::Publisher& F28388D::pub(const std::string& source) {
+  auto& p = pubs_[source];
+  if (!p) p = std::make_unique<dt::obs::Publisher>(std::string(name()) + "." + short_source(source));
+  return *p;
+}
+
+sc_time F28388D::offset() const {
+  const double ahead = dev_->now_s() - sc_time_stamp().to_seconds();
+  return ahead > 0 ? sc_time(ahead, SC_SEC) : SC_ZERO_TIME;
+}
+
+void F28388D::send(tlm_utils::simple_initiator_socket_optional<F28388D>& s, const dt::serial::SerialFrame& f) {
+  if (s.size() == 0) return;
+  dt::serial::SerialFrameExtension ext;
+  ext.frame = f;
+  tlm::tlm_generic_payload gp;
+  unsigned char b[2] = {uint8_t(f.data), uint8_t(f.data >> 8)};
+  dt::common::make_access(gp, tlm::TLM_WRITE_COMMAND, 0, b, 1);
+  gp.set_extension(&ext);
+  sc_time d = offset();
+  s->b_transport(gp, d);
+  gp.clear_extension(&ext);
+}
+
+void F28388D::sci_rx_b_transport(int id, tlm::tlm_generic_payload& gp, sc_time& delay) {
+  SciFrame f;
+  if (auto* ext = gp.get_extension<dt::serial::SerialFrameExtension>()) f = from_serial(ext->frame);
+  else if (gp.get_data_length() > 0) f.data = gp.get_data_ptr()[0];
+  dev_->cpu1().sci_receive(unsigned(id), f);
+  gp.set_response_status(tlm::TLM_OK_RESPONSE);
+  (void)delay;
+}
+
+void F28388D::uart0_rx_b_transport(tlm::tlm_generic_payload& gp, sc_time& delay) {
+  if (auto* ext = gp.get_extension<dt::serial::SerialFrameExtension>()) dev_->cm().uart_receive(ext->frame);
+  else if (gp.get_data_length() > 0) dev_->cm().uart_receive_char(gp.get_data_ptr()[0]);
+  gp.set_response_status(tlm::TLM_OK_RESPONSE);
+  (void)delay;
+}
+
+void F28388D::run() {
+  powered_ = dev_->power_on(&report_);
+  if (!powered_) pub("f28388d_cpu1").emit(0.0, "power_on_failed", {{"error", report_.cpu1}}, dt::obs::Level::Error);
+  const uint64_t q = uint64_t(quantum_.to_seconds() * double(kPsPerS));
+  for (;;) {
+    const uint64_t target = uint64_t(sc_time_stamp().to_seconds() * double(kPsPerS)) + q;
+    if (dev_->now_ps() < target) dev_->run_for(target - dev_->now_ps());
+    wait(quantum_);
+  }
+}
+
+}  // namespace dt::soc::f28388d

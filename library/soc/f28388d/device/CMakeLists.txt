@@ -31,3 +31,13 @@ enable_testing()
 add_executable(test_f28388d_device tests/test_device.cpp)
 target_link_libraries(test_f28388d_device dt_f28388d_device)
 add_test(NAME f28388d_device COMMAND test_f28388d_device WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/tests)
+
+if(SYSTEMC_LIBRARY AND SYSTEMC_INCLUDE_DIR AND TARGET dt_common)
+  add_library(dt_f28388d_sc src/f28388d_sc.cpp)
+  # SerialFrame (character-level UART/SCI protocol): the TM4C UART model's header, as F28379D
+  target_include_directories(dt_f28388d_sc PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../../tm4c123/uart/include)
+  target_link_libraries(dt_f28388d_sc PUBLIC dt_f28388d_device dt_common)
+  add_executable(test_f28388d_sc tests/test_sc.cpp)
+  target_link_libraries(test_f28388d_sc dt_f28388d_sc)
+  add_test(NAME f28388d_sc COMMAND test_f28388d_sc WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/tests)
+endif()

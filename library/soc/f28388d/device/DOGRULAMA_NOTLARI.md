@@ -38,5 +38,6 @@ kapsar. Önceki adımlar: `../cpu1/DOGRULAMA_NOTLARI.md` (M1), `../c28x_dual/DOG
 | A-DBG2 | Devam | C28x çekirdeği IDLE'deyken durdurulduysa devamda IDLE'den çıkar; CM'in WFI'ı sürer (cortex_m4f debug). C28x reseti durdurmayı bitirir, CM'inki resetten sonra da sürer | |
 
 ## Bilerek eksik
-- SystemC/TLM sarmalayıcı, manifest ve kart simülatörüne bağlanma (SystemC bu ortamda kurulu değil).
+- Kart simülatörüne bağlanma (fabrika, kart dosyası, izleme ekranı): M7. Sarmalayıcıda manifest
+  parametreleri (`sync_s`, `quantum_s` ...) `F28388dConfig`'e fabrikada çevrilecek.
 - Öteki CPUSELx birimleri, PCLKCR saat kapıları, DEVCFGLOCK1, CPU2<->CM IPC, CLA, DMA, DCSM.

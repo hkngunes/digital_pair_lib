@@ -3,7 +3,7 @@
 `dt::soc::f28388d::F28388d`: CPU1, CPU2 ve CM tek zaman çizgisinde. CPU1 açılışta CPU2'yi
 (`Device_bootCPU2`) ve CM'i (`Device_bootCM`) başlatır; CPU1-CPU2 ve CPU1-CM IPC kanalları aynı anda
 çalışır. Ara adımlar olduğu gibi duruyor: `../c28x_dual` (CPU1 + CPU2, M3), `../cpu1_cm` (CPU1 + CM, M4).
-SystemC sarmalayıcı ve manifest henüz yok (aşağıda "Bu adımda olmayanlar").
+SystemC/TLM sarmalayıcı `F28388D` ve `manifest.yaml` (bileşen adı `ti_f28388d`) da burada.
 
 ```cpp
 F28388dConfig cfg;
@@ -38,6 +38,16 @@ satır, başında hat adıyla yazılır. Testteki yazılımla örnek çıktı:
 [SCI-A] CPU1: M5 bitti
 ```
 
+## SystemC sarmalayıcı
+
+`F28388D` (`f28388d_sc.hpp`), F28379D'ninki gibi gevşek zamanlı: cihaz `quantum` (varsayılan 10 µs)
+kendi zamanını çalışır, sonra SystemC'de o kadar bekler. Portlar: `sci_tx[0..3]` / `sci_rx[0..3]`
+(SCI-A..D, hangi C28x çekirdeği sahipse) ve `uart0_tx` / `uart0_rx` (CM UART0), hepsi
+`SerialFrameExtension` karakter çerçeveleri (TM4C UART ile aynı protokol). Olaylar Hub'a çekirdek
+başına kaynakla gider: `<ad>.cpu1`, `<ad>.cpu2`, `<ad>.cm` (ve `.cpu1_c28x`, `.cpu2_c28x`, `.cm_m4`,
+`.cm_uart0`). Debug: `device().debug_halt(CoreId::Cpu2)` gibi. EMIF portu yok (karar gereği bağlanmaz).
+Kart simülatörüne (`library/sim` fabrikası, kart dosyası, izleme ekranı) bağlanması M7'de.
+
 ## Modelde neler var
 
 - **Zaman**: üç çekirdek sırayla `sync_ps` dilimleri çalışır (varsayılan 1 µs = 200 CPU çevrimi):
@@ -63,8 +73,8 @@ satır, başında hat adıyla yazılır. Testteki yazılımla örnek çıktı:
 
 ## Bu adımda olmayanlar
 
-- **SystemC sarmalayıcı ve manifest**: bu ortamda SystemC kurulu değil; planın M5 satırındaki
-  sarmalayıcı ve kart simülatörüne bağlanma ayrı yapılacak (izleme ekranındaki debug komutları da onunla).
+- Kart simülatörüne bağlanma (`library/sim` fabrikası, kart dosyası, izleme ekranındaki debug
+  komutları): M7.
 - Öteki CPUSELx birimleri (SPI, ePWM, I2C, CAN ...): CPU2'de yazılanı saklar. CPUSEL kilidi
   (DEVCFGLOCK1), çevre birimi saat kapıları (PCLKCR).
 - CLA ve CM'in GPIO yolu: CLA'ya ya da CM'e seçilmiş pini hiçbir C28x çekirdeği süremez, CM'den de
@@ -76,6 +86,12 @@ satır, başında hat adıyla yazılır. Testteki yazılımla örnek çıktı:
 ```sh
 cmake -S library/soc/f28388d/device -B build/f28388d && cmake --build build/f28388d -j && ctest --test-dir build/f28388d
 ```
+
+SystemC (2.3.x) bulunursa `test_f28388d_sc` de derlenir ve çalışır.
+
+`tests/test_sc.cpp` (SystemC): üç flash klasöründen açılış, SCI-A, SCI-B ve CM UART0'a bağlı
+terminaller her çekirdeğin raporunu alır, UART0'a yazılan "Ab7" CM'den geri gelir, olaylar Hub'a
+çekirdek başına gider, CM debug ile durdurulunca SysTick sayımı durur ve devam edince sürer.
 
 `tests/test_device.cpp` (355 kontrol):
 - **Üç çekirdek birlikte** (`tests/fw_m5.py` -> `fw_m5_cpu1.inc`, `fw_m5_cpu2.inc`; CM'de M4'ün
