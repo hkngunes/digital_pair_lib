@@ -1,4 +1,4 @@
-# library/cpu/c28x - TMS320C28x (+FPU32) instruction set simulator.
+# library/cpu/c28x - TMS320C28x (+FPU32, +FPU64) instruction set simulator.
 cmake_minimum_required(VERSION 3.16)
 project(dt_c28x CXX)
 set(CMAKE_CXX_STANDARD 17)
@@ -21,6 +21,11 @@ add_executable(test_c28x_core tests/test_core.cpp)
 target_include_directories(test_c28x_core PRIVATE tests src)
 target_link_libraries(test_c28x_core dt_c28x_core)
 add_test(NAME c28x_core COMMAND test_c28x_core WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/tests)
+add_executable(test_c28x_fpu64 tests/test_fpu64.cpp)
+target_include_directories(test_c28x_fpu64 PRIVATE tests src)
+target_link_libraries(test_c28x_fpu64 dt_c28x_core)
+set_source_files_properties(tests/test_fpu64.cpp PROPERTIES COMPILE_OPTIONS "-frounding-math;-fno-fast-math;-ffp-contract=off")
+add_test(NAME c28x_fpu64 COMMAND test_c28x_fpu64 WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/tests)
 
 add_executable(c28x_dis tools/c28x_dis.cpp)
 # tools/asm28.py: table-driven encoder used to build the test programs (tests/*.inc)

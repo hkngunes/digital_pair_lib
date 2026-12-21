@@ -7,6 +7,7 @@
 //  - Interrupts: INT1..INT14, DLOGINT, RTOSINT, NMI, TRAP/INTR, illegal-instruction
 //    trap (ITRAP), automatic context save/restore exactly as SPRU430 ch.3.
 //  - Optional FPU32 (TMS320F2837x "FPU"): see fpu.cpp, enabled by Config::fpu32.
+//  - Optional FPU64 (TMS320F2838x double precision): Config::fpu64 (implies FPU32).
 //  - Not modelled (yet): AMODE=1 C2xLP addressing, VCU, TMU, the pipeline.
 //
 // Memory is WORD addressed (16-bit words). Program addresses are 22 bits, data
@@ -90,7 +91,8 @@ struct Regs {
   uint16_t ier = 0, ifr = 0, dbgier = 0;
   uint16_t dbgstat = 0;    // saved with IER on interrupts (debug status, model keeps 0)
   // FPU32 (only used when Config::fpu32)
-  uint32_t rh[8] = {};     // R0H..R7H (IEEE single, raw bits)
+  uint32_t rh[8] = {};     // R0H..R7H (IEEE single, raw bits; upper half of the FPU64 register)
+  uint32_t rl[8] = {};     // R0L..R7L: lower half of the FPU64 register Rn = RnH:RnL (Config::fpu64)
   uint32_t stf = 0;        // FPU status
   uint32_t rb = 0;         // repeat block register (RPTB)
   // shadow set for SAVE/RESTORE (FPU fast context)
@@ -106,6 +108,7 @@ struct Regs {
 
 struct Config {
   bool fpu32 = true;                 // F2837xD has FPU32 on both C28x cores
+  bool fpu64 = false;                // F2838xD: FPU64 (double precision) on both C28x cores
   bool trace = false;                // emit an "insn" event per instruction (Trace level)
   uint32_t vmap1_vector_base = 0x3FFFC0;   // vector table when VMAP=1 (boot ROM)
   uint32_t vmap0_vector_base = 0x000000;   // vector table when VMAP=0
@@ -135,9 +138,10 @@ struct Decoded {
 
 // Disassemble one instruction at word address (uses Debug reads). Returns the
 // text and the length in words (1 or 2; 1 for undefined).
-std::string disassemble(MemoryPort& mem, uint32_t waddr, unsigned* len_out = nullptr, bool fpu32 = true);
+std::string disassemble(MemoryPort& mem, uint32_t waddr, unsigned* len_out = nullptr, bool fpu32 = true,
+                        bool fpu64 = false);
 // Decode from raw words (w2 may be anything if the instruction is 1 word).
-Decoded decode(uint16_t w1, uint16_t w2, bool fpu32 = true);
+Decoded decode(uint16_t w1, uint16_t w2, bool fpu32 = true, bool fpu64 = false);
 std::string format(const Decoded& d, uint32_t addr);
 const char* mnemonic_key(const Decoded& d);   // stable key, e.g. "ADD_ACC_LOC"
 

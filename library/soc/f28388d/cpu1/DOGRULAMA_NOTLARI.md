@@ -51,5 +51,8 @@ A-W1) `../../c2000_common/DOGRULAMA_NOTLARI.md` dosyasındadır.
 - CPU2, CM, IPC (registerlar yazılanı saklar), GS RAM ve çevre birimi sahipliği (CPUSEL), CPU2'nin
   resette tutulması: M3-M5.
 - Çevre birimi saat kapıları (PCLKCR) saklanır ama birimleri durdurmaz (F28379D'deki gibi).
-- FPU64 komutları (M2). Flash durum makinesi (F021 Flash API), DCSM güvenliği, ECC hataları.
+- Flash durum makinesi (F021 Flash API), DCSM güvenliği, ECC hataları.
+- FPU64 (M2) artık çekirdekte: `Cpu1Config` varsayılanı `fpu64 = true` (C2000Ware f2838x projeleri
+  `--float_support=fpu64 --tmu_support=tmu0` ile derleniyor). Kaynaklar ve varsayımlar:
+  `library/cpu/c28x/DOGRULAMA_NOTLARI.md` (A-F6..A-F13). FINTDIV ve VCRC/VCU-II yok.
 - `__c28xabi_divf` (TI çalışma zamanı kütüphanesi, C2000Ware'de yok): testte TMU `DIVF32` ile.

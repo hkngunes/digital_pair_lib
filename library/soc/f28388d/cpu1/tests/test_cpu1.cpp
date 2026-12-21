@@ -506,8 +506,34 @@ static void test_gpio_data_read() {
   CHECK_EQ(cpu_read(d, 0x7F80), uint16_t((1u << 5) | 1u));
 }
 
+// ------------------------------------------------------------------ FPU64 (M2)
+static void test_fpu64() {
+  std::printf("FPU64 on the F28388D C28x core (ADDF64 from flash)\n");
+  Cpu1 d(quiet_cfg());
+  CHECK(d.cpu().config().fpu64);
+  Image img;
+  img.chunks.push_back(Chunk{0x080000, {0xE790, 0x0088, 0x6F00}, ".text"});   // ADDF64 R0,R1,R2 ; SB $
+  d.load_image(img);
+  d.reset("power-on");
+  d.poke(0x7029, 0x0068);
+  auto& g = d.cpu().regs();
+  auto setd = [&](unsigned i, double x) {
+    uint64_t u;
+    std::memcpy(&u, &x, 8);
+    g.rh[i] = uint32_t(u >> 32);
+    g.rl[i] = uint32_t(u);
+  };
+  setd(1, 0.1);
+  setd(2, 0.2);
+  g.stf = 0x400;                     // RND64: round to nearest
+  for (int i = 0; i < 400 && g.pc != 0x080002; ++i) d.cpu().step();   // boot ROM model -> flash entry
+  CHECK_EQ(g.pc, 0x080002u);
+  CHECK_EQ((uint64_t(g.rh[0]) << 32) | g.rl[0], 0x3FD3333333333334ull);   // 0.1 + 0.2 in IEEE double
+}
+
 int main() {
   test_memory_map();
+  test_fpu64();
   test_firmware_boot("cpu1.out", false);
   test_firmware_boot("cpu1.hex", true);
   test_ti_aux_clock();

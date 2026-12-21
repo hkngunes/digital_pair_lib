@@ -82,6 +82,7 @@ const std::vector<FlashSector>& flash_sectors();
 
 // Shared settings: c2000::CommonConfig (flash folder, persistence, boot = pins|flash|debugger ...).
 struct Cpu1Config : c2000::CommonConfig {
+  Cpu1Config() { fpu64 = true; }       // F2838x C28x cores: FPU64 (projects build with fpu64)
   bool gpio72 = true, gpio84 = true;   // boot pins: 1/1 Get mode -> flash 0x080000 [A-B2]
   double xtal_hz = 25e6;               // Hakan's board (TI controlCARD): 25 MHz crystal
 };

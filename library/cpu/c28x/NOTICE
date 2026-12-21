@@ -10,3 +10,8 @@ dt C28x model - third-party material
 2. library/soc/f28379d/tests/ti_driverlib_code.inc contains machine code of two functions from
    TI C2000Ware driverlib (driverlib_eabi.lib), Copyright (c) Texas Instruments Incorporated,
    BSD-3-Clause, used unchanged as test input.
+
+3. FPU64 encodings and behaviour (src/fpu64_opcodes.def, src/fpu64_exec.inc) were written from
+   TI SPRUHS1C, TMS320C28x Extended Instruction Sets Technical Reference Manual (Nov 2019).
+   tests/vectors/spruhs1c_fpu.txt holds opcode bits and instruction syntax read from that manual
+   by tests/gen_spruhs1c_vectors.py. The manual itself is not included.

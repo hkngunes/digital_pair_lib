@@ -31,6 +31,7 @@ DeviceBase::DeviceBase(const CommonConfig& cfg, DeviceInfo info)
     : ccfg_(cfg), info_(std::move(info)), flash_(info_.flash_size, 0xFFFF) {
   dt::cpu::c28x::Config cc;
   cc.fpu32 = ccfg_.fpu32;
+  cc.fpu64 = ccfg_.fpu64;
   cc.trace = ccfg_.trace;
   cpu_ = std::make_unique<dt::cpu::c28x::Core>(*this, cc);
   cpu_->set_time_source([this] { return now_s(); });

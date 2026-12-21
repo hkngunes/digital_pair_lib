@@ -360,6 +360,7 @@ struct Exec {
 
   unsigned run();
   unsigned fpu();
+  unsigned fpu64();
 };
 
 unsigned Exec::run() {
@@ -1139,6 +1140,7 @@ unsigned Exec::run() {
 }
 
 #include "fpu_exec.inc"
+#include "fpu64_exec.inc"
 
 unsigned Core::execute(const Decoded& d, uint32_t pc) {
   Exec x{*this, r_, d, pc};

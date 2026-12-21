@@ -50,6 +50,7 @@ struct CommonConfig {
   std::string boot = "pins";
   uint32_t flash_entry = 0x080000;
   bool fpu32 = true;
+  bool fpu64 = false;                  // FPU64 double-precision instructions (F2838x)
   bool trace = false;                  // "insn" event per instruction (slow)
   bool unmodelled_as_storage = true;   // false: unmodelled peripheral frame -> bus error
   bool stop_on_estop = true;           // ESTOP0/1 stop the run (like a debugger breakpoint)

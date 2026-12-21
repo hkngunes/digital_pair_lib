@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: Apache-2.0
+// C28x FPU64 (double precision) opcode table (TMS320F2838x). Same format as fpu_opcodes.def.
+// Decoded only when Config::fpu64 is set; the FPU32 table stays as it is.
+// Registers: R{a} = the 64-bit register RaH:RaL, R{a}H = upper 32 bits (sign, exponent,
+// top of the mantissa; also every single-precision value), R{a}L = lower 32 bits.
+// Source: TI SPRUHS1C (TMS320C28x Extended Instruction Sets TRM, rev. Nov 2019), chapter 2
+// "Floating Point Unit (FPU64)", the LSW/MSW opcode lines of each instruction page (p.278-337).
+// Rows marked [A-D*] differ from the printed page or are not printed; see DOGRULAMA_NOTLARI.md.
+
+// ---- 32-bit moves of the lower half, conversions from memory (1110 0010 ...)
+X(D_MOV32_LOC_RAL,    "1110 0010 0000 0010", "0000 0aaa LLLL LLLL", "MOV32 {L32},R{a}L", 0)
+X(D_F32DTOF64,        "1110 0010 0010 0001", "0000 0aaa LLLL LLLL", "F32DTOF64 R{a},{L32}", 0)
+X(D_MOVDD32_RAL,      "1110 0010 0100 0010", "0000 0aaa LLLL LLLL", "MOVDD32 R{a}L,{L32}", 0)
+X(D_MOVDD32_RAH,      "1110 0010 0100 0011", "0000 0aaa LLLL LLLL", "MOVDD32 R{a}H,{L32}", 0)
+X(D_UI32TOF64_LOC,    "1110 0010 1000 0101", "0000 0aaa LLLL LLLL", "UI32TOF64 R{a},{L32}", 0)
+X(D_I32TOF64_LOC,     "1110 0010 1000 1001", "0000 0aaa LLLL LLLL", "I32TOF64 R{a},{L32}", 0)
+X(D_F32TOF64_LOC,     "1110 0010 1000 1100", "0000 0aaa LLLL LLLL", "F32TOF64 R{a},{L32}", 0)
+X(D_MOV32_RAL_LOC,    "1110 0010 1001 KKKK", "0000 0aaa LLLL LLLL", "MOV32 R{a}L,{L32}{CNDF}", 0)
+
+// ---- single word
+X(D_ZERO,             "1110 0101 1001 1aaa", nullptr, "ZERO R{a}", 0)                 // [A-F7]
+X(D_CMPF64_ZERO,      "1110 0101 1011 0aaa", nullptr, "CMPF64 R{a},#0.0", 0)
+
+// ---- conversions; MSW bit 15 = 1 selects the 64-bit integer form
+X(D_F64TOI32,         "1110 0110 1000 0100", "0000 0000 00bb baaa", "F64TOI32 R{a}H,R{b}", 0)
+X(D_F64TOI64,         "1110 0110 1000 0100", "1000 0000 00bb baaa", "F64TOI64 R{a},R{b}", 0)   // [A-F6]
+X(D_I32TOF64,         "1110 0110 1000 0101", "0000 0000 00bb baaa", "I32TOF64 R{a},R{b}H", 0)
+X(D_I64TOF64,         "1110 0110 1000 0101", "1000 0000 00bb baaa", "I64TOF64 R{a},R{b}", 0)
+X(D_F64TOUI32,        "1110 0110 1000 0110", "0000 0000 00bb baaa", "F64TOUI32 R{a}H,R{b}", 0)
+X(D_F64TOUI64,        "1110 0110 1000 0110", "1000 0000 00bb baaa", "F64TOUI64 R{a},R{b}", 0)
+X(D_UI32TOF64,        "1110 0110 1000 0111", "0000 0000 00bb baaa", "UI32TOF64 R{a},R{b}H", 0) // [A-F6]
+X(D_UI64TOF64,        "1110 0110 1000 0111", "1000 0000 00bb baaa", "UI64TOF64 R{a},R{b}", 0)
+X(D_F64TOF32,         "1110 0110 1001 0000", "0000 0000 00bb baaa", "F64TOF32 R{a}H,R{b}", 0)
+X(D_F32TOF64,         "1110 0110 1001 0001", "0000 0000 00bb baaa", "F32TOF64 R{a},R{b}H", 0)
+X(D_EISQRTF64,        "1110 0110 1001 0010", "1000 0000 00bb baaa", "EISQRTF64 R{a},R{b}", 0)
+X(D_EINVF64,          "1110 0110 1001 0011", "1000 0000 00bb baaa", "EINVF64 R{a},R{b}", 0)
+X(D_FRACF64,          "1110 0110 1111 0001", "1000 0000 00bb baaa", "FRACF64 R{a},R{b}", 0)
+
+// ---- compare, min/max, abs, neg, move
+X(D_CMPF64,           "1110 0110 1001 1000", "0000 0000 00bb baaa", "CMPF64 R{a},R{b}", 0)
+X(D_ABSF64,           "1110 0110 1001 1001", "0000 0000 00bb baaa", "ABSF64 R{a},R{b}", 0)
+X(D_MAXF64,           "1110 0110 1001 1010", "0000 0000 00bb baaa", "MAXF64 R{a},R{b}", 0)
+X(D_MINF64,           "1110 0110 1001 1011", "0000 0000 00bb baaa", "MINF64 R{a},R{b}", 0)
+X(D_MAXF64_MOV,       "1110 0110 1001 1110", "0000 dddc ccbb baaa", "MAXF64 R{a},R{b} || MOV64 R{c},R{d}", 0)
+X(D_MINF64_MOV,       "1110 0110 1001 1111", "0000 dddc ccbb baaa", "MINF64 R{a},R{b} || MOV64 R{c},R{d}", 0)
+X(D_NEGF64,           "1110 0110 1011 KKKK", "0000 0000 00bb baaa", "NEGF64 R{a},R{b}{CNDF}", 0)
+X(D_MOV64,            "1110 0110 1101 KKKK", "0000 0000 00bb baaa", "MOV64 R{a},R{b}{CNDF}", 0)
+
+// ---- three registers
+X(D_MPYF64,           "1110 0111 1000 0000", "0000 000c ccbb baaa", "MPYF64 R{a},R{b},R{c}", 0)
+X(D_ADDF64,           "1110 0111 1001 0000", "0000 000c ccbb baaa", "ADDF64 R{a},R{b},R{c}", 0)
+X(D_SUBF64,           "1110 0111 1010 0000", "0000 000c ccbb baaa", "SUBF64 R{a},R{b},R{c}", 0)
+X(D_MPY_ADD,          "1110 0111 1100 00ff", "feee dddc ccbb baaa", "MPYF64 R{a},R{b},R{c} || ADDF64 R{d},R{e},R{f}", 0)
+X(D_MPY_SUB,          "1110 0111 1101 00ff", "feee dddc ccbb baaa", "MPYF64 R{a},R{b},R{c} || SUBF64 R{d},R{e},R{f}", 0)
+
+// ---- immediates (1110 1001 ...); #16F = upper 16 bits of an IEEE single, widened to double
+X(D_MOVIX_RAL,        "1110 1001 0000 0CCC", "CCCC CCCC CCCC Caaa", "MOVIX R{a}L,#{I16}", 0)
+X(D_MOVXI_RAL,        "1110 1001 0000 1CCC", "CCCC CCCC CCCC Caaa", "MOVXI R{a}L,#{I16}", 0)
+X(D_CMPF64_IMM,       "1110 1001 0001 0CCC", "CCCC CCCC CCCC Caaa", "CMPF64 R{a},#{F16}", 0)
+X(D_MAXF64_IMM,       "1110 1001 0010 0CCC", "CCCC CCCC CCCC Caaa", "MAXF64 R{a},#{F16}", 0)
+X(D_MINF64_IMM,       "1110 1001 0011 0CCC", "CCCC CCCC CCCC Caaa", "MINF64 R{a},#{F16}", 0)
+X(D_MPYF64_IMM,       "1110 1001 01CC CCCC", "CCCC CCCC CCbb baaa", "MPYF64 R{a},#{F16},R{b}", 0)
+X(D_ADDF64_IMM,       "1110 1001 10CC CCCC", "CCCC CCCC CCbb baaa", "ADDF64 R{a},#{F16},R{b}", 0)
+X(D_SUBF64_IMM,       "1110 1001 11CC CCCC", "CCCC CCCC CCbb baaa", "SUBF64 R{a},#{F16},R{b}", 0)
+
+// ---- parallel MOV32 (1110 00LL OOOO fffe ; eedd daaa LLLL LLLL), LL 00 = store, 11 = load
+X(D_PMPY_STH,         "1110 0000 0100 fffe", "eedd daaa LLLL LLLL", "MPYF64 R{d},R{e},R{f} || MOV32 {L32},R{a}H", 0)
+X(D_PADD_STH,         "1110 0000 0101 fffe", "eedd daaa LLLL LLLL", "ADDF64 R{d},R{e},R{f} || MOV32 {L32},R{a}H", 0)
+X(D_PSUB_STH,         "1110 0000 0110 fffe", "eedd daaa LLLL LLLL", "SUBF64 R{d},R{e},R{f} || MOV32 {L32},R{a}H", 0)
+X(D_PMPY_STL,         "1110 0000 1000 fffe", "eedd daaa LLLL LLLL", "MPYF64 R{d},R{e},R{f} || MOV32 {L32},R{a}L", 0)
+X(D_PADD_STL,         "1110 0000 1001 fffe", "eedd daaa LLLL LLLL", "ADDF64 R{d},R{e},R{f} || MOV32 {L32},R{a}L", 0)
+X(D_PSUB_STL,         "1110 0000 1010 fffe", "eedd daaa LLLL LLLL", "SUBF64 R{d},R{e},R{f} || MOV32 {L32},R{a}L", 0)
+X(D_PMPY_LDH,         "1110 0011 0100 fffe", "eedd daaa LLLL LLLL", "MPYF64 R{d},R{e},R{f} || MOV32 R{a}H,{L32}", 0)
+X(D_PADD_LDH,         "1110 0011 0101 fffe", "eedd daaa LLLL LLLL", "ADDF64 R{d},R{e},R{f} || MOV32 R{a}H,{L32}", 0)
+X(D_PSUB_LDH,         "1110 0011 0110 fffe", "eedd daaa LLLL LLLL", "SUBF64 R{d},R{e},R{f} || MOV32 R{a}H,{L32}", 0)
+X(D_PMAC32_LDH,       "1110 0011 0111 fffe", "eedd daaa LLLL LLLL", "MACF64 R3,R2,R{d},R{e},R{f} || MOV32 R{a}H,{L32}", 0)
+X(D_PMAC76_LDH,       "1110 0011 1101 fffe", "eedd daaa LLLL LLLL", "MACF64 R7,R6,R{d},R{e},R{f} || MOV32 R{a}H,{L32}", 0)
+X(D_PMPY_LDL,         "1110 0011 1000 fffe", "eedd daaa LLLL LLLL", "MPYF64 R{d},R{e},R{f} || MOV32 R{a}L,{L32}", 0)
+X(D_PADD_LDL,         "1110 0011 1001 fffe", "eedd daaa LLLL LLLL", "ADDF64 R{d},R{e},R{f} || MOV32 R{a}L,{L32}", 0)
+X(D_PSUB_LDL,         "1110 0011 1010 fffe", "eedd daaa LLLL LLLL", "SUBF64 R{d},R{e},R{f} || MOV32 R{a}L,{L32}", 0)
+X(D_PMAC32_LDL,       "1110 0011 1011 fffe", "eedd daaa LLLL LLLL", "MACF64 R3,R2,R{d},R{e},R{f} || MOV32 R{a}L,{L32}", 0)
+X(D_PMAC76_LDL,       "1110 0011 1110 fffe", "eedd daaa LLLL LLLL", "MACF64 R7,R6,R{d},R{e},R{f} || MOV32 R{a}L,{L32}", 0)

@@ -19,15 +19,19 @@ struct RawEntry {
   const char* w2;
   const char* syntax;
   int flags;
-  bool fpu;
+  bool fpu;     // FPU32/TMU0 or FPU64 row (Config::fpu32)
+  bool fpu64;   // FPU64 row (Config::fpu64)
 };
 
 const RawEntry kRaw[] = {
-#define X(key, w1, w2, syn, fl) {#key, w1, w2, syn, fl, false},
+#define X(key, w1, w2, syn, fl) {#key, w1, w2, syn, fl, false, false},
 #include "opcodes.def"
 #undef X
-#define X(key, w1, w2, syn, fl) {#key, w1, w2, syn, fl, true},
+#define X(key, w1, w2, syn, fl) {#key, w1, w2, syn, fl, true, false},
 #include "fpu_opcodes.def"
+#undef X
+#define X(key, w1, w2, syn, fl) {#key, w1, w2, syn, fl, true, true},
+#include "fpu64_opcodes.def"
 #undef X
 };
 
@@ -116,6 +120,7 @@ size_t opcode_count() { return table().entries.size(); }
 const char* opcode_key(uint16_t op) { return table().entries[op].raw->key; }
 int opcode_flags(uint16_t op) { return table().entries[op].raw->flags; }
 bool opcode_is_fpu(uint16_t op) { return table().entries[op].raw->fpu; }
+bool opcode_is_fpu64(uint16_t op) { return table().entries[op].raw->fpu64; }
 
 uint16_t opcode_index(const char* key) {
   const auto& t = table();
@@ -124,14 +129,15 @@ uint16_t opcode_index(const char* key) {
   return 0xFFFF;
 }
 
-Decoded decode(uint16_t w1, uint16_t w2, bool fpu32) {
+Decoded decode(uint16_t w1, uint16_t w2, bool fpu32, bool fpu64) {
   const auto& t = table();
   Decoded d;
   d.w1 = w1;
   d.w2 = w2;
   for (uint16_t idx : t.by_w1[w1]) {
     const Entry& e = t.entries[idx];
-    if (e.raw->fpu && !fpu32) continue;
+    if (e.raw->fpu && !fpu32 && !fpu64) continue;
+    if (e.raw->fpu64 && !fpu64) continue;
     if (e.len == 2 && (w2 & e.mask2) != e.val2) continue;
     // register-number range restrictions that the patterns cannot express
     d.op = idx;
@@ -258,12 +264,12 @@ std::string format(const Decoded& d, uint32_t addr) {
   return out;
 }
 
-std::string disassemble(MemoryPort& mem, uint32_t waddr, unsigned* len_out, bool fpu32) {
+std::string disassemble(MemoryPort& mem, uint32_t waddr, unsigned* len_out, bool fpu32, bool fpu64) {
   uint16_t w1 = 0, w2 = 0;
   Access dbg{AccessKind::Debug, 0};
   mem.read16(waddr & kAddrMask, w1, dbg);
   mem.read16((waddr + 1) & kAddrMask, w2, dbg);
-  Decoded d = decode(w1, w2, fpu32);
+  Decoded d = decode(w1, w2, fpu32, fpu64);
   if (len_out) *len_out = d.len ? d.len : 1;
   return format(d, waddr);
 }

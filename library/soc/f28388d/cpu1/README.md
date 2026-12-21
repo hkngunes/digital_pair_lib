@@ -1,4 +1,4 @@
-# TMS320F28388D emülatörü: CPU1 (ara adım M1)
+# TMS320F28388D emülatörü: CPU1 (ara adımlar M1-M2)
 
 F28388D planının ilk çekirdeği. Bu klasör çipin **CPU1** alt sistemini tek başına çalıştırır:
 flash klasörüne konan program kart açılınca flash'tan çalışır. CPU2, CM ve aralarındaki IPC
@@ -17,6 +17,8 @@ build/f28388d_cpu1/f28388d_cpu1_run kart/flash/cpu1 -t 2 --events    # olaylar (
   (yükleyici ve flash klasörü F28379D ile ortak). Boot pinleri GPIO72=1, GPIO84=1 -> flash **0x080000**.
 - Kristal varsayılanı **25 MHz** (Hakan'ın kartı, TI controlCARD ile aynı): `--xtal` ile değişir.
 - C++ ile: `dt::soc::f28388d::Cpu1` (`Cpu1Config`: `flash_dir`, `xtal_hz`, `gpio72/84`, `boot` ...).
+- C28x çekirdeği FPU64 açık çalışır (`fpu64 = true`): `double` kullanan, fpu64 ile derlenmiş kod
+  çalışır (M2, `library/cpu/c28x`).
 
 ## F28379D'den farkı (bu klasörde olan)
 
@@ -38,7 +40,7 @@ numaraları F28379D ile aynı (timer0 -> PIE 1.7, SCI -> 9.x/8.x).
 
 ## Testler
 
-`tests/test_cpu1.cpp` (303 kontrol), `ctest` ile ortak katmanın ve C28x çekirdeğinin testleri de koşar:
+`tests/test_cpu1.cpp` (306 kontrol), `ctest` ile ortak katmanın ve C28x çekirdeğinin testleri de koşar:
 
 - **Test yazılımı** (`tests/fw_cpu1.py` -> `fw_cpu1.inc`, `asm28.py` ile elle kodlanmış): flash'tan açılır;
   bütün CPU1 RAM bloklarının ilk ve son kelimesine yazıp geri okur (41 nokta); TI'nin kendi derlediği
@@ -50,6 +52,7 @@ numaraları F28379D ile aynı (timer0 -> PIE 1.7, SCI -> 9.x/8.x).
   fonksiyonları (isPLLValid, selectXTAL, pollX1Counter ...) değiştirmeden bağlar
   (`ti_driverlib_code.inc`, 1231 kelime, flash 0x088000). Tek eksik çalışma zamanı kütüphanesindeki
   `__c28xabi_divf`: yerine TMU'nun `DIVF32` komutu konur. AUXPLL 125 MHz'e çıkar (DCC0), CM saati 125 MHz.
+- FPU64: flash'tan `ADDF64` (0.1 + 0.2 = 0x3FD3333333333334).
 - DCC: geçme, erken/geç hata, tek atış modları 0xA ve 0xB, sürekli mod, sayaçlar, EALLOW, KEY.
 - X1 sayacı, watchdog reseti, boot pinleri, kalıcı flash, SCI alma ve PIE, pompa semaforu,
   MEMCFG RAM başlatma (yeni adresler), GPxDAT_R, bellek haritası (boşluklar, salt okunur mesaj RAM'leri).
@@ -58,9 +61,8 @@ Test girdilerini yeniden üretmek için: `python3 tests/fw_cpu1.py` ve (C2000War
 `python3 tests/extract_ti_code.py <c2000ware>/driverlib/f2838x/driverlib/ccs/Release/driverlib.lib`.
 
 ## Sırada ne var
-1. M2: C28x çekirdeğine FPU64 (çift hassasiyet) komutları.
-2. M3: CPU2 ve CPU1-CPU2 IPC; M4: CM (Cortex-M4, FPU'suz) ve CPU1-CM IPC; M5: üç çekirdek tek
-   cihazda, SystemC sarmalayıcı, manifest, `f28388d_run`.
-3. Gerçek kartla ya da cl2000 ile derlenmiş bir `.out` ile uçtan uca karşılaştırma.
+1. M3: CPU2 ve CPU1-CPU2 IPC; M4: CM (Cortex-M4, FPU'suz) ve CPU1-CM IPC; M5: üç çekirdek tek
+   cihazda, SystemC sarmalayıcı, manifest, `f28388d_run`. (M2, FPU64: tamamlandı.)
+2. Gerçek kartla ya da cl2000 ile derlenmiş bir `.out` ile uçtan uca karşılaştırma.
 
 Varsayımlar ve kaynaklar: `DOGRULAMA_NOTLARI.md`.

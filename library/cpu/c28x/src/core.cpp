@@ -189,7 +189,7 @@ unsigned Core::step() {
   const uint16_t w1 = fetch16(pc);
   uint16_t w2 = 0;
   mem_.read16((pc + 1) & kAddrMask, w2, Access{AccessKind::Fetch, 0});
-  Decoded d = decode(w1, w2, cfg_.fpu32);
+  Decoded d = decode(w1, w2, cfg_.fpu32, cfg_.fpu64);
   if (!d.len) {
     // Undefined opcode: the C28x takes the illegal-instruction trap (ITRAP).
     char b[16];

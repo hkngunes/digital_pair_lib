@@ -32,6 +32,7 @@ def load_table(path=DEF):
 
 TABLE = load_table()
 TABLE.update(load_table(os.path.join(HERE, "..", "src", "fpu_opcodes.def")))
+TABLE.update(load_table(os.path.join(HERE, "..", "src", "fpu64_opcodes.def")))
 
 
 # loc field helpers (AMODE = 0)

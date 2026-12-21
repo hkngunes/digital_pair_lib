@@ -4,6 +4,7 @@
 // SPRUEO2/SPRUHS1 as modelled by the SLEIGH references; see DOGRULAMA_NOTLARI.md A-F*.
 
 unsigned Exec::fpu() {
+  if (opcode_is_fpu64(d.op)) return fpu64();
   using namespace fpu;
   uint32_t& stf = r.stf;
   auto R = [&](unsigned i) -> uint32_t& { return r.rh[i & 7]; };
