@@ -2,6 +2,9 @@
 #include "dt/soc/f28388d/f28388d_sc.hpp"
 
 #include "dt/common/bus.hpp"
+#include "dt/iface/i2c_link.hpp"
+#include "dt/iface/spi_frame.hpp"
+#include "dt/iface/spi_link.hpp"
 
 namespace dt::soc::f28388d {
 
@@ -51,13 +54,16 @@ F28388D::F28388D(sc_module_name name, const F28388dConfig& cfg, const sc_time& q
   dev_->set_event_sink([this](const dt::obs::Event& e) {
     dt::obs::Level l = dt::obs::Level::Info;
     if (e.type == "insn") l = dt::obs::Level::Trace;
-    else if (e.type == "sci_tx" || e.type == "gpio_out" || e.type == "uart_tx") l = dt::obs::Level::Debug;
+    else if (e.type == "sci_tx" || e.type == "gpio_out" || e.type == "uart_tx" || e.type == "i2c" || e.type == "spi")
+      l = dt::obs::Level::Debug;
     pub(e.source).emit(e.time_s, e.type, e.data, l);
   });
   for (int i = 0; i < 4; ++i) sci_rx[i].register_b_transport(this, &F28388D::sci_rx_b_transport, i);
   uart0_rx.register_b_transport(this, &F28388D::uart0_rx_b_transport);
   dev_->cpu1().on_sci_tx = [this](unsigned i, const SciFrame& f) { if (i < 4) send(sci_tx[i], to_serial(f)); };
   dev_->cm().on_uart_tx = [this](const dt::serial::SerialFrame& f) { send(uart0_tx, f); };
+  dev_->cpu1().on_i2c = [this](unsigned i, c2000::I2cXfer& x) { i2c_phase(i, x); };
+  dev_->cpu1().on_spi = [this](unsigned i, c2000::SpiXfer& x) { spi_char(i, x); };
   for (auto& d : pin_drv_) d = -1;
   dev_->cpu1().on_pin = [this](unsigned pin, bool lv, bool drv) {
     if (pin < kPins && pin_drv_[pin] >= 0) pin_q_.push_back({dev_->cpu1().now_ps(), pin, lv, drv});
@@ -128,6 +134,66 @@ void F28388D::send(tlm_utils::simple_initiator_socket_optional<F28388D>& s, cons
   sc_time d = offset();
   s->b_transport(gp, d);
   gp.clear_extension(&ext);
+}
+
+sc_time F28388D::ahead(uint64_t t_ps) const {
+  const sc_time t(double(t_ps), SC_PS);
+  return t > sc_time_stamp() ? t - sc_time_stamp() : SC_ZERO_TIME;
+}
+
+// I2C phase from the device (end of the phase) -> the board's I2C bus (i2c_link I2C1-I2C4)
+void F28388D::i2c_phase(unsigned i, c2000::I2cXfer& x) {
+  if (i >= i2c.size() || i2c[i].size() == 0) {   // nobody on the bus
+    if (x.op == c2000::I2cXfer::Op::Read) x.data = 0xFF;
+    else x.ack = false;
+    return;
+  }
+  dt::iface::I2cExtension ext;
+  ext.op = static_cast<dt::iface::I2cOp>(x.op);
+  ext.addr = x.addr;
+  ext.read = x.read;
+  ext.data = x.op == c2000::I2cXfer::Op::Read ? 0xFF : x.data;
+  ext.ack = x.op == c2000::I2cXfer::Op::Read ? x.ack : false;
+  ext.scl_hz = x.scl_hz;
+  ext.master_id = i;
+  tlm::tlm_generic_payload gp;
+  unsigned char byte = 0;
+  dt::iface::make_i2c_payload(gp, ext, &byte);
+  dt::iface::ExtensionGuard<dt::iface::I2cExtension> guard{gp, &ext};
+  sc_time d = ahead(x.t_ps);
+  i2c[i]->b_transport(gp, d);
+  if (x.op == c2000::I2cXfer::Op::Read) x.data = ext.data;
+  else x.ack = ext.ack;
+  x.arb_lost = ext.arb_lost;
+}
+
+// SPI character from the device (end of the character) -> the board's SPI link (SP1-SP4)
+void F28388D::spi_char(unsigned i, c2000::SpiXfer& x) {
+  if (i >= spi.size() || spi[i].size() == 0) return;   // MISO stays all ones (SP4)
+  const unsigned nbytes = (x.bits + 7) / 8;
+  const uint32_t left = uint32_t(x.mosi) << (nbytes * 8 - x.bits);   // MSB first, left aligned (SP1)
+  unsigned char b[2] = {0, 0};
+  if (nbytes == 2) { b[0] = uint8_t(left >> 8); b[1] = uint8_t(left); }
+  else b[0] = uint8_t(left);
+  dt::iface::SpiFrameExtension fx;
+  fx.bits = x.bits;
+  fx.sclk_hz = x.sclk_hz;
+  dt::iface::SpiLinkExtension lx;
+  lx.mode = x.mode;
+  lx.cs_begin = x.cs_begin;
+  lx.cs_end = x.cs_end;
+  lx.master_id = i;
+  tlm::tlm_generic_payload gp;
+  dt::common::make_access(gp, tlm::TLM_IGNORE_COMMAND, 0, b, nbytes);
+  gp.set_extension(&fx);
+  gp.set_extension(&lx);
+  dt::iface::SpiExtensionGuard<dt::iface::SpiFrameExtension> g1{gp, &fx};
+  dt::iface::SpiExtensionGuard<dt::iface::SpiLinkExtension> g2{gp, &lx};
+  sc_time d = ahead(x.t_ps);
+  spi[i]->b_transport(gp, d);
+  const uint32_t in = nbytes == 2 ? (uint32_t(b[0]) << 8 | b[1]) : b[0];
+  const uint16_t mask = x.bits >= 16 ? 0xFFFF : uint16_t((1u << x.bits) - 1);
+  x.miso = uint16_t((in >> (nbytes * 8 - x.bits)) & mask);
 }
 
 void F28388D::sci_rx_b_transport(int id, tlm::tlm_generic_payload& gp, sc_time& delay) {

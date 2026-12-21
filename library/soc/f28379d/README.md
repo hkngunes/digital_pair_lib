@@ -48,10 +48,11 @@ GPIO, watchdog reseti, boot pinleri, kalıcı flash, hex/ELF yükleme, TI driver
 1. Flash API (F021) ile firmware'in kendi flash yazmaları: durum makinesi belgesi açık değil; API
    çağrılarını sembolden yakalamak (HLE) planlı. Şimdilik CPU'nun flash'a doğrudan yazması yok sayılır
    (gerçek çipteki gibi) ve olay verir; ev sahibi tarafı `flash_program/erase` ile yazabilir.
-2. SPI, I2C, CAN, DMA, CLA, CPU2/IPC (bellek haritası ve yer tutucular hazır). ePWM1-12, ADCA-D,
+2. CAN, DMA, CLA, CPU2/IPC (bellek haritası ve yer tutucular hazır). ePWM1-12, ADCA-D,
    eQEP1-3, CMPSS1-8 ve X-BAR'lar F28388D'nin M6 adımında ortak katmanda yazıldı ve burada da bağlı
    (`device().control()`, `on_pin`; `../c2000_common/README.md`). SystemC sarmalayıcıda pin ve analog
-   bacakları henüz yok.
+   bacakları henüz yok. I2CA-B ve SPIA-C de ortak katmandan bağlı (M8; `device().i2c(i)`,
+   `spi(i)`, hat `on_i2c` / `on_spi`); SystemC portları yok.
 3. SCI/paralel/wait boot modları, DCSM güvenliği, ECC hataları.
 4. Gerçek kartla ya da cl2000 çıktısıyla karşılaştırma: cl2000 bu ortamda kurulamadı (TI sunucuları
    erişilemiyor); bir C2000Ware örneğinin `.out` dosyası gelince uçtan uca denenmeli.

@@ -8,9 +8,16 @@
 //     the configuration error; the reset button (TPS3808 MR) restarts the device
 //  2. the LTC6993 watchdog OUT wired straight to MR (kart dosyası K-09): OUT is low after power
 //     up, the device stays in reset and never starts
+//  3. M8, I2C and SPI: CPU1 runs fw_m8 (soc/f28388d/device/tests/fw_m8.py) instead of the M5
+//     programs; it sets the TMP100 (on I2C-A, kart dosyası K-12) to 12 bits and reads its
+//     temperature register in a loop (pointer write, repeated START, 2-byte read), the I2CA SCD
+//     interrupt counts the transfers; SPI-A reads the JEDEC ID of an MT25QL256 added for the test
 #include <systemc>
 
+#include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <functional>
@@ -19,8 +26,10 @@
 #include "dt/board_parts/led.hpp"
 #include "dt/board_parts/reset_button.hpp"
 #include "dt/fpga/cyclone5/cyclone5_fpga.hpp"
+#include "dt/sensors/tmp100/tmp100_sc.hpp"
 #include "dt/serial/serial_endpoint.hpp"
 #include "dt/sim/board.hpp"
+#include "dt/soc/c2000/loader.hpp"
 #include "dt/soc/f28388d/f28388d_sc.hpp"
 
 #ifndef DT_LIBRARY_DIR
@@ -135,6 +144,61 @@ static void scenario_watchdog_on_mr() {
   CHECK(sci_a.s.empty());
 }
 
+// ---------------------------------------------------------------------------------------------
+static const std::vector<uint16_t> kFwM8 = {
+#include "../../soc/f28388d/device/tests/fw_m8_cpu1.inc"
+};
+
+static void scenario_i2c_spi() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "dt_board_f28388d_m8";
+  fs::remove_all(dir);
+  fs::create_directories(dir / "cpu1");
+  dt::soc::c2000::Image img;
+  img.chunks.push_back(dt::soc::c2000::Chunk{0x080000, kFwM8, ".text"});
+  img.entry = 0x080000;
+  img.has_entry = true;
+  const std::vector<uint8_t> elf = dt::soc::c2000::write_elf(img);
+  std::ofstream(dir / "cpu1" / "fw_m8.out", std::ios::binary)
+      .write(reinterpret_cast<const char*>(elf.data()), std::streamsize(elf.size()));
+
+  dt::sim::Board::Options o = options();
+  o.flash_dir = dir.string();
+  dt::sim::Board b(o);
+  b.load_node(board_with("- { id: spiflash, type: mt25ql256, params: { timing: typical } }\n",
+                         "- { from: \"mcu.spi[0]\", to: spiflash.spi }\n"));
+  auto* mcu = static_cast<dt::soc::f28388d::F28388D*>(b.component("mcu")->handle);
+  auto* tmp = static_cast<dt::sensors::tmp100::Tmp100*>(b.component("temp")->handle);
+  tmp->set_temperature(31.25);
+  sc_start(sc_time(500, SC_MS));
+  auto& c1 = mcu->device().cpu1();
+  std::printf("i2c_spi: 0x8000..5 = %04x %04x %04x %u %u %u, SPI %04x %04x %04x %04x, SCL %.0f Hz\n",
+              c1.peek(0x8000), c1.peek(0x8001), c1.peek(0x8002), c1.peek(0x8003), c1.peek(0x8004),
+              c1.peek(0x8005), c1.peek(0x8010), c1.peek(0x8011), c1.peek(0x8012), c1.peek(0x8013),
+              c1.i2c(0).scl_hz());
+  CHECK(c1.peek(0x8000) == 0xC0DE);                           // configuration write finished
+  CHECK((tmp->core().config() & 0x60) == 0x60);               // TMP100: 12-bit resolution
+  CHECK(std::fabs(c1.i2c(0).scl_hz() - 100e3) < 1.0);         // SYSCLK 10 MHz, ICCL = ICCH = 43
+  CHECK(c1.peek(0x8001) == 0x1F && c1.peek(0x8002) == 0x40);  // 31.25 degC = 0x1F40 (12 bit)
+  CHECK(c1.peek(0x8004) > 100);                               // SCD interrupt (PIE 8.1) per transfer
+  CHECK(c1.peek(0x8005) == 6);                                // I2CISRC = SCD
+  CHECK((c1.peek(0x8011) & 0xFF) == 0x20);                    // JEDEC ID: Micron
+  CHECK((c1.peek(0x8012) & 0xFF) == 0xBA);                    // 3 V
+  CHECK((c1.peek(0x8013) & 0xFF) == 0x19);                    // 256 Mb
+  // a new die temperature reaches the program after the next 12-bit conversion (<= 2 x 320 ms)
+  const unsigned n0 = c1.peek(0x8003);
+  tmp->set_temperature(-10.0625);
+  sc_start(sc_time(700, SC_MS));                              // t = 1.2 s
+  CHECK(c1.peek(0x8001) == 0xF5 && c1.peek(0x8002) == 0xF0);  // -10.0625 degC = 0xF5F0
+  // one loop: START + address 100 us, pointer 90 us, repeated START 100 us, 2 bytes 180 us,
+  // STOP 10 us = 480 us of bus time, plus a few us of CPU code between the transfers
+  const unsigned loops = unsigned(c1.peek(0x8003) - n0);
+  std::printf("i2c_spi: %u transfers in 0.7 s\n", loops);
+  CHECK(loops >= 1350 && loops <= 1458);
+  CHECK(c1.peek(0x8004) >= c1.peek(0x8003));                  // the configuration write too
+  fs::remove_all(dir);
+}
+
 // Runs one scenario in a child process and adds its counts (a crash counts as one failure).
 static void run(const char* name, const std::function<void()>& fn) {
   int fd[2];
@@ -171,6 +235,7 @@ int sc_main(int, char**) {
   std::fflush(stdout);
   run("power_up", scenario_power_up);
   run("watchdog_on_mr", scenario_watchdog_on_mr);
+  run("i2c_spi", scenario_i2c_spi);
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

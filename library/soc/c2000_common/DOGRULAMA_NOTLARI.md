@@ -73,3 +73,33 @@ okunamadı. Aşağıdakiler bu yüzden varsayım; kart ya da TRM gelince önce b
 | A-CU1 | ePWM saati | EPWMCLK = SYSCLK / (PERCLKDIVSEL.EPWMCLKDIV 0 -> 1, diğer -> 2); TBCLKSYNC = PCLKCR0 bit 18; PCLKCR2/4/13/14 saat kapıları uygulanmaz | TRM saat bölümü |
 | A-CU2 | CPU2 sahipliği (F28388D) | CPUSEL0/2/11/12'ye göre CPU2 birimin registerlarına erişir ve kesmesini alır; birim CPU1'in zaman çizgisinde çalışır, CPU2 en çok bir buluşma aralığı (sync_s) farkla görür. CPU2 timer TINT'leri (ADC tetik 29-31) de bu farkla gelir | TRM |
 | A-CU3 | CPU timer TINT | ADC tetiği TINT darbesiyle, TCR.TIE'den bağımsız | TRM |
+
+## I2C ve SPI (M8, 2026-12-21)
+
+Kaynak: C2000Ware (github.com/TexasInstruments/c2000ware-core-sdk) f2838x ve f2837xd
+`inc/hw_i2c.h`, `inc/hw_spi.h` (ikisinde aynı ofset ve bitler; F2838x'te ek olarak I2CSTR.BYTESENT ve
+I2CEMDR.FCM), `i2c.h/.c`, `spi.h/.c`, `hw_ints.h`, `hw_memmap.h`, `sysctl.h` (CPUSEL6/7). TRM (SPRUII0)
+okunamadı; davranış driverlib açıklamalarından ve bilinen C2000 I2C/SPI davranışından. TI'nin
+`i2c.c` ve `spi.c`'si değiştirilmeden modellere karşı çalışır (`tests/test_i2c_spi_driverlib.cpp`).
+
+| No | Konu | Varsayım | Doğrulanacak kaynak |
+|---|---|---|---|
+| A-I2C1 | Reset değerleri | I2CSTR 0x0410 (XSMT, XRDY), I2CSAR 0x03FF, I2CEMDR 0x0001, diğerleri 0. IRS = 0: I2CSTR reset değerine döner, aktarım bırakılır (hedef seçiliyse hatta STOP gönderilir), FIFO'lar kendi reset bitleriyle | TRM register tabloları |
+| A-I2C2 | SCL hızı | Modül saati SYSCLK / (IPSC + 1); SCL periyodu = (IPSC + 1) x (ICCL + d + ICCH + d) / SYSCLK, d = 7 (IPSC 0), 6 (IPSC 1), 5 (diğer). 7-12 MHz modül saati sınırı denetlenmez | driverlib I2C_initController ile aynı formül |
+| A-I2C3 | Faz süreleri | START + adres + ACK 10 SCL periyodu, veri baytı + ACK 9, STOP 1; tekrarlı START da 10. Hat işlemi fazın sonunda (i2c_link I2C3) | TRM zamanlama |
+| A-I2C4 | ARDY ve bayrak silme | ARDY: tekrarsız kipte I2CCNT bayt bitince (STP olsun olmasın), tekrar kipinde her gönderilen bayttan sonra, NACK'te; yeni START ile silinir. 1 yazarak silinenler: ARBL, NACK, ARDY, RRDY, SCD, BYTESENT (F2838x), NACKSNT, SDIR, AAS. RRDY DRR okununca, XRDY DXR yazılınca silinir. BB STOP ile silinir | driverlib I2C_clearStatus; TRM |
+| A-I2C5 | Temel kesme ve I2CISRC | Etkin bir bayrak yükselince bekleyen olur; ISRC bekleyenlerin en öncelikli kodunu (1 ARBL .. 7 AAS) okunana kadar tutar; okuma o kodu bırakır, ARBL/NACK/SCD bayrağını da siler; bekleyen kaldıysa hat yeniden darbe verir. Bayrak 1'de kalsa da (ör. ARDY) yeniden bekleyen olmaz: ancak silinip yeniden kurulursa | driverlib I2C_getInterruptSource |
+| A-I2C6 | Dijital geri döngü (DLB) | Modül kendi hedefidir: her faz ACK alır, gönderilen baytlar DRR'ye / RX FIFO'ya döner, dış hatta işlem yok. Alıcı kipinde DLB okuması 0xFF | TRM; TI i2c_ex1_loopback |
+| A-I2C7 | SCL tutma | Gönderecek bayt yoksa (DXR boş / TX FIFO boş) denetleyici SCL'yi tutar, XSMT = 0; yazılınca devam eder. Alınan bayt için yer yoksa (RRDY 1 / RX FIFO dolu) bayt kaydırma registerında bekler, RSFULL = 1, DRR okununca devam eder | TRM |
+| A-I2C8 | Alıcı ACK'i | Tekrarsız kipte STP kuruluyken son bayta NACK; tekrar kipinde STP kurulduktan sonraki bayta NACK; NACKMOD sonraki bayta NACK verir ve silinir. NACK gönderilince NACKSNT | TRM |
+| A-I2C9 | Tahkim kaybı | Hat (i2c_bus) arb_lost derse ARBL, MST ve STP silinir, aktarım biter. Hedef (slave) kipine geçiş modellenmez | i2c_link I2C6 |
+| A-I2C10 | Hedeften NACK | Adres ya da veri NACK alırsa aktarım durur, NACK + ARDY; STP kuruluysa STOP üretilir, değilse hat tutulur (yazılım STP ya da STT yazar). MST STOP ile silinir: her yeni ileti için I2C_setConfig gerekir | TRM; TI EEPROM örnekleri NACK'te STOP gönderir |
+| A-I2C11 | Pinler | I2C ve SPI çerçeve seviyesinde: GPIO pin mux'u (SDAx/SCLx, SPISIMO ...) denetlenmez, pin telleri sürülmez | Model kapsamı |
+| A-I2C12 | Modellenmeyenler | Hedef (slave) kipi (STT + MST = 0 olay verir, aktarım başlamaz), 10 bit adres (XA: alt 7 bit kullanılır), FDF, STB, 8'den farklı BC (hatta tam bayt), EMDR'nin XRDY/ARDY etkisi, I2CA yüksek öncelikli kesme (PIE 1.9) | — |
+| A-SPI1 | Reset değerleri | SPIFFTX 0xA000, SPIFFRX 0x201F, diğerleri 0. SPISWRESET = 0: OVERRUN, INT_FLAG, BUFFULL silinir, kaydırılan karakter bırakılır | TRM register tabloları; driverlib SPI_clearInterruptStatus INT_FLAG'i SPISWRESET'i 0/1 yaparak siler |
+| A-SPI2 | Saat kipleri | Motorola kipi = (CLKPOLARITY << 1) \| !CLK_PHASE: POL0PHA1 = mod 0, POL0PHA0 = mod 1, POL1PHA1 = mod 2, POL1PHA0 = mod 3 (C2000 "gecikmeli" faz = örnekleme ilk kenarda) | TRM saat şeması tablosu |
+| A-SPI3 | SPISTE ve cs_begin/cs_end | SPISTE, ardışık karakterler arasında boşluk olmadıkça (TXBUF'ta ya da TX FIFO'da bekleyen karakter, TXDLY = 0) aktif kalır: ilk karakter cs_begin, sırada karakter kalmayınca ya da TXDLY > 0 iken cs_end | TRM; spi_link SP2 |
+| A-SPI4 | INT_FLAG | FIFO kapalıyken her karakter sonunda INT_FLAG; okunmamışken yeni karakter OVERRUN. SPIRXBUF okuması INT_FLAG'i siler, SPIRXEMU silmez. FIFO açıkken INT_FLAG kullanılmaz, kesme RXFFINT/TXFFINT'ten | driverlib spi.h |
+| A-SPI5 | Kaydırma registerı | Gönderilen veri SPIDAT'ta sola dayalı, alınan bitler alttan girer: SPIRXBUF = (SPIDAT << n) \| MISO (n < 16 iken üst bitlerde gönderilen sözcüğün kalanı). TALK = 0'da SIMO sürülmez (hepsi 1) | TRM; driverlib SPI_pollingNonFIFOTransaction sola dayalı yazar |
+| A-SPI6 | Hız ve FIFO | SPICLK = LSPCLK / (SPIBRR + 1), SPIBRR 0..2 -> LSPCLK / 4. TXDLY: FIFO'dan gelen ardışık sözcükler arasında TXDLY SPICLK. TXFFINT TXFFST <= TXFFIL, RXFFINT RXFFST >= RXFFIL; dolu RX FIFO'ya gelen sözcük kaybolur, RXFFOVF. FIFO bayrağı silinip koşul sürerse yeni kesme darbesi | driverlib SPI_setBaudRate, SPI_setFIFOInterruptLevel |
+| A-SPI7 | Modellenmeyenler | Çevre (slave) kipi, 3 telli kip (TRIWIRE), yüksek hız kipi zamanlaması (HS_MODE), STEINV, emülasyon durdurma (FREE/SOFT saklanır), SPICLK kenar zamanlaması (çerçeve seviyesi) | — |

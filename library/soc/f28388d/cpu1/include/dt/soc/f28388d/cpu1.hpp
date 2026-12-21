@@ -7,7 +7,8 @@
 // of SCI A-D (DEVCFG CPUSEL5) and of the GPIO pins (GPxCSEL), shared with CPU2 through
 // SharedC28x; all three cores together: soc/f28388d/device. M6 adds the control units
 // (c2000::ControlUnits: ePWM1-16, ADCA-D, eQEP1-3, CMPSS1-8, X-BARs) and their owner selection
-// (CPUSEL0/2/11/12).
+// (CPUSEL0/2/11/12). M8 adds I2C A-B and SPI A-D (c2000::I2c, c2000::Spi) and their owner
+// selection (CPUSEL7, CPUSEL6).
 //
 // C28x core + F2838x memory map + boot ROM model + flash folder + PIE, CPU timers 0-2,
 // SCI A-D, watchdog, GPIO, the F2838x clock tree (PLL with IMULT/REFDIV/ODIV), DCC0-2 (the
@@ -34,6 +35,8 @@
 #include "dt/soc/c2000/control.hpp"
 #include "dt/soc/c2000/device_base.hpp"
 #include "dt/soc/c2000/gpio.hpp"
+#include "dt/soc/c2000/i2c.hpp"
+#include "dt/soc/c2000/spi.hpp"
 #include "dt/soc/c2000/peripherals.hpp"
 #include "dt/soc/f28388d/clocks.hpp"
 #include "dt/soc/f28388d/dcc.hpp"
@@ -140,6 +143,15 @@ class Cpu1 : public c2000::DeviceBase {
   // ePWM output); driven = false: the pin is released (input or Hi-Z).
   std::function<void(unsigned pin, bool level, bool driven)> on_pin;
 
+  // I2C A-B and SPI A-D (M8). CPU2 reaches the modules that DEVCFG CPUSEL7 / CPUSEL6 give it;
+  // their interrupts go to the owner's PIE (I2CA 8.1/8.2, I2CB 8.3/8.4, SPIA 6.1/6.2, SPIB 6.3/6.4,
+  // SPIC 6.9/6.10, SPID 6.11/6.12; f2838x hw_ints.h). The bus outside: on_i2c (one call per phase,
+  // the target answers in place; unset: nobody on the bus) and on_spi (one call per character).
+  c2000::I2c& i2c(unsigned i) { return *i2c_[i]; }   // 0..1 = A..B
+  c2000::Spi& spi(unsigned i) { return *spi_[i]; }   // 0..3 = A..D
+  std::function<void(unsigned i2c, c2000::I2cXfer&)> on_i2c;
+  std::function<void(unsigned spi, c2000::SpiXfer&)> on_spi;
+
   // Character sent on SCI A..D (whichever core owns the SCI by CPUSEL5: the pin is the same).
   std::function<void(unsigned sci, const SciFrame&)> on_sci_tx;
   void sci_receive(unsigned sci, const SciFrame& f);
@@ -173,6 +185,11 @@ class Cpu1 : public c2000::DeviceBase {
   c2000::GpioCtrlFrame gpio_ctrl_{gpio_};
   CselGpioDataFrame gpio_data_{gpio_, 0};   // writes reach the pins GPxCSEL gives CPU1 (M5)
   std::unique_ptr<OwnedFrame> sci_frame_[4];  // SCI A-D as CPU1 sees them (CPUSEL5, M5)
+  std::unique_ptr<c2000::I2c> i2c_[2];          // M8
+  std::unique_ptr<c2000::Spi> spi_[4];
+  std::unique_ptr<OwnedFrame> i2c_frame_[2];  // as CPU1 sees them (CPUSEL7)
+  std::unique_ptr<OwnedFrame> spi_frame_[4];  // (CPUSEL6)
+  void make_i2c_spi();
   c2000::GpioDataReadFrame gpio_data_read_{gpio_};
   StorageFrame* memcfg_ = nullptr;
   StorageFrame* devcfg_ = nullptr;

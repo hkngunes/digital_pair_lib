@@ -101,6 +101,8 @@ class Cpu2 : public c2000::DeviceBase {
   c2000::Watchdog wd_;
   c2000::StorageFrame* memcfg_ = nullptr;
   std::unique_ptr<OwnedFrame> sci_frame_[4];          // SCI A-D through CPUSEL5 (M5)
+  std::unique_ptr<OwnedFrame> i2c_frame_[2];          // I2C A-B through CPUSEL7 (M8)
+  std::unique_ptr<OwnedFrame> spi_frame_[4];          // SPI A-D through CPUSEL6 (M8)
   std::vector<std::unique_ptr<OwnedFrame>> control_frames_;   // ePWM/eQEP/CMPSS/ADC through CPUSELx (M6)
   std::unique_ptr<CselGpioDataFrame> gpio_data_;      // GPIO data through GPxCSEL (M5)
   std::unique_ptr<c2000::GpioDataReadFrame> gpio_data_read_;

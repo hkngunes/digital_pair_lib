@@ -155,7 +155,8 @@ Kod görünümü:
 sıcaklık sensörü, bekçi köpeği, besleme denetleyicisi, hot-swap, üç RS-485/422 alıcı-verici ve
 diğer parça listesi. Şema olmadığı için bağlantılar controlCARD varsayımı; hepsi ve açık sorular
 `boards/f28388d_kart.kesif.md` içinde. Flash klasörü çekirdek başına: `boards/f28388d_kart/flash/cpu1`,
-`cpu2`, `cm` (bugün M5 test programları).
+`cpu2`, `cm` (bugün M5 test programları). TMP100 CPU1'in I2C-A'sına bağlı (M8; adres 0x48, varsayım
+K-12); F28388D'nin I2C ve SPI modelleri `library/soc/c2000_common` içinde.
 
 ```sh
 build/sim/dt_board_sim boards/f28388d_kart.yaml --time 0.1 --stop-on "CPU1: M5 bitti"

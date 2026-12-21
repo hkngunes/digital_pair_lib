@@ -94,6 +94,13 @@ struct SharedC28x {
     if (addr >= 0x0B00 && addr < 0x0B80) return (cpusel11 >> ((addr - 0x0B00) / 0x20)) & 1;
     return 0;   // X-BARs: CPU1
   }
+  // ---- I2C and SPI (M8): DEVCFG CPUSEL6 (SPIA-D in 3:0), CPUSEL7 (I2CA-B in 1:0); bit = 1 ->
+  // CPU2 owns the module (sysctl.h SYSCTL_CPUSEL6_SPI, SYSCTL_CPUSEL7_I2C). The modules live in Cpu1.
+  uint16_t cpusel6 = 0, cpusel7 = 0;
+  dt::soc::c2000::Peripheral* spi[4] = {};
+  dt::soc::c2000::Peripheral* i2c[2] = {};
+  unsigned spi_owner(unsigned i) const { return (cpusel6 >> i) & 1; }
+  unsigned i2c_owner(unsigned i) const { return (cpusel7 >> i) & 1; }
   // GPxCSEL of a pin: 0 CPU1, 1 CPU1.CLA1, 2 CPU2, 3 CPU2.CLA1, 4 CM (f2838x gpio.h GPIO_CoreSelect)
   unsigned gpio_core(unsigned pin) const { return gpio ? gpio_csel(*gpio, pin) : 0; }
 
@@ -102,7 +109,7 @@ struct SharedC28x {
     return (gs_msel >> ((a - shared_map::kGs0) / shared_map::kGsSize)) & 1;
   }
   // Device reset (XRS): registers to reset values; RAM contents stay (no RAM init on reset).
-  void reset() { gs_msel = 0; ipc.reset(); cm_ipc.reset(); cpusel5 = 0; cpusel0 = cpusel2 = cpusel11 = cpusel12 = 0; }
+  void reset() { gs_msel = 0; ipc.reset(); cm_ipc.reset(); cpusel5 = 0; cpusel0 = cpusel2 = cpusel11 = cpusel12 = 0; cpusel6 = cpusel7 = 0; }
 };
 
 }  // namespace dt::soc::f28388d

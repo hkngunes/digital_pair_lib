@@ -1,4 +1,4 @@
-# TMS320F28388D emülatörü: üç çekirdek birlikte (plan adımı M5, ilk teslim; M6 kontrol birimleri)
+# TMS320F28388D emülatörü: üç çekirdek birlikte (plan adımı M5, ilk teslim; M6 kontrol birimleri; M8 I2C ve SPI)
 
 `dt::soc::f28388d::F28388d`: CPU1, CPU2 ve CM tek zaman çizgisinde. CPU1 açılışta CPU2'yi
 (`Device_bootCPU2`) ve CM'i (`Device_bootCM`) başlatır; CPU1-CPU2 ve CPU1-CM IPC kanalları aynı anda
@@ -63,6 +63,14 @@ bir çevre birimi, ör. ePWM, sürüyorsa sürer, yoksa Hi-Z; bağlı her pinin 
 çıkış kenarları tele kendi cihaz zamanlarında, girişler cihaza en çok bir quantum geç ulaşır),
 `adcin[16 x adc + kanal]` (volt, ADCA..D), `cmpin[n]` (CMPSS(n+1) pozitif girişi, yüksek ve düşük
 karşılaştırıcı).
+M8 (I2C ve SPI): I2CA-B ve SPIA-D (`c2000_common` `I2c` / `Spi`; F28379D de aynısını kullanır) CPU1'de
+durur, CPUSEL7 / CPUSEL6 ile CPU2'ye verilir. SystemC portları `i2c[0..1]` (i2c_link: faz başına bir
+b_transport; TMP100'ün `i2c`'si ya da `i2c_bus.masters` bağlanır; bağlı değilse NACK, okuma 0xFF) ve
+`spi[0..3]` (spi_frame + SpiLinkExtension: karakter başına bir b_transport, `cs_begin`/`cs_end`
+modülün SPISTE'sini izler; GPIO ile çip seçimi için `spi_cs_demux`; bağlı değilse MISO hep 1).
+SystemC'siz cihazda hat: `dev.cpu1().on_i2c = [](unsigned i2c, c2000::I2cXfer& x) { ... }`,
+`on_spi`. Olaylar `i2c` ve `spi` (Debug), `i2c_not_modelled` / `spi_not_modelled`. Pin mux'u bu
+birimler için denetlenmez (çerçeve seviyesi). Kartta TMP100 I2C-A'da (`boards/f28388d_kart.yaml`, K-12).
 M7 (kart): `ext_reset` girişi (XRSn, C3 kutbu: true = düşük tutuluyor; TPS3808.rst gibi). Tutulurken
 hiçbir çekirdek çalışmaz, zaman akar (`F28388d::skip_to`); bırakılınca CPU1 boot ROM'dan yeniden
 başlar, CPU2 ve CM CPU1 açana kadar resette kalır. `adc_vrefhi_v` parametresi ADC VREFHI'yi verir
@@ -107,8 +115,9 @@ dosyası `mcu.gpio[5]` diye bağlayabiliyor. İzleme: `monitor/` (üç çekirde�
 
 - C28x için işlemci penceresi aracı (register paneli, bacak tablosu) ve adım / kesme noktası debug;
   izleme ekranında çekirdek başına durdur / sürdür var (M7).
-- I2C ve SPI modelleri: kart dosyasında TMP100 ve MT25QL256 MCU'ya bağlanamıyor.
-- Öteki CPUSELx birimleri (SPI, I2C, CAN, eCAP, SDFM, DAC ...): CPU2'de yazılanı saklar. CPUSEL kilidi
+- I2C ve SPI'da: hedef (slave) / çevre kipi, 10 bit adres, FDF/STB, SPI 3 telli ve yüksek hız kipi
+  (`c2000_common/DOGRULAMA_NOTLARI.md` A-I2C12, A-SPI7).
+- Öteki CPUSELx birimleri (CAN, eCAP, SDFM, DAC ...): CPU2'de yazılanı saklar. CPUSEL kilidi
   (DEVCFGLOCK1), çevre birimi saat kapıları (PCLKCR; TBCLKSYNC dışında).
 - Kontrol birimlerinde olmayanlar (yazılanı saklar): HRPWM, PWM chopper, valley, global load, DC
   filtresi/pencere/yakalama, ADC burst ve PPB olayları, eQEP strobe, CMPSS rampası, histerezis ve
@@ -169,6 +178,13 @@ ADCINA2 ve CMPSS1'e bağlı. Teldeki PWM 20 kHz %25, motor ~1000 rpm, firmware'i
 sayım 170 (1024 x 1000 / 60 / 100), karşılaştırıcı girişi yükselince PWM durur, motor durur, ADC
 teldeki değişikliği izler.
 
-Test girdilerini yeniden üretmek için: `python3 tests/fw_m5.py`, `python3 tests/fw_m6.py`.
+`tests/fw_m8.py` -> `fw_m8_cpu1.inc` (M8): CPU1 SYSCLK'i 10 MHz'e alır, I2CA'yı 100 kHz kurar (SCD
+kesmesi PIE 8.1), TMP100'ü 12 bite ayarlar, SPIA ile bir MT25QL256'nın JEDEC kimliğini okur ve döngüde
+sıcaklık registerını okur (işaretçi STOP'suz, ARDY, tekrarlı START, 2 bayt). Kart testi
+`library/sim/tests/test_board_f28388d.cpp` "i2c_spi" senaryosu (12 kontrol) bu yazılımı Hakan'ın kart
+dosyasında çalıştırır: 31.25 °C -> 0x1F40, -10.0625 °C -> 0xF5F0, JEDEC 20 BA 19, 0.7 s'de ~1445
+okuma (döngü başına 480 µs hat süresi), I2CISRC = SCD.
+
+Test girdilerini yeniden üretmek için: `python3 tests/fw_m5.py`, `python3 tests/fw_m6.py`, `python3 tests/fw_m8.py`.
 
 Varsayımlar ve kaynaklar: `DOGRULAMA_NOTLARI.md`.

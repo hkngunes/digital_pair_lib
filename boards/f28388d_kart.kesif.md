@@ -20,7 +20,7 @@ her K-xx satırı kart dosyasında `VARSAYILAN` ya da `CIKARIM` olarak işaretli
 | K-09 | LTC6993-2 | TRIG GPIO40; süre 100.9 ms; OUT -> MR bağlantısı kapalı | OUT açılışta düşük: MR'ye doğrudan bağlıysa kart hiç açılmaz (testte gösterildi) |
 | K-10 | Reset düğmesi | TPS3808 MR'ye | controlCARD'da reset XRSn'e gider; denetleyicili kartlarda genelde MR'ye |
 | K-11 | TLV3011 | REF IN-'ye, IN+ 3.3 V rayın yarısı; çıkış GPIO41 (güç düşüş uyarısı) | Görevi ve bağlantısı bilinmiyor |
-| K-12 | TMP100 | Adres 0x48 (ADD0/ADD1 GND); I2C hattı yok | F28388D I2C modeli yok (plan kapsamı) |
+| K-12 | TMP100 | Adres 0x48 (ADD0/ADD1 GND); CPU1'in I2C-A'sına doğrudan bağlı (M8: `mcu.i2c[0] -> temp.i2c`), hatta başka parça yok | Şema yok. controlCARD varsayımı: kart üstü I2C çevre birimleri SDAA/SCLA'da (I2C-A); TMP100 ADD0/ADD1 GND'de. Pin mux modelde denetlenmiyor (I2C/SPI çerçeve seviyesi). Soru 7 açık |
 | K-13 | Cyclone V E | AS x4, MSEL 0x12, MT25QL256 AS flash'ı; flash boş, auto_restart kapalı | FPGA bitstream'i yok; EMIF bağlanmaz (plan) |
 | K-14 | XO32025 | 25 MHz, FPGA saati | Frekans parça numarasında yok |
 | K-15 | LED'ler | LED1 GPIO31, LED2 GPIO34, düşükte yanar | controlCARD |
@@ -28,7 +28,9 @@ her K-xx satırı kart dosyasında `VARSAYILAN` ya da `CIKARIM` olarak işaretli
 
 ## Modelde olmayanlar (kart dosyasında yorum olarak duruyor)
 
-- F28388D I2C ve SPI modelleri yok: TMP100 okunamaz, MT25QL256'ya MCU erişemez (yalnız FPGA).
+- I2C ve SPI artık var (M8, c2000_common): TMP100 I2C-A'dan okunuyor. SPI-A..D kartta bir parçaya
+  bağlı değil; MT25QL256 FPGA'nın yapılandırma flash'ı olarak kalıyor (MCU'ya bağlıysa söyleyin).
+  I2C/SPI çerçeve seviyesinde: GPIO pin mux'u bu birimler için denetlenmiyor.
 - C28x için işlemci penceresi aracı (register paneli, bacak tablosu) ve adım/kesme noktası debug yok;
   izleme ekranında üç çekirdeğin ana registerları ve çekirdek başına durdur/sürdür var.
 - RS-485 hatlarının karşı düğümü kartta yok; test, hatta ikinci bir düğüm ekleyerek dinliyor.
@@ -41,7 +43,7 @@ her K-xx satırı kart dosyasında `VARSAYILAN` ya da `CIKARIM` olarak işaretli
 4. TPS3808 SENSE bölücüsü (R1/R2) ve CT; hangi rayı izliyor? (K-08)
 5. TPS2420: giriş rayı, IFLT/IMAX dirençleri, CT, PG/FLT/IMON nereye bağlı? (K-07)
 6. TLV3011 neyi karşılaştırıyor, çıkışı hangi pine gidiyor? (K-11)
-7. TMP100 adres pinleri ve hangi I2C (I2C-A/B ya da CM I2C)? (K-12)
+7. TMP100 adres pinleri ve hangi I2C (I2C-A/B ya da CM I2C)? Bugün: 0x48, I2C-A (K-12)
 8. XO32025 frekansı ve neyi besliyor (FPGA saati mi)? (K-14)
 9. Glue logic parçalarından hangi sinyaller geçiyor (ör. JTAG tamponu, seviye çevirme hatları)? (K-16)
 10. CM UART0 karttan dışarı çıkıyor mu? (K-05)

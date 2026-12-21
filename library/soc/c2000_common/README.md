@@ -17,7 +17,24 @@ CPU1 modeli (`soc/f28388d/cpu1`) bunların üstüne yalnız kendine özgü olan�
 | `dt/soc/c2000/adc.hpp` | `Adc` + `AdcResultFrame` (M6): 16 SOC, tetikler, öncelik/round robin, örnekleme penceresi + ADCCLK dönüşüm süresi, 12/16 bit, diferansiyel, ADCINT1-4 (bayrak, taşma, sürekli kip, SOC yeniden tetikleme), PPB ofsetleri |
 | `dt/soc/c2000/eqep.hpp` | `Eqep` (M6): dördün / yön-sayım / yukarı / aşağı çözme, konum sayacı ve sıfırlama kipleri, indeks mandalı, birim zamanlayıcı, watchdog, yakalama birimi, konum karşılaştırma, kesmeler |
 | `dt/soc/c2000/cmpss.hpp` | `Cmpss` (M6): yüksek/düşük karşılaştırıcı, iç 12 bit DAC'ler, CTRIPH/CTRIPL yolları, mandal |
+| `dt/soc/c2000/i2c.hpp` | `I2c` (M8): denetleyici (master) gönderici/alıcı, 7 bit adres, tekrarsız (I2CCNT) ve tekrar kipi, tekrarlı START, NACK, NACKMOD, 16 sözcük TX/RX FIFO ve kesmesi, I2CISRC ve temel kesme, dijital geri döngü, veri beklerken SCL tutma (XSMT, RSFULL), IPSC/ICCL/ICCH'den SCL hızı ve faz süreleri. Hat: `on_bus` (faz başına bir çağrı, kartın i2c_link protokolü) |
+| `dt/soc/c2000/spi.hpp` | `Spi` (M8): denetleyici kipi, 1-16 bit karakter, kaydırma registerı (sola dayalı gönderim, sağa dayalı alım), SPITXBUF çift tampon, INT_FLAG/OVERRUN, 16 sözcük FIFO'lar (seviye, kesme, taşma, TXDLY), iç geri döngü, TALK, SPIBRR/LSPCLK hızı, saat kutbu/fazı. Hat: `on_frame` (karakter başına, spi_frame/spi_link) |
 | `dt/soc/c2000/control.hpp` | `ControlUnits` (M6): yukarıdakilerin hepsi bir arada ve aralarındaki bağlar: veri yolu çerçeveleri, ePWM SOC ve CPU timer TINT -> ADC, ePWM sync zinciri, CMPSS -> ePWM X-BAR -> digital compare, giriş X-BAR -> TZ1-3, pin mux (ePWM çıkışları pinleri sürer, eQEP girişleri pinlerden), kesmeler. Cihaz tek bir zamanlı nesne olarak ekler |
+
+I2C ve SPI (M8): F2837xD (I2CA-B, SPIA-C) ve F2838x (I2CA-B, SPIA-D) aynı blokları kullanır
+(C2000Ware hw_i2c.h / hw_spi.h aynı; F2838x'te ek BYTESENT ve EMDR.FCM). Çerçeve tabanları I2CA 0x7300,
+I2CB 0x7340 (0x40), SPIA 0x6100 + 0x10 x n; kesmeler I2Cx 8.1/8.2, 8.3/8.4, SPIA 6.1/6.2, SPIB 6.3/6.4,
+SPIC 6.9/6.10, SPID 6.11/6.12. Cihaz yalnız ekler ve hattı bağlar:
+
+```cpp
+i2c_[0] = std::make_unique<c2000::I2c>('A', /*f2838x*/ true);
+i2c_[0]->on_int1 = [this] { pie_.raise(8, 1); };  i2c_[0]->on_int2 = [this] { pie_.raise(8, 2); };
+i2c_[0]->on_bus = [this](c2000::I2cXfer& x) { ...hedef ACK / veri verir... };
+add_frame(0x7300, 0x40, i2c_[0].get());  add_timed(i2c_[0].get());
+// saat: i2c set_sysclk_hz(SYSCLK), spi set_lspclk_hz(LSPCLK); reset_hw(): reset()
+```
+
+Örnekler: `soc/f28379d/src/device.cpp`, `soc/f28388d/cpu1/src/cpu1.cpp` (CPUSEL6/7 ile CPU2'ye verme).
 
 Çipe özgü kalanlar çip klasöründedir: bellek haritası ve çevre birimi çerçeve listesi, saat ağacı
 (F28379D: IMULT/FMULT PLL; F28388D'de farklı), CPUSYS, boot pinleri, MEMCFG RAM başlatma, flash
@@ -66,6 +83,7 @@ gpio_.on_pin = ...pin_changed(pin)...;  gpio_.on_input = ...;  gpio_.on_ctrl_wri
 cmake -S library/soc/c2000_common -B build/c2000_common && cmake --build build/c2000_common -j
 build/c2000_common/test_c2000_common
 build/c2000_common/test_c2000_control
+build/c2000_common/test_c2000_i2c_spi
 # TI driverlib uyum testi: cmake -S ... -DDT_C2000WARE_DIR=<c2000ware-core-sdk>
 ```
 
@@ -84,6 +102,19 @@ ayarlarından elle hesaplandı.
 f2838x `epwm`, `adc`, `eqep`, `cmpss`, `xbar` sürücüleri değiştirilmeden ev sahibi için derlenir ve
 modellerle çalışır (`soc/f28388d/common/tests` ara katmanı); adımlar C2000Ware örneklerini izler
 (epwm_ex2, dead band + sync, adc_ex2, eqep_ex2, cmpss_ex1). driverlib ASSERT sayısı 0.
+
+`tests/test_i2c_spi.cpp` (125 kontrol, M8): CPU'suz tezgâhta register yazarak: I2C reset değerleri ve
+SCL hızı (d = 7/6/5), TMP100 tipi okuma (işaretçi yazma STOP'suz, ARDY, tekrarlı START, 2 bayt, son
+bayta NACK, DRR okunmadan ikinci baytın beklemesi ve STOP'un gecikmesi; fazların zamanı µs'si µs'sine),
+adres NACK'i ve ISRC sırası (NACK, ARDY, SCD), TX FIFO ile 3 bayt yazma ve FIFO kesmesi, TX boşalınca
+SCL tutma, FIFO'lu dijital geri döngü, IRS reset, tekrar kipi; SPI 8 bit karakter, BUFFULL, INT_FLAG,
+OVERRUN, kaydırma registerı, mod eşlemesi, 16 bit, TALK = 0, FIFO + TXDLY zamanlaması, RX FIFO kesmesi
+ve taşması, iç geri döngü. Beklenen değerler register ayarlarından elle hesaplandı.
+
+`tests/test_i2c_spi_driverlib.cpp` (35 kontrol, yalnız `-DDT_C2000WARE_DIR` ile): TI f2838x `i2c.c` ve
+`spi.c` değiştirilmeden modellerle: i2c_ex1_loopback (DLB + FIFO), I2C_initController değerleri, TMP100
+tipi okuma ve yazma, NACK'te STOP; spi_ex1/ex2 geri döngü, SPI_setConfig, SPI_pollingNonFIFOTransaction
+ve SPI_pollingFIFOTransaction (12 bit, 20 sözcük) bir hedefe. driverlib ASSERT sayısı 0.
 
 `tests/test_common.cpp` (33 kontrol): küçük bir örnek cihazla bellek tablosu, çerçeve tablosu,
 saklama çerçeveleri, flash kuralları, boot çatısı, zaman döngüsü (CPU timer kesmesi) ve pin

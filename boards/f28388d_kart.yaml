@@ -1,5 +1,5 @@
 # Hakan'ın F28388D kartı - dijital ikiz kart dosyası (plan adımı M7)
-# Durum: TASLAK, çalışır. Taban TI TMDSCNCD28388D controlCARD (Hakan: "TI controlCARD'a benzer,
+# Durum: TASLAK, çalışır. M8 (2026-12-21): TMP100 I2C-A'ya bağlandı (K-12). Taban TI TMDSCNCD28388D controlCARD (Hakan: "TI controlCARD'a benzer,
 # kristal 25 MHz"); parçalar Hakan'ın parça listesinden (16 madde, 2026-12-21). Şema elimizde yok:
 # parçalar arası bağlantılar ve MCU pinleri VARSAYILAN; hepsi boards/f28388d_kart.kesif.md içinde
 # (K-xx) ve oradaki soru listesi cevaplanınca düzeltilecek. Yazan: M7 iş parçacığı, 2026-12-21.
@@ -73,7 +73,7 @@ components:
       in_p_scale: 0.5            # VARSAYILAN | 3.3 V ray / 2: ray 2.48 V altına inince çıkış düşer (K-11)
   - id: temp
     type: tmp100                 # KESIN | LISTE 4 TMP100NA
-    params: { add0: low, add1: low }   # VARSAYILAN | adres 0x48 (K-12). I2C hattı bağlanamıyor: F28388D I2C modeli yok
+    params: { add0: low, add1: low }   # VARSAYILAN | adres 0x48, I2C-A'da (K-12)
 
   # ---- FPGA ve yapılandırma flash'ı (LISTE 2-3, 16) ----------------------------------------------
   - id: fpga
@@ -138,5 +138,8 @@ connections:
   - { from: "mcu.gpio[31]", to: led1.in }
   - { from: "mcu.gpio[34]", to: led2.in }
 
-  # TMP100 (temp): I2C hattı bağlanmadı, F28388D I2C modeli yok (PLAN kapsam). Sıcaklık modelde
-  # çalışır, okuyan yok. I2C modeli gelince: I2C-A -> temp.i2c (K-12).
+  # ---- I2C: TMP100 I2C-A'da, tek hedef olduğu için hatsız doğrudan bağlı (i2c_link I2C6) (K-12) ---
+  # Kartta I2C-A'ya başka parça eklenirse araya i2c_bus girer:
+  #   - { id: i2ca_bus, type: i2c_bus }   ve   mcu.i2c[0] -> i2ca_bus.masters, i2ca_bus.slaves -> temp.i2c
+  - { from: "mcu.i2c[0]", to: temp.i2c }               # VARSAYILAN | I2C-A, controlCARD SDAA/SCLA (K-12)
+  # SPI-A..D (mcu.spi[0..3]) kartta bir parçaya bağlı değil: MT25QL256 FPGA'nın (K-13).

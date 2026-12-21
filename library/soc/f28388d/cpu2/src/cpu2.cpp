@@ -105,8 +105,8 @@ void Cpu2::build_map() {
   add_frame(0x0D00, 0x200, &pie_vectors_, /*notify*/ false);
   stor(0x1000, 0x200, "dma");
   stor(0x1400, 0x80, "cla1");
-  // Peripherals shared by CPUSELx (owner CPU1 after reset): SCI A-D and the control units
-  // (ePWM, eQEP, CMPSS, ADC; M6) are modelled (below); the others keep what is written on CPU2 [A-C2P1].
+  // Peripherals shared by CPUSELx (owner CPU1 after reset): SCI A-D, the control units
+  // (ePWM, eQEP, CMPSS, ADC; M6), I2C A-B and SPI A-D (M8) are modelled (below); the others keep what is written on CPU2 [A-C2P1].
   if (sh_->control) {
     // the control units live in CPU1: CPU2 reaches the ones CPUSEL0/2/11/12 give it
     for (const auto& f : sh_->control->frames()) {
@@ -134,7 +134,21 @@ void Cpu2::build_map() {
   stor(0x5C00, 0x30, "dac");
   stor(0x5E00, 0x100, "sdfm");
   stor(0x6000, 0x80, "mcbsp");
-  stor(0x6100, 0x40, "spi");
+  if (sh_->spi[0]) {
+    // SPI A-D live in CPU1: CPU2 reaches the ones CPUSEL6 gives it (M8)
+    for (unsigned i = 0; i < 4; ++i) {
+      spi_frame_[i] = std::make_unique<OwnedFrame>([this, i] { return sh_->spi[i]; },
+                                                   [this, i] { return sh_->spi_owner(i) == 1; }, "spi");
+      spi_frame_[i]->on_denied = [this, i](bool w) {
+        const std::string name = std::string("SPI-") + char('A' + i);
+        if (report_once("owner_denied:" + name))
+          emit("periph_owner_denied", {{"peripheral", name}, {"owner", "cpu1"}, {"access", w ? "write" : "read"}});
+      };
+      add_frame(0x6100 + 0x10 * i, 0x10, spi_frame_[i].get());
+    }
+  } else {
+    stor(0x6100, 0x40, "spi");
+  }
   stor(0x6340, 0x80, "bgcrc");
   stor(0x6400, 0x20, "pmbus");
   stor(0x6600, 0x800, "fsi");
@@ -156,7 +170,21 @@ void Cpu2::build_map() {
   } else {
     stor(0x7200, 0x40, "sci");
   }
-  stor(0x7300, 0x80, "i2c");
+  if (sh_->i2c[0]) {
+    // I2C A-B live in CPU1: CPU2 reaches the ones CPUSEL7 gives it (M8)
+    for (unsigned i = 0; i < 2; ++i) {
+      i2c_frame_[i] = std::make_unique<OwnedFrame>([this, i] { return sh_->i2c[i]; },
+                                                   [this, i] { return sh_->i2c_owner(i) == 1; }, "i2c");
+      i2c_frame_[i]->on_denied = [this, i](bool w) {
+        const std::string name = std::string("I2C-") + char('A' + i);
+        if (report_once("owner_denied:" + name))
+          emit("periph_owner_denied", {{"peripheral", name}, {"owner", "cpu1"}, {"access", w ? "write" : "read"}});
+      };
+      add_frame(0x7300 + 0x40 * i, 0x40, i2c_frame_[i].get());
+    }
+  } else {
+    stor(0x7300, 0x80, "i2c");
+  }
   stor(0x7900, 0x300, "xbar");
   stor(0x7C00, 0x300, "gpio_ctrl");     // CPU1 only: kept here, no effect [A-CSEL2]
   if (sh_->gpio) {

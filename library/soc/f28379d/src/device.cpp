@@ -61,6 +61,30 @@ Device::Device(DeviceConfig cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std
       if (on_sci_tx) on_sci_tx(i, f);
     };
   }
+  // I2C A-B (PIE 8.1/8.2, 8.3/8.4) and SPI A-C (6.1/6.2, 6.3/6.4, 6.9/6.10), f2837xd hw_ints.h (M8)
+  for (unsigned i = 0; i < 2; ++i) {
+    i2c_[i] = std::make_unique<c2000::I2c>(char('A' + i), /*f2838x*/ false);
+    i2c_[i]->on_int1 = [this, i] { pie_.raise(8, 1 + 2 * i); };
+    i2c_[i]->on_int2 = [this, i] { pie_.raise(8, 2 + 2 * i); };
+    i2c_[i]->on_bus = [this, i](c2000::I2cXfer& x) {
+      if (on_i2c) on_i2c(i, x);
+      else if (x.op == c2000::I2cXfer::Op::Read) x.data = 0xFF;
+      else x.ack = false;
+    };
+    i2c_[i]->on_event = [this, i](const std::string& w, const std::string& d) {
+      if (report_once(w + std::to_string(i) + d)) emit(w, {{"unit", std::string("I2C-") + char('A' + i)}, {"detail", d}});
+    };
+  }
+  static const uint8_t spi_irq[3][2] = {{1, 2}, {3, 4}, {9, 10}};
+  for (unsigned i = 0; i < 3; ++i) {
+    spi_[i] = std::make_unique<c2000::Spi>(char('A' + i));
+    spi_[i]->on_rx_irq = [this, i] { pie_.raise(6, spi_irq[i][0]); };
+    spi_[i]->on_tx_irq = [this, i] { pie_.raise(6, spi_irq[i][1]); };
+    spi_[i]->on_frame = [this, i](c2000::SpiXfer& x) { if (on_spi) on_spi(i, x); };
+    spi_[i]->on_event = [this, i](const std::string& w, const std::string& d) {
+      if (report_once(w + std::to_string(i) + d)) emit(w, {{"unit", std::string("SPI-") + char('A' + i)}, {"detail", d}});
+    };
+  }
   wd_.on_reset_request = [this] { request_reset("watchdog"); };
   wd_.on_interrupt = [this] { pie_.raise(1, 8); };   // WAKEINT = INT1.8
   clk_.on_change = [this] { update_clocks(); };
@@ -96,6 +120,8 @@ Device::Device(DeviceConfig cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std
                                                          sci_[0].get(), sci_[1].get(), sci_[2].get(),
                                                          sci_[3].get(), &wd_})
     add_timed(p);
+  for (auto& m : i2c_) add_timed(m.get());
+  for (auto& m : spi_) add_timed(m.get());
 }
 
 void Device::build_map() {
@@ -113,14 +139,14 @@ void Device::build_map() {
   stor(0x5C00, 0x30, "dac");
   stor(0x5E00, 0x100, "sdfm");
   stor(0x6000, 0x80, "mcbsp");
-  stor(0x6100, 0x30, "spi");
+  for (unsigned i = 0; i < 3; ++i) add_frame(0x6100 + 0x10 * i, 0x10, spi_[i].get());   // SPIA-C (M8)
   stor(0x6200, 0x100, "upp");
   stor(0x6C00, 0x400, "upp_msg_ram");
   add_frame(0x7000, 0x40, &wd_);
   stor(0x7060, 0x10, "nmi");
   stor(0x7070, 0x10, "xint");
   for (unsigned i = 0; i < 4; ++i) add_frame(0x7200 + 0x10 * i, 0x10, sci_[i].get());
-  stor(0x7300, 0x80, "i2c");
+  for (unsigned i = 0; i < 2; ++i) add_frame(0x7300 + 0x40 * i, 0x40, i2c_[i].get());    // I2CA-B (M8)
   stor(0x7920, 0x20, "xbar");
   stor(0x7940, 0x10, "syncsoc");
   stor(0x7980, 0x40, "dmaclasrcsel");
@@ -218,6 +244,8 @@ void Device::reset_hw() {
   pie_.reset();
   for (auto& t : timer_) t->reset();
   for (auto& s : sci_) s->reset();
+  for (auto& m : i2c_) m->reset();
+  for (auto& m : spi_) m->reset();
   wd_.reset();
   gpio_.reset();
   gpio_.set_input(72, cfg_.gpio72);
@@ -252,6 +280,8 @@ void Device::update_clocks() {
   }
   timer_[2]->set_clock_hz(t2 / double(1u << cpusys_.tmr2_prescale()));
   for (auto& sc : sci_) sc->set_lspclk_hz(s.lspclk_hz);
+  for (auto& m : spi_) m->set_lspclk_hz(s.lspclk_hz);
+  for (auto& m : i2c_) m->set_sysclk_hz(s.sysclk_hz);
   wd_.set_intosc1_hz(s.intosc1_hz);
   // EPWMCLK = SYSCLK / (PERCLKDIVSEL.EPWMCLKDIV: 0 /1, 1 /2); TBCLKSYNC = PCLKCR0 bit 18 [A-CU1]
   const double epwmclk = (clk_.get(0x26) & 3) ? s.sysclk_hz / 2 : s.sysclk_hz;

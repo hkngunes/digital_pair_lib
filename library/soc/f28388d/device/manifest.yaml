@@ -13,7 +13,8 @@ description: >
   haritası, boot ROM modeli, yeni PLL + DCC, PIE, timer, SCI A-D, watchdog, GPIO; CPU2: kendi RAM'i,
   flash'ı, PIE, timer, watchdog; CM: harita, boot ROM modeli, NVIC, SysTick, UART0. Kontrol birimleri
   (M6, c2000_common): ePWM1-16, ADCA-D, eQEP1-3, CMPSS1-8, giriş/ePWM X-BAR; CPUSEL0/2/11/12 ile
-  CPU2'ye verilir; pin mux ile GPIO pinlerine çıkar. Çekirdek başına flash klasörü (cpu1/, cpu2/, cm/)
+  CPU2'ye verilir; pin mux ile GPIO pinlerine çıkar. I2CA-B ve SPIA-D (M8, c2000_common):
+  CPUSEL7/CPUSEL6 ile CPU2'ye verilir; kart tarafı i2c_link ve spi_frame portları. Çekirdek başına flash klasörü (cpu1/, cpu2/, cm/)
   ve debug durdurma. Diğer çevre birimleri yazılanı saklar.
 part_numbers: [TMS320F28388D, TMDSCNCD28388D]
 model_level: instruction
@@ -51,6 +52,10 @@ ports:
               doc: "gpio[0..168] kart telleri (dt::common::Net). GPIO çıkışı ya da mux ile çevre birimi (ePWM) sürer, değilse Hi-Z; tel seviyesi giriş olarak okunur (eQEP, input X-BAR, GPIO). Giriş en çok bir quantum geç ulaşır" }
   adcin:    { iface: analog, dir: in, protocol: analog_v, count: 64, doc: "adcin[16 x adc + kanal], volt; ADCA..D" }
   cmpin:    { iface: analog, dir: in, protocol: analog_v, count: 8, doc: "cmpin[n] = CMPSS(n+1) pozitif girişi (HP ve LP), volt" }
+  i2c:      { iface: bus, dir: initiator, protocol: i2c_link, count: 2,
+              doc: "i2c[0..1] = I2C-A/B denetleyicisi (M8). Faz başına bir b_transport (START+adres, yazılan bayt, okunan bayt, STOP; dt/iface/i2c_link.hpp). TMP100.i2c ya da i2c_bus.masters buraya. Bağlı değilse kimse yanıt vermez (NACK, okuma 0xFF). Sahibi CPUSEL7'ye göre CPU1 ya da CPU2" }
+  spi:      { iface: bus, dir: initiator, protocol: spi_frame, word_bits: 16, bit_order: msb_first, count: 4,
+              doc: "spi[0..3] = SPI-A..D denetleyicisi (M8). Karakter başına bir b_transport (SpiFrameExtension + SpiLinkExtension, SP1-SP4); cs_begin/cs_end modülün SPISTE'sini izler. GPIO ile çip seçimi için spi_cs_demux. Bağlı değilse MISO hep 1. Sahibi CPUSEL6'ya göre" }
   ext_reset: { iface: reset, dir: in,
               doc: "XRSn pini, C3 kutbu: true = düşük tutuluyor (TPS3808.rst, reset düğmesi; birden çok kaynak via irq_or). Tutulurken hiçbir çekirdek çalışmaz, zaman akar; bırakılınca CPU1 boot ROM'dan yeniden başlar, CPU2 ve CM CPU1 açana kadar resette (A-XRS1). Bağlı değilse hiç tutulmaz" }
 
@@ -87,7 +92,8 @@ registers:
 events: [power_on, reset, boot, cpu2_reset, cpu2_boot, cm_reset, cm_boot, cm_stopped, gs_owner, periph_owner,
          periph_owner_denied, gpio_csel_denied, ram_write_denied, ipc_write_denied, boot_mode_not_modelled,
          unmodelled_peripheral, eallow_violation, sci_tx, gpio_out, dcc, cpu_exception, cpu_illegal,
-         cpu_unsupported, cpu_bus_error, cpu_stopped, power_on_failed, xrs]
+         cpu_unsupported, cpu_bus_error, cpu_stopped, power_on_failed, xrs, i2c, spi, i2c_not_modelled,
+         spi_not_modelled]
 
 test_hooks:
   - "device().power_on(&report) / run_for(ps) / run_until(pred, ps)   # SystemC'siz cihaz (F28388d)"
@@ -97,14 +103,15 @@ test_hooks:
 
 verification:
   sources: "C2000Ware (github.com/TexasInstruments/c2000ware-core-sdk) f2838x: hw_memmap.h, hw_ipc.h, ipc.c, hw_sysctl.h, sysctl.h/.c, hw_gpio.h, gpio.h/.c, hw_memcfg.h, hw_ints.h, device.c/.h, 2838x_FLASH_lnk_cpu1.cmd/_cpu2.cmd/_cm.cmd; driverlib_cm hw_ipc.h, hw_ints.h, hw_uart.h"
-  verified: "Register ofsetleri/bitleri, kesme hatları ve boot el sıkışmaları C2000Ware ile; TI'nin derlenmiş SysCtl_setClock, SysCtl_setAuxClock, IPC_sendCommand, IPC_readCommand kodu ve driverlib_cm ipc.c/uart.c/interrupt.c testte değiştirilmeden çalışır. Testler: device 355 kontrol + SystemC testi, M6 30 + SystemC 15 (motor + enkoder), c2000_common kontrol birimleri 72 + TI driverlib epwm/adc/eqep/cmpss/xbar 41, cpu1 306, c28x_dual 373, cpu1_cm 352, cm 116"
+  verified: "Register ofsetleri/bitleri, kesme hatları ve boot el sıkışmaları C2000Ware ile; TI'nin derlenmiş SysCtl_setClock, SysCtl_setAuxClock, IPC_sendCommand, IPC_readCommand kodu ve driverlib_cm ipc.c/uart.c/interrupt.c testte değiştirilmeden çalışır. Testler: device 355 kontrol + SystemC testi, M6 30 + SystemC 15 (motor + enkoder), c2000_common kontrol birimleri 72 + TI driverlib epwm/adc/eqep/cmpss/xbar 41, c2000_common I2C/SPI 125 + TI driverlib i2c/spi 35, kart testi i2c_spi 12 (TMP100 + MT25QL256), cpu1 306, c28x_dual 373, cpu1_cm 352, cm 116"
   not_verified: "TRM (SPRUII0) okunamadı: CPUSELx/GPxCSEL'de sahibi olmayanın erişimi, boot ROM ayrıntıları, IPC reset davranışı ve diğer varsayımlar (DOGRULAMA_NOTLARI.md)"
-  not_modelled: "CPU2-CM IPC, CLA, DMA, HRPWM ve kontrol birimlerinin README'de sayılan parçaları, eCAP, SDFM, DAC, SPI, I2C, CAN, MCAN, Ethernet, EtherCAT, USB, EMIF (bağlanmaz); öteki CPUSELx birimleri ve PCLKCR saat kapıları; Flash API (F021), DCSM"
-  tests: "tests/test_device.cpp (355), tests/test_sc.cpp, tests/test_m6.cpp (30), tests/test_sc_m6.cpp (15); kart: library/sim/tests/test_board_f28388d.cpp"
+  not_modelled: "CPU2-CM IPC, CLA, DMA, HRPWM ve kontrol birimlerinin README'de sayılan parçaları, eCAP, SDFM, DAC, CAN, MCAN, Ethernet, EtherCAT, USB, EMIF (bağlanmaz); öteki CPUSELx birimleri ve PCLKCR saat kapıları; Flash API (F021), DCSM"
+  tests: "tests/test_device.cpp (355), tests/test_sc.cpp, tests/test_m6.cpp (30), tests/test_sc_m6.cpp (15); I2C/SPI: ../../c2000_common/tests/test_i2c_spi.cpp, test_i2c_spi_driverlib.cpp; kart: library/sim/tests/test_board_f28388d.cpp (i2c_spi senaryosu, tests/fw_m8.py)"
 
 example: |
   - id: mcu
     type: ti_f28388d
     params: { flash_dir: flash, xtal_hz: 25000000 }
   # bağlantılar: mcu.sci_tx[0] -> usb_uart.rx_frame, usb_uart.tx_frame -> mcu.sci_rx[0],
+  #              mcu.i2c[0] -> tsens.i2c (TMP100), mcu.spi[0] -> spimux.spi_in,
   #              mcu.uart0_tx -> term_cm.rx_frame

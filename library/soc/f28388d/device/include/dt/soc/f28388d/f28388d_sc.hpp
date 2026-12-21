@@ -20,6 +20,14 @@
 //                          TPS3808's rst, a reset button). While held no core runs and time passes;
 //                          on release CPU1 goes through the boot ROM again, CPU2 and the CM stay
 //                          in reset until CPU1 boots them (M7). Unbound: never held
+//   i2c[0..1]              I2C A/B controller on the I2C bus (i2c_link, dt/iface/i2c_link.hpp, M8):
+//                          one b_transport per phase (START + address, byte written, byte read,
+//                          STOP) at the end of the phase, delay = how far the device is ahead.
+//                          A TMP100's i2c (or an i2c_bus's masters) binds here. Unbound: nobody
+//                          answers (NACK, reads 0xFF). Owned by CPU1 or CPU2 (CPUSEL7)
+//   spi[0..3]              SPI A..D controller (spi_frame + SpiLinkExtension, SP1-SP4, M8): one
+//                          b_transport per character; SpiLinkExtension cs_begin/cs_end follow
+//                          the module's SPISTE. Unbound: MISO reads all ones. Owner by CPUSEL6
 //   events                 device events go to dt::obs::Hub with source "<name>.cpu1",
 //                          "<name>.cpu2", "<name>.cm" (and ".cpu1_c28x", ".cpu2_c28x", ".cm_m4",
 //                          ".cm_uart0" for the cores and the UART)
@@ -59,6 +67,8 @@ class F28388D : public sc_core::sc_module {
   sc_core::sc_vector<dt::common::AnalogInPort> adcin{"adcin", 64};
   sc_core::sc_vector<dt::common::AnalogInPort> cmpin{"cmpin", 8};
   dt::common::SignalInPort ext_reset{"ext_reset"};
+  sc_core::sc_vector<tlm_utils::simple_initiator_socket_optional<F28388D>> i2c{"i2c", 2};   // M8
+  sc_core::sc_vector<tlm_utils::simple_initiator_socket_optional<F28388D>> spi{"spi", 4};
 
   F28388D(sc_core::sc_module_name name, const F28388dConfig& cfg,
           const sc_core::sc_time& quantum = sc_core::sc_time(10, sc_core::SC_US));
@@ -80,6 +90,9 @@ class F28388D : public sc_core::sc_module {
   void sci_rx_b_transport(int id, tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);
   void uart0_rx_b_transport(tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);
   void send(tlm_utils::simple_initiator_socket_optional<F28388D>& s, const dt::serial::SerialFrame& f);
+  void i2c_phase(unsigned i, c2000::I2cXfer& x);
+  void spi_char(unsigned i, c2000::SpiXfer& x);
+  sc_core::sc_time ahead(uint64_t t_ps) const;   // device time t_ps relative to SystemC time
   sc_core::sc_time offset() const;   // device time ahead of SystemC time
   dt::obs::Publisher& pub(const std::string& source);
 

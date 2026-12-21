@@ -293,7 +293,7 @@ dijital-ikiz/
 │   ├── soc/tm4c123/                 TM4C123 çipinin çevre birimleri: gpio, uart, timer, adc, pwm,
 │   │                                ssi, i2c, can, usb, qei, udma, watchdog, hibernation, sysctl,
 │   │                                memory, package (bacak tablosu)
-│   ├── soc/c2000_common/            C2000 çiplerinin ortak katmanı (F28379D ve F28388D kullanır)
+│   ├── soc/c2000_common/            C2000 çiplerinin ortak katmanı (F28379D ve F28388D kullanır; kontrol birimleri M6, I2C/SPI M8)
 │   ├── soc/f28379d/                 F28379D çipi (ayrı çalıştırıcı, kart simülatörüne henüz bağlı değil)
 │   ├── soc/f28388d/                 F28388D: cpu1, cpu2, cm, shared, c28x_dual (CPU1 + CPU2 ve IPC, M3), cpu1_cm (CPU1 + CM, UART0 ve IPC, M4; ayrı çalıştırıcılar), dcan, mcan, emif birim modelleri; karta bağlı değil
 │   ├── board_parts/                 kart üstü parçalar: led, rgb_led, push_button, reset_button

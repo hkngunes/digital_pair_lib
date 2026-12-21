@@ -156,6 +156,7 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
     if ((o >= 0x06 && o <= 0x09) || (o >= 0x20 && o <= 0x23)) control_->remap_pins();
   };
   set_vector_pie(&pie_);
+  make_i2c_spi();   // M8
 
   build_map();
   init_rom_otp();
@@ -168,11 +169,75 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
                                                          sci_[3].get(), &wd_, dcc_[0].get(), dcc_[1].get(),
                                                          dcc_[2].get()})
     add_timed(p);
+  for (auto& m : i2c_) add_timed(m.get());
+  for (auto& m : spi_) add_timed(m.get());
+}
+
+// I2C A-B and SPI A-D (M8): the modules live here, CPUSEL7 / CPUSEL6 give them to CPU2 (frames
+// and interrupts), the bus outside is on_i2c / on_spi.
+void Cpu1::make_i2c_spi() {
+  auto to_owner = [this](unsigned owner, unsigned g, unsigned b) {
+    auto& r = sh_->pie_raise[owner];
+    if (r) r(g, b);
+  };
+  auto note = [this](const char* unit, char n) {
+    return [this, unit, n](const std::string& what, const std::string& detail) {
+      const std::string name = std::string(unit) + "-" + n;
+      if (report_once(what + ":" + name + ":" + detail)) emit(what, {{"unit", name}, {"detail", detail}});
+    };
+  };
+  for (unsigned i = 0; i < 2; ++i) {
+    i2c_[i] = std::make_unique<c2000::I2c>(char('A' + i), /*f2838x*/ true);
+    c2000::I2c* m = i2c_[i].get();
+    m->on_int1 = [this, i, to_owner] { to_owner(sh_->i2c_owner(i), 8, 1 + 2 * i); };
+    m->on_int2 = [this, i, to_owner] { to_owner(sh_->i2c_owner(i), 8, 2 + 2 * i); };
+    m->on_event = note("I2C", char('A' + i));
+    m->on_bus = [this, i](c2000::I2cXfer& x) {
+      if (on_i2c) on_i2c(i, x);
+      else if (x.op == c2000::I2cXfer::Op::Read) x.data = 0xFF;
+      else x.ack = false;
+      static const char* ops[] = {"start", "write", "read", "stop"};
+      char d[8];
+      std::snprintf(d, sizeof d, "0x%02x", x.op == c2000::I2cXfer::Op::Start ? x.addr : x.data);
+      emit("i2c", {{"i2c", std::string(1, char('A' + i))}, {"op", ops[unsigned(x.op)]},
+                   {x.op == c2000::I2cXfer::Op::Start ? "addr" : "data", d}, {"ack", x.ack ? "1" : "0"}});
+    };
+    sh_->i2c[i] = m;
+    i2c_frame_[i] = std::make_unique<OwnedFrame>([m] { return m; }, [this, i] { return sh_->i2c_owner(i) == 0; }, "i2c");
+    i2c_frame_[i]->on_denied = [this, i](bool w) {
+      const std::string name = std::string("I2C-") + char('A' + i);
+      if (report_once("owner_denied:" + name))
+        emit("periph_owner_denied", {{"peripheral", name}, {"owner", "cpu2"}, {"access", w ? "write" : "read"}});
+    };
+  }
+  static const uint8_t spi_irq[4][2] = {{1, 2}, {3, 4}, {9, 10}, {11, 12}};   // PIE group 6
+  for (unsigned i = 0; i < 4; ++i) {
+    spi_[i] = std::make_unique<c2000::Spi>(char('A' + i));
+    c2000::Spi* m = spi_[i].get();
+    m->on_rx_irq = [this, i, to_owner] { to_owner(sh_->spi_owner(i), 6, spi_irq[i][0]); };
+    m->on_tx_irq = [this, i, to_owner] { to_owner(sh_->spi_owner(i), 6, spi_irq[i][1]); };
+    m->on_event = note("SPI", char('A' + i));
+    m->on_frame = [this, i](c2000::SpiXfer& x) {
+      if (on_spi) on_spi(i, x);
+      char d[16];
+      std::snprintf(d, sizeof d, "0x%04x/0x%04x", x.mosi, x.miso);
+      emit("spi", {{"spi", std::string(1, char('A' + i))}, {"bits", std::to_string(x.bits)}, {"mosi_miso", d}});
+    };
+    sh_->spi[i] = m;
+    spi_frame_[i] = std::make_unique<OwnedFrame>([m] { return m; }, [this, i] { return sh_->spi_owner(i) == 0; }, "spi");
+    spi_frame_[i]->on_denied = [this, i](bool w) {
+      const std::string name = std::string("SPI-") + char('A' + i);
+      if (report_once("owner_denied:" + name))
+        emit("periph_owner_denied", {{"peripheral", name}, {"owner", "cpu2"}, {"access", w ? "write" : "read"}});
+    };
+  }
 }
 
 Cpu1::~Cpu1() {
   // the shared part may outlive this CPU1: it no longer reaches CPU1's SCI, GPIO and PIE
   for (auto& p : sh_->sci) p = nullptr;
+  for (auto& p : sh_->i2c) p = nullptr;
+  for (auto& p : sh_->spi) p = nullptr;
   sh_->gpio = nullptr;
   sh_->pie_raise[0] = nullptr;
   sh_->control = nullptr;
@@ -206,7 +271,7 @@ void Cpu1::build_map() {
   stor(0x5C00, 0x30, "dac");
   stor(0x5E00, 0x100, "sdfm");
   stor(0x6000, 0x80, "mcbsp");
-  stor(0x6100, 0x40, "spi");
+  for (unsigned i = 0; i < 4; ++i) add_frame(0x6100 + 0x10 * i, 0x10, spi_frame_[i].get());   // SPIA-D (M8)
   stor(0x6340, 0x80, "bgcrc");
   stor(0x6400, 0x20, "pmbus");
   stor(0x6600, 0x800, "fsi");
@@ -214,7 +279,7 @@ void Cpu1::build_map() {
   stor(0x7060, 0x10, "nmi");
   stor(0x7070, 0x10, "xint");
   for (unsigned i = 0; i < 4; ++i) add_frame(0x7200 + 0x10 * i, 0x10, sci_frame_[i].get());
-  stor(0x7300, 0x80, "i2c");
+  for (unsigned i = 0; i < 2; ++i) add_frame(0x7300 + 0x40 * i, 0x40, i2c_frame_[i].get());   // I2CA-B (M8)
   stor(0x7920, 0x20, "xbar");
   stor(0x7940, 0x20, "syncsoc");
   stor(0x7960, 0x20, "clbinputxbar");
@@ -340,6 +405,19 @@ bool Cpu1::storage_write_hook(StorageFrame& s, uint32_t off, uint16_t v, bool ea
     }
     return true;
   }
+  if (&s == devcfg_ && off >= 0xE2 && off <= 0xE5) {
+    // CPUSEL6 (SPIA-D in 3:0), CPUSEL7 (I2CA-B in 1:0): 32-bit, EALLOW, bit = 1 -> CPU2 (M8)
+    // (sysctl.h SYSCTL_CPUSEL6_SPI, SYSCTL_CPUSEL7_I2C). DEVCFGLOCK1 not modelled [A-SEL1].
+    const char* name = off <= 0xE3 ? "CPUSEL6" : "CPUSEL7";
+    if (!eallow) { protected_write(name); return true; }
+    s.mem()[off] = v;
+    uint16_t* reg = off <= 0xE3 ? &sh_->cpusel6 : &sh_->cpusel7;
+    if (!(off & 1) && *reg != v) {
+      *reg = v;
+      emit("periph_owner", {{"register", name}, {"value", hex32(v)}});
+    }
+    return true;
+  }
   if (&s == devcfg_ && off >= 0x122 && off <= 0x125) {
     // CPU2RESCTL (32-bit, EALLOW): RESET in bit 0, written only with KEY 0xA5A5 in 31:16
     // (driverlib SysCtl_controlCPU2Reset). RSTSTAT/LPMSTAT: read-only here [A-R3].
@@ -408,6 +486,8 @@ void Cpu1::reset_hw() {
   pie_.reset();
   for (auto& t : timer_) t->reset();
   for (auto& s : sci_) s->reset();
+  for (auto& m : i2c_) m->reset();
+  for (auto& m : spi_) m->reset();
   for (auto& d : dcc_) d->reset();
   wd_.reset();
   gpio_.reset();
@@ -450,6 +530,8 @@ void Cpu1::update_clocks() {
   }
   timer_[2]->set_clock_hz(t2 / double(1u << cpusys_.tmr2_prescale()));
   for (auto& sc : sci_) sc->set_lspclk_hz(s.lspclk_hz);
+  for (auto& m : spi_) m->set_lspclk_hz(s.lspclk_hz);   // SPI from LSPCLK, I2C from SYSCLK (M8)
+  for (auto& m : i2c_) m->set_sysclk_hz(s.sysclk_hz);
   // EPWMCLK = SYSCLK / (CLKCFG PERCLKDIVSEL.EPWMCLKDIV: 0 /1, 1 /2); TBCLKSYNC = PCLKCR0 bit 18 [A-CU1]
   const double epwmclk = (clk_.get(0x26) & 3) ? s.sysclk_hz / 2 : s.sysclk_hz;
   control_->set_clocks(s.sysclk_hz, epwmclk, cpusys_.get(0x23) & 0x4);

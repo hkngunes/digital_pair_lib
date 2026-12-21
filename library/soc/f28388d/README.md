@@ -1,6 +1,6 @@
 # TMS320F28388D çevre birimi modelleri
 
-F28388D çipinin henüz kart simülatörüne bağlanmamış modelleri: çekirdek alt sistemleri (CPU1, CPU2, CM, ara adım birleşimleri ve üçü birlikte `device/`) ve birim modelleri. Kontrol birimleri (ePWM, ADC, eQEP, CMPSS; plan adımı M6) F28379D ile ortak katmandadır (`library/soc/c2000_common`). Her klasör kendi başına
+F28388D çipinin henüz kart simülatörüne bağlanmamış modelleri: çekirdek alt sistemleri (CPU1, CPU2, CM, ara adım birleşimleri ve üçü birlikte `device/`) ve birim modelleri. Kontrol birimleri (ePWM, ADC, eQEP, CMPSS; plan adımı M6) ve I2C/SPI (M8) F28379D ile ortak katmandadır (`library/soc/c2000_common`). Her klasör kendi başına
 derlenir ve test edilir; çip modeli (`soc/f28388d` çalıştırıcısı) yazıldığında bunlar onun çerçeve
 listesine eklenecek. Ortak C2000 katmanı `library/soc/c2000_common` kullanılır.
 
@@ -12,7 +12,7 @@ listesine eklenecek. Ortak C2000 katmanı `library/soc/c2000_common` kullanılı
 | `c28x_dual/` | CPU1 + CPU2 tek zaman çizgisinde (M3), çalıştırıcı `f28388d_dual_run` | 373 kontrol geçiyor; TI'nin IPC koduyla ipc_ex1_basic akışı |
 | `cm/` | CM alt sistemi (M4): Cortex-M4 (FPU'suz, 80 vektör), harita, boot ROM modeli, UART0, CM'in IPC görünümü | 116 kontrol geçiyor |
 | `cpu1_cm/` | CPU1 + CM tek zaman çizgisinde (M4), çalıştırıcı `f28388d_cm_run` | 352 kontrol geçiyor; TI'nin IPC koduyla (iki tarafta) c28x_cm ipc_ex1_basic akışı, UART0 |
-| `device/` | Üç çekirdek birlikte (M5, ilk teslim): CPU1 + CPU2 + CM tek zaman çizgisinde, iki IPC kanalı aynı anda, SCI sahipliği (CPUSEL5), GPIO çekirdek seçimi (GPxCSEL), çekirdek başına debug durdurma; çalıştırıcı `f28388d_run`, SystemC sarmalayıcı `F28388D`, manifest `ti_f28388d` | 355 kontrol + SystemC testi geçiyor; üç çekirdek seri hatlarından rapor verir, IPC zaman aşımı. M6: kontrol birimleri (ePWM1-16, ADCA-D, eQEP1-3, CMPSS1-8, X-BAR'lar; `c2000_common`), CPUSEL0/2/11/12 ile CPU2'ye verme, SystemC'de GPIO/analog bacaklar: `test_m6` 30 kontrol, `test_sc_m6` 15 kontrol (motor + enkoder parçası) |
+| `device/` | Üç çekirdek birlikte (M5, ilk teslim): CPU1 + CPU2 + CM tek zaman çizgisinde, iki IPC kanalı aynı anda, SCI sahipliği (CPUSEL5), GPIO çekirdek seçimi (GPxCSEL), çekirdek başına debug durdurma; çalıştırıcı `f28388d_run`, SystemC sarmalayıcı `F28388D`, manifest `ti_f28388d` | 355 kontrol + SystemC testi geçiyor; üç çekirdek seri hatlarından rapor verir, IPC zaman aşımı. M6: kontrol birimleri (ePWM1-16, ADCA-D, eQEP1-3, CMPSS1-8, X-BAR'lar; `c2000_common`), CPUSEL0/2/11/12 ile CPU2'ye verme, SystemC'de GPIO/analog bacaklar: `test_m6` 30 kontrol, `test_sc_m6` 15 kontrol (motor + enkoder parçası). M8: I2CA-B ve SPIA-D (CPUSEL7/CPUSEL6), SystemC `i2c[0..1]` ve `spi[0..3]` portları; kart testi `i2c_spi` (TMP100 + MT25QL256, `tests/fw_m8.py`) 12 kontrol |
 | `common/` | Bayt çevre birimi arabirimi (`BytePeripheral`, `BytePeripheralFrame`) ve driverlib test ara katmanı | Birim modellerinin ortak parçası |
 | `dcan/` | CAN-A, CAN-B (Bosch D_CAN, klasik CAN) | 14 birim testi + 8 TI driverlib senaryosu geçiyor |
 | `mcan/` | MCAN-A (Bosch M_CAN + TI MCANSS, CAN FD) | 16 birim testi + 5 TI driverlib senaryosu geçiyor |

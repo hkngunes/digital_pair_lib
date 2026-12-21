@@ -31,6 +31,8 @@
 #include <vector>
 
 #include "dt/soc/c2000/control.hpp"
+#include "dt/soc/c2000/i2c.hpp"
+#include "dt/soc/c2000/spi.hpp"
 #include "dt/soc/c2000/device_base.hpp"
 #include "dt/soc/c2000/gpio.hpp"
 #include "dt/soc/f28379d/loader.hpp"
@@ -95,6 +97,12 @@ class Device : public c2000::DeviceBase {
   // Control peripherals (M6 of the F28388D plan, shared layer): ePWM1-12, ADCA-D, eQEP1-3,
   // CMPSS1-8, input and ePWM X-BAR.
   c2000::ControlUnits& control() { return *control_; }
+  // I2C A-B and SPI A-C (M8 of the F28388D plan, shared layer). Bus outside: on_i2c (one call
+  // per phase, the target answers in place; unset: nobody on the bus), on_spi (per character).
+  c2000::I2c& i2c(unsigned i) { return *i2c_[i]; }   // 0..1 = A..B
+  c2000::Spi& spi(unsigned i) { return *spi_[i]; }   // 0..2 = A..C
+  std::function<void(unsigned i2c, c2000::I2cXfer&)> on_i2c;
+  std::function<void(unsigned spi, c2000::SpiXfer&)> on_spi;
 
   // External connections.
   // The level the device drives on a GPIO pin changed (GPIO latch or a peripheral such as an
@@ -137,6 +145,8 @@ class Device : public c2000::DeviceBase {
   StorageFrame* ipc_ = nullptr;
   uint16_t pump_low_ = 0;
   std::unique_ptr<c2000::ControlUnits> control_;
+  std::unique_ptr<c2000::I2c> i2c_[2];
+  std::unique_ptr<c2000::Spi> spi_[3];
 };
 
 }  // namespace dt::soc::f28379d
