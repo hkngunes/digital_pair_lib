@@ -11,6 +11,7 @@
 #include "dt/common/bus_router.hpp"
 #include "dt/cpu/cortex_m4f/cortex_m4f_sc.hpp"
 #include "dt/i2c/i2c_bus.hpp"
+#include "dt/interfaces/rs485/rs485_sc.hpp"
 #include "dt/i2c/i2c_mem_slave.hpp"
 #include "dt/logic/glue_logic/glue_sc.hpp"
 #include "dt/can/can_bus.hpp"
@@ -420,6 +421,21 @@ Register r_glue("glue_logic", [](Board& b, Component& c, const Params& p) {
   q.core.tpd_s = p.d("tpd_s"); q.core.ten_s = p.d("ten_s"); q.core.tdis_s = p.d("tdis_s");
   q.core.vcc_min_v = p.d("vcc_min_v"); q.core.vcca_v = p.d("vcca_v"); q.core.vccb_v = p.d("vccb_v");
   own(b, c, new g::GlueLogic(c.id.c_str(), q));
+});
+
+Register r_rs485("rs485_transceiver", [](Board& b, Component& c, const Params& p) {
+  namespace x = dt::interfaces::rs485;
+  x::Params q;
+  if (!x::parse_part(p.s("part"), q.core.part))
+    throw SimError(p.who() + ".params.part: LTC2855, ADM2682E or ADM2491E (ordering suffix allowed)");
+  q.level = p.s("level");
+  q.core.de = p.b("de"); q.core.re_n = p.b("re_n"); q.core.te = p.b("te");
+  q.core.bus_side_powered = p.b("bus_side_powered");
+  q.core.external_termination = p.b("external_termination");
+  q.core.failsafe_bias = p.b("failsafe_bias");
+  q.core.prop_delays = p.b("prop_delays");
+  q.core.indeterminate_high = p.s("indeterminate_level") == "high";
+  own(b, c, new x::Rs485Transceiver(c.id.c_str(), q));
 });
 
 }  // namespace

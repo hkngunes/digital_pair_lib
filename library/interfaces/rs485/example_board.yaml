@@ -1,0 +1,22 @@
+# Örnek: iki düğümlü 2 telli RS-485 hattı. Kendi başına doğrulanabilsin diye iki uç da seri uç
+# (icdi_vcp, sanal COM portu); gerçek kartta bir uç UART modelidir (ör. tm4c123_uart'ın
+# tx_frame/rx_frame portları) ve DE bir GPIO pad'inden gelir (ör. "gpiob.pad[2]").
+#
+# İç LLM için: şemada LTC2855 / ADM2682E / ADM2491E görürsen type: rs485_transceiver ve part
+# yaz (manifest.yaml başındaki kurala bak).
+board: { name: rs485_ornek, description: "İki düğümlü RS-485 hattı örneği" }
+components:
+  - { id: pc, type: icdi_vcp, params: { mode: test, baud: 115200 } }
+  - { id: cihaz, type: icdi_vcp, params: { mode: test, baud: 115200 } }
+  - id: x_ana
+    type: rs485_transceiver
+    params: { part: LTC2855HDE, de: true, te: true }          # DE sabit açık (yalnız bu konuşursa); hat ucu: TE ile sonlandırma
+  - id: x_uc
+    type: rs485_transceiver
+    params: { part: ADM2682EBRIZ, external_termination: true, failsafe_bias: true }   # 120 Ω + kutuplama kartta
+connections:
+  - { from: pc.tx_frame, to: x_ana.di_frame }
+  - { from: x_ana.ro_frame, to: pc.rx_frame }
+  - { from: cihaz.tx_frame, to: x_uc.di_frame }
+  - { from: x_uc.ro_frame, to: cihaz.rx_frame }
+  - { from: x_ana.yz, to: [x_ana.ab, x_uc.ab, x_uc.yz] }    # A/B ve Y/Z tek tel: 2 telli (yarım çift yönlü) hat

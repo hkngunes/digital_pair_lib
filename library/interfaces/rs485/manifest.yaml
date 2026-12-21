@@ -1,0 +1,114 @@
+# library/interfaces/rs485/manifest.yaml
+# "source" alanları: DS-1 = LTC2854/LTC2855 veri sayfası, DS-2 = ADM2682E/ADM2687E veri sayfası Rev. D,
+# DS-3 = ADM2491E veri sayfası (tablo numaraları köşeli parantezde); V-n = model varsayımı
+# (VERI_SAYFASI_NOTLARI.md); MODEL = modelin kendi özelliği.
+#
+# KART DOSYASINI YAZAN MODEL İÇİN (iç LLM) PARÇA SEÇME KURALI:
+#   Şemada bu parçalardan biri varsa type: rs485_transceiver yaz ve part'a parça adını yaz:
+#     LTC2855... (ör. LTC2855HDE, LTC2855IDE#PBF)  -> part: LTC2855
+#     ADM2682E... (ör. ADM2682EBRIZ)              -> part: ADM2682E
+#     ADM2491E... (ör. ADM2491EBRWZ)              -> part: ADM2491E
+#   Harfle biten ek (paket, sıcaklık, makara) önemsizdir; part'a tam numarayı da yazabilirsin.
+#   Listede olmayan başka bir RS-485/RS-422 alıcı-vericisi (ör. MAX485, SN65HVD72, ADM2587E) için
+#   sırayla sor ve İLK "evet"te dur:
+#     1. İzoleli mi ve hat tarafına ayrı besleme (VDD2) mi istiyor?  -> part: ADM2491E
+#     2. İzoleli mi (hat tarafı beslemesi kendi içinde)?             -> part: ADM2682E
+#     3. İzolesiz                                                    -> part: LTC2855
+#   Bu durumda satıra MUTLAKA "# yaklaşık: <gerçek parça> yerine <part>" yaz, güven seviyesini CIKARIM yap
+#   ve onay sorusu aç (kart-kesif-rehberi.md Adım 10a ile aynı kural).
+#   Emin değilsen (RS-485 mi, değil mi) bileşen ekleme, "# TODO: <parça>" yaz.
+name: rs485_transceiver
+kind: board_part
+description: >
+  Ortak RS-485/RS-422 alıcı-verici modeli, üç parça varyantıyla: Analog Devices (Linear) LTC2855
+  (tam çift yönlü, 20 Mbps, TE pinli 120 Ω sonlandırma, düşük güç kapatma), ADM2682E (izoleli,
+  isoPower, yarım/tam çift yönlü, 16 Mbps) ve ADM2491E (izoleli, ayrı VDD2 beslemeli, yarım/tam çift
+  yönlü, 16 Mbps). Yazılımın gördüğü davranışı modeller: DE/RE ile yön kontrolü ve gecikmeleri,
+  yarım çift yönde kendi gönderdiğinin yankısı, DE son karakter bitmeden bırakılınca kesilen bitler,
+  aynı anda iki sürücü (çakışma), hat boşta iken alıcı çıkışı (fail-safe kuralları parçaya göre),
+  LTC2855'in kapatmadan uyanma süresi, ADM2491E'de VDD2 yokken davranış. Analog ayrıntı (gerilim
+  seviyeleri, yansıma, kısa devre akımı) yoktur. UART'a çerçeve seviyesinde (uart_frame) ya da
+  sinyal seviyesinde (DI/RO pinleri) bağlanır; RS-485 hattı bir tel (net) olarak bütün düğümleri
+  birleştirir.
+part_numbers: [LTC2855HDE, LTC2855, ADM2682EBRIZ, ADM2682E, ADM2491EBRWZ, ADM2491E]
+model_level: behavioral
+implementation:
+  cpp_class: dt::interfaces::rs485::Rs485Transceiver   # include/dt/interfaces/rs485/rs485_sc.hpp
+  core_class: dt::interfaces::rs485::Core              # SystemC'siz çekirdek
+  header: dt/interfaces/rs485/rs485_sc.hpp
+  cmake_target: dt_rs485_sc
+
+params:
+  part:                 { type: string, default: LTC2855, source: MODEL,
+                          enum: [LTC2855, LTC2855HDE, ADM2682E, ADM2682EBRIZ, ADM2491E, ADM2491EBRWZ],
+                          doc: "Parça. Taban adı ya da karttaki tam numara; ikisi aynı varyantı seçer" }
+  level:                { type: string, enum: [auto, frame, signal], default: auto, source: MODEL,
+                          doc: "Veri yolu: frame = di_frame/ro_frame (UART tx_frame/rx_frame), signal = di/ro pinleri. auto: di bağlıysa signal, değilse frame. Bir hattaki bütün düğümler aynı seviyede olmalı [V-7]" }
+  de:                   { type: boolean, default: false, source: MODEL,
+                          doc: "de pini bağlı değilken DE seviyesi (karta sabit bağlıysa: VCC = true)" }
+  re_n:                 { type: boolean, default: false, source: MODEL,
+                          doc: "re_n pini bağlı değilken RE seviyesi (false = alıcı açık; karta GND'ye bağlı RE böyle)" }
+  te:                   { type: boolean, default: false, source: DS-1,
+                          doc: "Yalnız LTC2855: te pini bağlı değilken TE seviyesi. true = A-B arasına 120 Ω bağlı [DS-1 doğruluk tablosu]" }
+  external_termination: { type: boolean, default: false, source: MODEL,
+                          doc: "Bu düğümde kartta harici 120 Ω sonlandırma direnci var (sonlandırma sayısı ve ADM2491E boşta hat kuralı için)" }
+  failsafe_bias:        { type: boolean, default: false, source: V-6,
+                          doc: "Bu düğümde kartta fail-safe kutuplama dirençleri var (A'ya pull-up, B'ye pull-down): boştaki hat 1 okunur" }
+  bus_side_powered:     { type: boolean, default: true, source: DS-3,
+                          doc: "Yalnız ADM2491E: VDD2 (hat tarafı besleme) var. false: Y/Z yüksek empedans, RE düşükse RxD 1 [DS-3 Tablo 10, 11]. bus_power portu bağlıysa o geçerli" }
+  prop_delays:          { type: boolean, default: true, source: DS,
+                          doc: "Sinyal seviyesinde DI->Y/Z ve A/B->RO yayılım gecikmeleri (tipik değerler, 10..94 ns) uygulanır [V-4]" }
+  indeterminate_level:  { type: string, enum: [low, high], default: low, source: V-8,
+                          doc: "Veri sayfası çıkışı 'belirsiz' dediğinde (çakışma; ADM2491E'de sonlandırılmış ama kutuplanmamış boş hat) RO'nun gösterdiği seviye. low: UART bozuk karakter/break görür" }
+
+ports:
+  di_frame:  { iface: bus, dir: target, protocol: uart_frame,
+               doc: "Çerçeve seviyesi DI: UART'ın tx_frame'i. Her karakter DE açıksa hatta gider; DE karakter ortasında kapanırsa kalan bitler 1 okunur (uart_frame U1..U4)" }
+  ro_frame:  { iface: bus, dir: initiator, protocol: uart_frame,
+               doc: "Çerçeve seviyesi RO: UART'ın rx_frame'ine. Alıcı açıkken hattaki her karakter (yarım çift yönde kendi yankısı dahil)" }
+  di:        { iface: net, dir: in,  doc: "DI / TxD pini, sinyal seviyesi. UART tx'i ya da GPIO pad teli" }
+  ro:        { iface: net, dir: out, doc: "RO / RxD pini. Alıcı açıkken sürülür, kapalıyken HiZ (MCU pull-up'ı ya da endpoint pull-up'ı 1 tutar). UART rx'ine ya da pad teline" }
+  de:        { iface: net, dir: in,  doc: "DE pini, 1 = sürücü açık. Genelde bir GPIO pad teli. DE ve RE birbirine bağlıysa ikisini aynı tele bağla" }
+  re_n:      { iface: net, dir: in,  doc: "RE pini (aktif düşük), 0 = alıcı açık" }
+  te:        { iface: net, dir: in,  doc: "Yalnız LTC2855: TE pini, 1 = 120 Ω sonlandırma (100 µs sonra). Diğer parçalarda yok sayılır" }
+  ab:        { iface: net, dir: in,  doc: "Alıcı girişleri A/B, tek tel: 1 = A-B pozitif. RS-485 hattının teline bağlanır" }
+  yz:        { iface: net, dir: out, doc: "Sürücü çıkışları Y/Z, tek tel. Yarım çift yön (2 telli hat): yz ve ab aynı tele. Tam çift yön (4 telli): ana düğümün yz'si uçların ab'sine, uçların yz'si ana düğümün ab'sine" }
+  bus_power: { iface: signal, dir: in, doc: "Yalnız ADM2491E: VDD2 var (true). Bağlı değilse bus_side_powered" }
+
+events:
+  - config             # Info: part, level=frame|signal, duplex=half|full|partial, isolated
+  - de_early_release   # Warn: DE karakter bitmeden kapandı; data, on_line (hattaki hali)
+  - de_late            # Warn: başlangıç biti gönderilirken sürücü kapalıydı, karakter hatta çıkmadı; cause=driver_off|no_bus_power
+  - collision          # Warn: iki sürücünün karakterleri hatta çakıştı (alıcıda çerçeve hatası)
+  - overspeed          # Warn: bit hızı parçanın azamisini aşıyor (bps, max_bps)
+  - rx_indeterminate   # Warn: alıcı çıkışı belirsiz (line=conflict|idle_terminated)
+  - termination        # Info: bu düğümün sonlandırması açıldı/kapandı
+  - termination_count  # Warn: bir hatta 2'den çok sonlandırma
+  - bus_power          # Info/Warn: ADM2491E VDD2 geldi/gitti
+  - no_line            # Warn: yz bağlı değil, karakter gidecek yer yok
+  - pin                # Debug: de/re_n/te değişti, effective_s, from_shutdown
+  - rx_disabled        # Debug: karakter geldi ama alıcı kapalıydı
+  - tx_byte            # Trace
+  - rx_byte            # Trace: data, echo
+  - line_drive         # Trace
+
+test_hooks:
+  - "set_de(v), set_re_n(v), set_te(v), set_bus_power(on)   # pin bağlı değilken ya da bağlıyken ezmek için"
+  - "driver_on(), receiver_on(), ro_state(), half_duplex(), terminations_on_line()"
+  - "core().tx_count(), rx_count(), collisions(), truncated(), dropped_tx(), in_shutdown_at(t)"
+  - "set_event_sink(fn)"
+
+verification:
+  tests: "23 çekirdek testi; SystemC senaryosu (üç parça tek hatta istek/yanıt/yankı, DE erken bırakma, çakışma, LTC2855 kapatmadan uyanmada ilk baytın kaybı, ADM2491E VDD2 yok, tam çift yön, sinyal seviyesi, sonlandırılmış boş hat, 3 sonlandırma uyarısı); TM4C123 UART modeliyle senaryo (TXFE'de DE bırakan yazılım son karakteri kaybeder, BUSY bekleyen kaybetmez)"
+  sources: "VERI_SAYFASI_NOTLARI.md"
+
+example: |
+  components:
+    - id: rs485
+      type: rs485_transceiver
+      params: { part: ADM2682EBRIZ }        # LTC2855HDE / ADM2491EBRWZ da olur
+  connections:
+    - { from: uart1.tx_frame, to: rs485.di_frame }
+    - { from: rs485.ro_frame, to: uart1.rx_frame }
+    - { from: "gpiob.pad[2]", to: [rs485.de, rs485.re_n] }   # DE ve RE birlikte: 1 = gönder
+    - { from: rs485.yz, to: [rs485.ab, uc.ab, uc.yz] }       # 2 telli hat: hepsi tek tel

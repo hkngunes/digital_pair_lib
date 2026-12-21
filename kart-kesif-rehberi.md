@@ -590,9 +590,9 @@ Her birim için bir alt adım aç ve aşağıdaki tabloyu doldur:
 | 74LCX244 | 8 x tampon, 2 OE (1OE: kanal 0-3, 2OE: kanal 4-7) | `glue_logic` | `{ part: 74lcx244 }` | var |
 | SN74LVC2T45 | 2 bit seviye çevirici, DIR pini, OE yok | `glue_logic` | `{ part: sn74lvc2t45, vccb_v: <B beslemesi> }` | var |
 | FXL4T245 | 4 bit seviye çevirici, OE ve T/R pini | `glue_logic` | `{ part: fxl4t245, vccb_v: <B beslemesi> }` | var |
-| LTC2855 | RS-485 transceiver | RS-485 ortak modeli | sürüm ön ayarı | planlanan |
-| ADM2682E | RS-485 transceiver (yalıtımlı) | RS-485 ortak modeli | sürüm ön ayarı | planlanan |
-| ADM2491E | RS-485 transceiver (yalıtımlı) | RS-485 ortak modeli | sürüm ön ayarı | planlanan |
+| LTC2855 | RS-485 alıcı-verici, tam çift yönlü, TE pinli sonlandırma | `rs485_transceiver` | `{ part: LTC2855 }`; TE 1'e bağlıysa `te: true` | var |
+| ADM2682E | RS-485 alıcı-verici (yalıtımlı, isoPower) | `rs485_transceiver` | `{ part: ADM2682E }` | var |
+| ADM2491E | RS-485 alıcı-verici (yalıtımlı, ayrı VDD2) | `rs485_transceiver` | `{ part: ADM2491E }` | var |
 | TLV3011 | karşılaştırıcı, iç 1.242 V referans, açık akaçlı çıkış | `comparator` | varsayılanlar bu parça; eşik bölücüsünü `in_p_scale` / `in_n_scale` ve `ref_to` ile yaz | var |
 | TPS2420 | hot-swap denetleyicisi (EN, PG, FLT) | `hot_swap` | varsayılanlar bu parça; `vin_v`, `ifault_a`, `imax_a`, `ct_nf`, `fault_mode` şematikten | var |
 | XO32 (ör. XO32025UITA) | kristal osilatör, saat kaynağı | `oscillator` | `{ freq_hz: <frekans> }` (parça numarasında yok, şematikten ya da sor) | var |
@@ -608,6 +608,19 @@ Pin eşlemesi (`glue_logic`):
 | SN74LVC2T45: A1, A2 / B1, B2 / DIR | `a[0]`, `a[1]` / `b[0]`, `b[1]` / `dir` |
 | FXL4T245: A0..A3 / B0..B3 / OE / T/R | `a[0..3]` / `b[0..3]` / `oe[0]` / `dir` |
 | VCC ya da VCCA / VCCB | `vcca` / `vccb` (bağlamazsan `vcca_v` / `vccb_v` parametresi) |
+
+Pin eşlemesi (`rs485_transceiver`):
+
+| Parça pini | Port |
+|---|---|
+| DI / TxD | UART kullanıyorsa `di_frame` (UART `tx_frame`'den); pinden sürülüyorsa `di` |
+| RO / RxD | `ro_frame` (UART `rx_frame`'e) ya da `ro` |
+| DE / RE (RE aktif düşük) | `de` / `re_n`. İkisi aynı GPIO'daysa `to: [u.de, u.re_n]`. Sabit bağlıysa port bağlama: `de: true` (VCC), `re_n: false` (GND) |
+| TE (yalnız LTC2855) | `te` ya da `te: true` |
+| A, B / Y, Z | `ab` / `yz`. 2 telli hat: bütün düğümlerin `ab` ve `yz`'si tek tel. 4 telli: ana düğümün `yz`'si uçların `ab`'sine, uçların `yz`'si ana düğümün `ab`'sine |
+| Kartta 120 Ω direnç / kutuplama dirençleri | `external_termination: true` / `failsafe_bias: true` |
+
+Tabloda olmayan bir RS-485 alıcı-vericisi için (ör. MAX485, SN65HVD72, ADM2587E): yalıtımlı ve hat tarafına ayrı besleme istiyorsa `part: ADM2491E`, yalıtımlı ve beslemesi kendi içindeyse `part: ADM2682E`, yalıtımsızsa `part: LTC2855`. Güven seviyesi `CIKARIM`, satıra `# yaklaşık: <gerçek parça>` ekle ve Hakan'a onay sorusu aç. Ayrıntılar: `library/interfaces/rs485/README.md`.
 
 **Tablo B — Benzer parça kuralları (`glue_logic`, `part: custom`)**
 

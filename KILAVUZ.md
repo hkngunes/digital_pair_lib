@@ -294,6 +294,7 @@ dijital-ikiz/
 │   ├── soc/f28388d/                 F28388D çevre birimleri: dcan, mcan, emif (birim modelleri, karta bağlı değil)
 │   ├── board_parts/                 kart üstü parçalar: led, rgb_led, push_button, reset_button
 │   ├── sensors/                     sensörler: as5048a, quadrature_encoder
+│   ├── interfaces/rs485/            ortak RS-485 alıcı-verici (LTC2855, ADM2682E, ADM2491E; type: rs485_transceiver)
 │   ├── fpga/                        FPGA konteyneri, MAX 10, Cyclone V, EMIF köprüsü (henüz kart dosyasında kullanılmıyor)
 │   ├── sim/                         dt_board_sim (kart dosyasını okuyup çalıştıran program)
 │   └── monitor/                     canlı izleme: emülatör tarafı + dt_monitor.py + web sayfaları
@@ -503,6 +504,7 @@ yazılabilir; diğerleri kendi klasöründe kendi testleri ve (bazılarında) ke
 | İşlemci | `cortex_m4f` | Evet |
 | TM4C123 çipi | `tm4c123_memory`, `tm4c123_sysctl`, `tm4c123_gpio_port`, `tm4c123_uart`, `tm4c123_gptm`, `tm4c123_watchdog`, `tm4c123_adc`, `tm4c123_ssi`, `tm4c123_i2c`, `tm4c123_pwm`, `tm4c123_qei`, `tm4c123_udma`, `tm4c123_hibernation`, `tm4c123_can`, `tm4c123_usb` | Evet |
 | Kart parçaları | `led`, `rgb_led`, `push_button`, `reset_button`, `icdi_vcp`, `usb_host` | Evet |
+| Arayüz | `rs485_transceiver` (LTC2855, ADM2682E, ADM2491E tek modelde; parça eşleme kuralı `library/interfaces/rs485/manifest.yaml` başında) | Evet |
 | Yardımcılar | `bus_router`, `can_bus`, `i2c_bus`, `i2c_mem_slave`, `spi_cs_demux`, `quadrature_encoder` | Evet |
 | C2000 | `cpu/c28x`, `soc/c2000_common` (ortak katman), `soc/f28379d` | Hayır: kendi çalıştırıcısı var (`f28379d_run`) |
 | FPGA | `fpga/container`, `fpga/devices/max10`, `fpga/devices/cyclone5`, `fpga/bridges/emif16` | Hayır: kendi testleri var |
