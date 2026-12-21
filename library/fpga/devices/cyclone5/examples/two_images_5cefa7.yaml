@@ -1,0 +1,35 @@
+# "Aynı FPGA, farklı işler": iki proje imajı. Hangisinin çalışacağını flash'taki bitstream söyler
+# (başlıktaki image alanı). C2000 SPI ile flash'a yeni bitstream yazar, nCONFIG'i darbeler, FPGA diğer
+# imajla açılır. Flash iki usta arasında cyclone5_as_flash_share ile paylaşılır.
+#   cv5_bitstream make --device 5CEA7 --image 0 --compressed -o io_kart.bin
+#   cv5_bitstream make --device 5CEA7 --image 1 --compressed -o fft_kart.bin
+board: { name: cyclone5_iki_imaj }
+components:
+  - id: mcu
+    type: ti_f28388d
+  - id: cfg_flash
+    type: micron_mt25ql256
+  - id: as_share
+    type: cyclone5_as_flash_share
+  - id: fpga
+    type: intel_cyclone5_5cea7
+    params: { part: 5CEFA7U19I7N, msel: 0x12, as_width: 4, as_dclk_hz: 100000000, irq_count: 2, addr_space: 0x40000 }
+    images:
+      - name: io_kart
+        blocks:
+          - { id: regs,  type: ip_regbank,     base: 0x00000, irq: 0, params: { id_value: 0x1001 } }
+          - { id: uart0, type: ip_avalon_uart, base: 0x00100, irq: 1 }
+        pins:
+          - { pin: PIN_AA1, block: uart0, signal: txd }
+          - { pin: PIN_AA2, block: uart0, signal: rxd }
+      - name: fft_kart
+        blocks:
+          - { id: regs, type: ip_regbank, base: 0x00000, irq: 0, params: { id_value: 0x2002 } }
+          - { id: fft0, type: ip_fft, base: 0x10000, params: { points: 4096, res_alm: 12000, res_m10k: 120, res_dsp: 48 } }
+          - { id: buf,  type: ip_scratch_ram, base: 0x20000, params: { size_bytes: 131072 } }
+connections:
+  - { from: fpga.as_spi, to: as_share.fpga }
+  - { from: fpga.as_active, to: as_share.fpga_active }
+  - { from: mcu.spia, to: as_share.host }
+  - { from: as_share.flash, to: cfg_flash.spi }
+  - { from: mcu.gpio23, to: fpga.nconfig }

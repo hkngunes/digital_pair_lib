@@ -1,0 +1,13 @@
+# MAX 10 sert blokları (kullanıcı flash'ı, ADC) Cyclone V'de yok: denetleyici reddetmeli; UART'ın
+# olmayan bir sinyaline pin atanmış (ctest cyclone5_check_max10_blocks_on_5cefa7).
+board: { name: cyclone5_yanlis_bloklar }
+components:
+  - id: fpga
+    type: intel_cyclone5_5cea7
+    params: { part: 5CEFA7U19I7N, msel: 0x12 }
+    blocks:
+      - { id: ufm,   type: ip_max10_onchip_flash, base: 0x8000 }
+      - { id: adc,   type: ip_max10_adc_sequencer, base: 0x0300 }
+      - { id: uart0, type: ip_avalon_uart, base: 0x0100 }
+    pins:
+      - { pin: PIN_A1, block: uart0, signal: cts }

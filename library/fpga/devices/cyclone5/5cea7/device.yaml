@@ -1,0 +1,31 @@
+# Intel (Altera) Cyclone V E 5CEA7 aygıt verisi (5CEBA7 / 5CEFA7). Tek kaynak: C++ kaydı tools/gen_device.py ile
+# bundan üretilir. Şema: ../device.schema.json. Kaynak kodları ../CYCLONE5_NOTLARI.md:
+# OV = Cyclone V Device Overview (cv_51001), CFG = Configuration chapter (cv_52007), JTAG = JTAG chapter (cv_52009),
+# C-n = doğrulanmamış varsayım.
+device: 5CEA7
+family: cyclone5
+variant: E
+les: 149500          # OV "149.5K LE"
+alms: 56480          # OV
+registers: 225920    # OV (ALM başına 4)
+m10k_blocks: 686     # OV 6,860 Kb / 10 Kb
+m10k_kbits: 6860     # OV
+mlab_kbits: 836      # OV (modelde kullanılmaz)
+dsp_blocks: 156      # OV variable precision DSP
+mult18: 312          # OV (DSP başına 2 adet 18x18)
+plls: 7              # OV fractional PLL
+pll_outputs: 9       # C-6: fPLL başına C0..C8
+gpio_max: 480        # OV
+hmc: 2               # OV hard memory controller (yalnız F seçeneğinde, modelde kullanılmaz)
+idcode: 0x02B130DD   # C-1: JTAG IDCODE (bellekten; Quartus/BSDL ile doğrulanmadı)
+config_bits: 56040064   # C-2: sıkıştırılmamış .rbf boyu (bit)
+options: [B, F]      # OV: B = sert IP yok, F = en çok 2 HMC
+grades:              # OV sıra kodu: sıcaklık -> hız sınıfları (C-3: hangi kombinasyonların satıldığı)
+  C: [6, 7, 8]
+  I: [7]
+  A: [7]
+packages:            # OV paket planı; U19 GPIO C-4
+  U19: { gpio: 240, pins: 484 }
+  F23: { gpio: 240, pins: 484 }
+  F27: { gpio: 336, pins: 672 }
+  F31: { gpio: 480, pins: 896 }

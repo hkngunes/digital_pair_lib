@@ -9,3 +9,5 @@ add_subdirectory(container ${CMAKE_BINARY_DIR}/container)
 add_subdirectory(bridges/emif16 ${CMAKE_BINARY_DIR}/emif16)
 # Intel MAX 10 family + devices (10M16 ...); see devices/max10/README.md
 add_subdirectory(devices/max10 ${CMAKE_BINARY_DIR}/max10)
+# Intel Cyclone V family + devices (5CEA7 ...); see devices/cyclone5/README.md
+add_subdirectory(devices/cyclone5 ${CMAKE_BINARY_DIR}/cyclone5)

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dt/fpga/cyclone5/device.schema.json",
+  "title": "Intel (Altera) Cyclone V device data (<device>/device.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["device", "family", "variant", "les", "alms", "m10k_blocks", "dsp_blocks", "mult18", "plls",
+               "gpio_max", "idcode", "config_bits", "options", "grades", "packages"],
+  "properties": {
+    "device": { "type": "string", "pattern": "^5C[A-Z]{1,2}A[0-9]$", "description": "5CEA7: family 5C, variant E, member A7" },
+    "family": { "const": "cyclone5" },
+    "variant": { "enum": ["E", "GX", "GT", "SE", "SX", "ST"] },
+    "les": { "type": "integer", "minimum": 1 },
+    "alms": { "type": "integer", "minimum": 1 },
+    "registers": { "type": "integer", "minimum": 0 },
+    "m10k_blocks": { "type": "integer", "minimum": 0 },
+    "m10k_kbits": { "type": "integer", "minimum": 0 },
+    "mlab_kbits": { "type": "integer", "minimum": 0 },
+    "dsp_blocks": { "type": "integer", "minimum": 0 },
+    "mult18": { "type": "integer", "minimum": 0 },
+    "plls": { "type": "integer", "minimum": 0 },
+    "pll_outputs": { "type": "integer", "minimum": 1 },
+    "gpio_max": { "type": "integer", "minimum": 1 },
+    "hmc": { "type": "integer", "minimum": 0 },
+    "idcode": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "config_bits": { "type": "integer", "minimum": 1, "description": "uncompressed .rbf size in bits" },
+    "options": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z]$" }, "minItems": 1 },
+    "grades": { "type": "object", "minProperties": 1,
+                "additionalProperties": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 9 } } },
+    "packages": {
+      "type": "object", "minProperties": 1,
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["gpio"],
+        "properties": { "gpio": { "type": "integer", "minimum": 1 }, "pins": { "type": "integer" },
+                        "plls": { "type": "integer", "minimum": 0 } }
+      }
+    }
+  }
+}

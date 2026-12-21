@@ -1,0 +1,31 @@
+# library/fpga/devices/cyclone5/as_flash_share/manifest.yaml - FPGA AS portu ile bir konak SPI'sinin aynı seri
+# konfigürasyon flash'ını paylaşması. Şema: library/common/manifest.schema.json.
+name: cyclone5_as_flash_share
+kind: interconnect
+description: >
+  Kartta FPGA'nın AS pinleri ve konak SPI portu (ör. FPGA imajını güncelleyen C2000) aynı flash'a gider; FPGA kullanıcı
+  modunda AS pinlerini yüksek empedansa alır. Bu parça iki çerçeve seviyesi SPI ustasını tek flash'a bağlar. FPGA flash'ı
+  okurken (fpga_active yüksek) konağın çerçevesi iletilmez, MISO hep 1 okunur ve as_bus_conflict uyarısı çıkar
+  (gerçek kartta yapılandırma bozulurdu). Çerçeveler değiştirilmeden geçer.
+model_level: behavioral
+implementation:
+  cpp_class: dt::fpga::cyclone5::AsFlashShare
+  header: dt/fpga/cyclone5/as_flash_share.hpp
+  cmake_target: dt_fpga_cyclone5
+params: {}
+ports:
+  fpga:        { iface: bus, dir: target, protocol: spi_frame, optional: false, doc: "Cyclone5Fpga.as_spi" }
+  host:        { iface: bus, dir: target, protocol: spi_frame, doc: "Konak SPI ustası (ya da CS demux çıkışı)" }
+  flash:       { iface: bus, dir: initiator, protocol: spi_frame, optional: false, doc: "Flash modelinin SPI hedefi (ör. MT25QL256)" }
+  fpga_active: { iface: signal, dir: in, doc: "Cyclone5Fpga.as_active. Bağlı değilse çakışma denetimi yok" }
+events:
+  - as_bus_conflict   # Warn: FPGA flash'ı okurken konak çerçevesi
+test_hooks:
+  - "fpga_frames(), host_frames(), conflicts()"
+verification:
+  sources: "MODEL (kart tasarımı)"
+  tests: "tests/test_cv5_sc.cpp"
+example: |
+  - { id: as_share, type: cyclone5_as_flash_share }
+  # connections: fpga.as_spi -> as_share.fpga, fpga.as_active -> as_share.fpga_active,
+  #              mcu.spia -> as_share.host, as_share.flash -> cfg_flash.spi

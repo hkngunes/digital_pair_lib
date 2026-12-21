@@ -1,0 +1,14 @@
+# Bilerek sığmayan yapılandırma: denetleyici reddetmeli (ctest cyclone5_check_oversized_5cefa7).
+# Altı büyük FFT (proje bloğu, kaynak tahmini res_* ile) 5CEA7'nin ALM ve DSP sınırını aşar.
+board: { name: cyclone5_tasma_ornegi }
+components:
+  - id: fpga
+    type: intel_cyclone5_5cea7
+    params: { part: 5CEFA7U19I7N, addr_space: 0x100000 }
+    blocks:
+      - { id: fft0, type: ip_fft, base: 0x00000, params: { res_alm: 12000, res_m10k: 120, res_dsp: 48 } }
+      - { id: fft1, type: ip_fft, base: 0x10000, params: { res_alm: 12000, res_m10k: 120, res_dsp: 48 } }
+      - { id: fft2, type: ip_fft, base: 0x20000, params: { res_alm: 12000, res_m10k: 120, res_dsp: 48 } }
+      - { id: fft3, type: ip_fft, base: 0x30000, params: { res_alm: 12000, res_m10k: 120, res_dsp: 48 } }
+      - { id: fft4, type: ip_fft, base: 0x40000, params: { res_alm: 12000, res_m10k: 120, res_dsp: 48 } }
+      - { id: fft5, type: ip_fft, base: 0x50000, params: { res_alm: 12000, res_m10k: 120, res_dsp: 48 } }

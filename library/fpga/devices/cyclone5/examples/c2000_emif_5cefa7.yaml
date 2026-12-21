@@ -1,0 +1,52 @@
+# Örnek kart parçası: C2000 EMIF -> Intel Cyclone V E 5CEFA7U19I7N (16 bit EMIF köprüsü), yapılandırma
+# seri flash'tan (AS x4). FPGA'da: register bankası, Intel UART çekirdeği, 8 LED'lik PIO, 64 KiB blok RAM.
+# Kumaş saati: 50 MHz osilatör -> fractional PLL -> 100 MHz.
+# Denetim:  python3 tools/check_cyclone5_config.py --checker build/cyclone5/cv5_check examples/c2000_emif_5cefa7.yaml
+# Pin adları (PIN_xx) örnektir; paket bacak listesine göre doğrulanmaz (CYCLONE5_NOTLARI.md C-12).
+board:
+  name: c2000_cyclone5_ornek
+components:
+  - id: mcu
+    type: ti_f28388d            # C2000 modeli ayrı görevde; EMIF köprüsü library/fpga/bridges/emif16
+  - id: osc50
+    type: oscillator
+    params: { frequency_hz: 50000000 }
+  - id: cfg_flash
+    type: micron_mt25ql256      # seri konfigürasyon flash'ı (ayrı görev); içerik: cv5_bitstream make ... -o fpga.bin
+  - id: fpga
+    type: intel_cyclone5_5cea7
+    params:
+      part: 5CEFA7U19I7N        # 5CEA7, F seçeneği (2 HMC), UBGA 484 (U19), endüstriyel, hız 7, kurşunsuz
+      msel: 0x12                # AS x1/x4, hızlı POR
+      as_width: 4
+      as_dclk_hz: 12500000
+      clock_hz: 50000000
+      fabric_clock: pll1.c0
+      irq_count: 2
+      addr_space: 0x20000
+    plls:
+      - { id: pll1, out_hz: [100000000] }
+    blocks:
+      - { id: regs,  type: ip_regbank,     base: 0x00000, irq: 0, params: { id_value: 0xC5A7 } }
+      - { id: uart0, type: ip_avalon_uart, base: 0x00100, irq: 1, params: { baud: 115200 } }
+      - { id: leds,  type: ip_avalon_pio,  base: 0x00200, params: { width: 8, direction: output } }
+      - { id: ram,   type: ip_scratch_ram, base: 0x10000, params: { size_bytes: 65536 } }
+    pins:
+      - { pin: PIN_AA1, block: uart0, signal: txd }
+      - { pin: PIN_AA2, block: uart0, signal: rxd }
+      - { pin: PIN_B1, block: leds, signal: d0 }
+      - { pin: PIN_B2, block: leds, signal: d1 }
+      - { pin: PIN_B3, block: leds, signal: d2 }
+      - { pin: PIN_B4, block: leds, signal: d3 }
+      - { pin: PIN_B5, block: leds, signal: d4 }
+      - { pin: PIN_B6, block: leds, signal: d5 }
+      - { pin: PIN_B7, block: leds, signal: d6 }
+      - { pin: PIN_B8, block: leds, signal: d7 }
+connections:
+  - { from: mcu.emif1, to: fpga.bridge, via: emif_bridge, params: { base: 0x100000, width: 16 } }
+  - { from: osc50.out, to: fpga.clk_in }
+  - { from: fpga.as_spi, to: cfg_flash.spi }
+  - { from: fpga.irq0, to: mcu.xint1 }
+  - { from: fpga.irq1, to: mcu.xint2 }
+  - { from: fpga.conf_done, to: mcu.gpio22 }
+  - { from: mcu.gpio23, to: fpga.nconfig }

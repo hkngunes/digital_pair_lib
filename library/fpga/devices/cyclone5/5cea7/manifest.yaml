@@ -1,0 +1,112 @@
+# library/fpga/devices/cyclone5/5cea7/manifest.yaml - Intel (Altera) Cyclone V E 5CEA7 aygıt modeli (5CEBA7, 5CEFA7).
+# Şema: library/common/manifest.schema.json. Kaynak kodları ../CYCLONE5_NOTLARI.md:
+# OV = Device Overview cv_51001, CFG = Configuration chapter cv_52007, JTAG = JTAG chapter cv_52009,
+# C-n = doğrulanmamış varsayım, MODEL = modelin kendi seçimi.
+name: intel_cyclone5_5cea7
+kind: fpga
+description: >
+  Intel (Altera) Cyclone V E 5CEA7 FPGA (ör. 5CEFA7U19I7N). Genel FPGA konteyneri (fpga_container) üzerine aygıt
+  sınırları ve yazılımın görebildiği davranış: MSEL ile yapılandırma şeması ve POR gecikmesi, seri konfigürasyon
+  flash'ından açılış (Active Serial x1/x4, flash spi_frame çerçeveleriyle okunur), nCONFIG/nSTATUS/CONF_DONE/INIT_DONE
+  pinleri, hata sonrası otomatik yeniden başlama, JTAG TAP (IDCODE, USERCODE, BYPASS, PROGRAM/STARTUP ile JTAG'den
+  yapılandırma, PULSE_NCONFIG, CHECK_STATUS), fractional PLL'den kumaş saati, kullanıcı I/O pinleri (Net).
+  FPGA kapı kapı modellenmez: proje birden çok imaj (blok kümesi) tanımlar, hangisinin çalışacağını yüklenen bitstream
+  seçer; kaynak denetleyicisi (ALM, M10K, DSP, pin, PLL) 5CEA7 sınırını aşan konfigürasyonu reddeder.
+  Aile katmanı library/fpga/devices/cyclone5, aygıt verisi 5cea7/device.yaml.
+part_numbers: [5CEBA7U19C7N, 5CEBA7U19C8N, 5CEBA7U19I7N, 5CEFA7U19C7N, 5CEFA7U19C8N, 5CEFA7U19I7N, 5CEFA7F23C6N,
+               5CEFA7F23C7N, 5CEFA7F23C8N, 5CEFA7F23I7N, 5CEFA7F27C7N, 5CEFA7F27I7N, 5CEFA7F31C7N, 5CEFA7F31I7N]
+model_level: behavioral
+implementation:
+  cpp_class: dt::fpga::cyclone5::Cyclone5Fpga
+  core_class: dt::fpga::cyclone5::check
+  header: dt/fpga/cyclone5/cyclone5_fpga.hpp
+  cmake_target: dt_fpga_cyclone5
+
+params:
+  part:          { type: string, default: 5CEFA7U19I7N, source: OV,
+                   doc: "Sıra kodu: 5C + E + seçenek (B sert IP yok, F en çok 2 HMC) + A7 + paket (U19 F23 F27 F31) + sıcaklık C/I/A + hız (C: 6/7/8, I ve A: 7) + N. U19 = 484 bacak UBGA, 240 kullanıcı I/O (C-4)" }
+  msel:          { type: integer, default: 0x12, min: 0, max: 31, source: "CFG, C-5",
+                   doc: "MSEL[4:0]: 0x12 AS hızlı POR, 0x13 AS standart POR, 0x10/0x11 PS, 0x14/0x18 FPP x8, 0x00/0x04 FPP x16. PS/FPP'de konak veri yolu modellenmedi: yalnız JTAG ile yapılandırılır" }
+  as_width:      { type: integer, default: 4, enum: [1, 4], source: CFG, doc: "AS veri genişliği (Quartus ayarı)" }
+  as_dclk_hz:    { type: number, unit: Hz, default: 12500000, min: 0, max: 100000000, source: C-5, doc: "AS DCLK (iç osilatör)" }
+  as_read:       { type: string, default: fast_read, enum: [fast_read, read], source: "C-18",
+                   doc: "Flash okuma komutu: fast_read 0x0B (8 boş saat), read 0x03; 16 MiB üstünde 0x0C / 0x13 (4 bayt adres)" }
+  auto_restart:  { type: boolean, default: true, source: C-13, doc: "Hatada nSTATUS darbesi sonrası flash'ı yeniden oku" }
+  por_delay_s:   { type: number, unit: s, default: -1, source: CFG, doc: "< 0: MSEL'e göre tablo maksimumu (hızlı 12 ms, standart 300 ms)" }
+  init_time_s:   { type: number, unit: s, default: 0.001, min: 0, source: C-14, doc: "CONF_DONE yükselince INIT_DONE'a kadar başlatma süresi" }
+  error_pulse_s: { type: number, unit: s, default: 0.00001, source: C-13, doc: "Otomatik yeniden başlamadan önce nSTATUS düşük kalma süresi" }
+  clock_hz:      { type: number, unit: Hz, default: 50000000, min: 0, source: MODEL, doc: "clk_in bağlı değilse saat pini frekansı" }
+  fabric_clock:  { type: string, default: clk_in, source: MODEL, doc: "Blokların saati: clk_in ya da <pll id>.c<k>" }
+  irq_count:     { type: integer, default: 4, min: 0, max: 64, source: MODEL, doc: "irq[] çıkış pini sayısı" }
+  addr_space:    { type: integer, default: 0x10000, min: 1, source: MODEL, doc: "Köprüden görünen adres haritası boyu (bayt)" }
+  unmapped:      { type: string, default: error, enum: [error, raz], source: MODEL, doc: "Blok olmayan adres (fpga_container ile aynı)" }
+  unknown_cost:  { type: string, default: error, enum: [error, warn], source: MODEL,
+                   doc: "Kaynak tahmini olmayan blok tipi için: error = reddet (res_alm/res_m10k/res_dsp ver), warn = uyar" }
+  blocks:        { type: array, default: [], source: MODEL,
+                   items: { type: object, required: [id, type, base],
+                            properties: { id: { type: string }, type: { type: string }, base: { type: integer },
+                                          irq: { type: integer }, params: { type: object } } },
+                   doc: "Tek imajlı projede bloklar (fpga_container biçimi). ip_regbank, ip_scratch_ram, ip_avalon_pio, ip_avalon_uart ve res_alm veren proje blokları. ip_max10_* sert blokları reddedilir" }
+  pins:          { type: array, default: [], source: C-12, items: { type: object, required: [pin, block, signal] },
+                   doc: "Kullanıcı I/O pini -> blok sinyali. Toplam sayı paket GPIO'sunu aşamaz (U19: 240). Pin adı bacak listesine göre doğrulanmaz" }
+  images:        { type: array, default: [], source: MODEL,
+                   items: { type: object, properties: { name: { type: string }, blocks: { type: array }, pins: { type: array } } },
+                   doc: "Projenin FPGA tasarımları (1..16). Hangisinin çalışacağını yüklenen bitstream'in image alanı seçer. blocks/pins yerine kullanılır" }
+  plls:          { type: array, default: [], source: "OV, C-7",
+                   items: { type: object, required: [id, out_hz], properties: { id: { type: string }, out_hz: { type: array }, lock_time_s: { type: number } } },
+                   doc: "clk_in'den fractional PLL çıkışları c0..c8 (0 < f <= 550 MHz, referans 5-800 MHz). En çok 7 PLL" }
+
+ports:
+  bridge:     { iface: bus, dir: target, protocol: tlm_lt, optional: false,
+                doc: "CPU tarafı köprü (ör. emif_bridge.fpga). Çalışan imajın adres haritası; kullanıcı modunda değilken GENERIC_ERROR" }
+  irq:        { iface: irq, dir: out, count: 4, doc: "FPGA kesme pinleri irq[i] (I1 seviye), count = irq_count" }
+  clk_in:     { iface: clock, dir: in, unit: Hz, doc: "Kart osilatörü (C1). Bağlı değilse clock_hz" }
+  nconfig:    { iface: signal, dir: in, doc: "nCONFIG pin seviyesi. Düşük: reset; yükselince MSEL şemasıyla yeniden yapılandırma. Bağlı değilse yüksek" }
+  dev_clrn:   { iface: signal, dir: in, doc: "DEV_CLRn pin seviyesi; düşükken kumaş resette" }
+  nstatus:    { iface: signal, dir: out, doc: "nSTATUS: reset ve hata durumunda düşük" }
+  conf_done:  { iface: signal, dir: out, doc: "CONF_DONE: bitstream'in tamamı alınınca yüksek" }
+  init_done:  { iface: signal, dir: out, doc: "INIT_DONE: kullanıcı modunda yüksek" }
+  pll_locked: { iface: signal, dir: out, doc: "fabric_clock PLL'den geliyorsa kilit durumu" }
+  as_active:  { iface: signal, dir: out, doc: "AS veriyolunu sürerken (flash okurken) yüksek; cyclone5_as_flash_share.fpga_active'e bağlanır" }
+  as_spi:     { iface: bus, dir: initiator, protocol: spi_frame,
+                doc: "Seri konfigürasyon flash'ı (AS). Bir çağrı = bir CS düşük dönemi: başlık (64 bayt) ve gövde iki READ çerçevesi. x4 veri x1 düzeninde, sclk_hz etkin hız (C-18). Bağlı değilse silinmiş flash okunur" }
+  jtag:       { iface: bus, dir: target, protocol: jtag_scan,
+                doc: "JTAG TAP, jtag_scan çerçeveleri (TDI veri, TMS uzantıda, TDO yerinde; jtag_scan.hpp). IR 10 bit" }
+  io:         { iface: net, dir: inout, count: 240,
+                doc: "Atanmış kullanıcı I/O pinleri, pin adına göre sıralı (io_index(\"PIN_AA1\")); kart dosyasında fpga.io[PIN_AA1]. Yapılandırma sırasında zayıf pull-up (C-19)" }
+
+events:
+  - config_state      # Info: power_up / reset / configuring / initializing / user_mode / error, source as|jtag, image
+  - config_error      # Warn: neden (silinmiş flash, IDCODE, CRC, imaj yok), kaçıncı hata
+  - as_read           # Info: flash'tan okunan bitstream boyu, imaj, sıkıştırma
+  - jtag_instruction  # Debug: IR güncellendi
+  - jtag_unsupported  # Warn: modellenmemiş komut (BYPASS gibi davranır)
+  - jtag_program      # Info: PROGRAM komutu, JTAG yapılandırması başladı
+  - reconfig_request  # Info: PULSE_NCONFIG ya da blok isteği
+  - pll_lock          # Info: kumaş saati PLL'den geldi
+
+test_hooks:
+  - "cv5_report()   # CheckReport: parça, MSEL, POR, AS okuma süresi, imaj başına ALM/M10K/DSP, pinler"
+  - "state(), source(), loaded() (image, usercode), last_error(), configurations(), failed_configurations()"
+  - "block(id), image(i).block(id), io_index(pin), tap().state(), tap().ir(), fabric_clock_hz()"
+  - "dt::fpga::cyclone5::check(cfg), make_bitstream(...); tools/cv5_check, tools/check_cyclone5_config.py, tools/cv5_bitstream"
+
+verification:
+  sources: "OV kaynak tablosu ve sıra kodu, CFG MSEL tablosu, POR süreleri, AS komutları; JTAG IR uzunluğu ve komut kodları (CYCLONE5_NOTLARI.md)"
+  verified: ["149.5K LE, 56,480 ALM, 686 M10K (6,860 Kb), 156 DSP (312 18x18), 7 PLL, 480 GPIO, 2 HMC",
+             "MSEL AS 10010/10011, PS 10000/10001", "POR hızlı 4-12 ms, standart 100-300 ms", "IR 10 bit, IDCODE 0x006, BYPASS 0x3FF"]
+  assumed: [C-1 .. C-19 (CYCLONE5_NOTLARI.md)]
+  tests: "tests/test_cv5_core.cpp, tests/test_cv5_sc.cpp, ctest cyclone5_check_*, cyclone5_bitstream_tool"
+
+example: |
+  - id: fpga
+    type: intel_cyclone5_5cea7
+    params: { part: 5CEFA7U19I7N, msel: 0x12, as_width: 4, clock_hz: 50000000, fabric_clock: pll1.c0, irq_count: 2 }
+    plls:
+      - { id: pll1, out_hz: [100000000] }
+    blocks:
+      - { id: regs,  type: ip_regbank,     base: 0x0000, irq: 0, params: { id_value: 0xC5A7 } }
+      - { id: uart0, type: ip_avalon_uart, base: 0x0100, irq: 1, params: { baud: 115200 } }
+    pins:
+      - { pin: PIN_AA1, block: uart0, signal: txd }
+      - { pin: PIN_AA2, block: uart0, signal: rxd }

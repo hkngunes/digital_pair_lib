@@ -293,7 +293,7 @@ dijital-ikiz/
 │   ├── soc/f28379d/                 F28379D çipi (ayrı çalıştırıcı, kart simülatörüne henüz bağlı değil)
 │   ├── board_parts/                 kart üstü parçalar: led, rgb_led, push_button, reset_button
 │   ├── sensors/                     sensörler: as5048a, quadrature_encoder
-│   ├── fpga/                        FPGA konteyneri, MAX 10, EMIF köprüsü (henüz kart dosyasında kullanılmıyor)
+│   ├── fpga/                        FPGA konteyneri, MAX 10, Cyclone V, EMIF köprüsü (henüz kart dosyasında kullanılmıyor)
 │   ├── sim/                         dt_board_sim (kart dosyasını okuyup çalıştıran program)
 │   └── monitor/                     canlı izleme: emülatör tarafı + dt_monitor.py + web sayfaları
 │
@@ -504,7 +504,7 @@ yazılabilir; diğerleri kendi klasöründe kendi testleri ve (bazılarında) ke
 | Kart parçaları | `led`, `rgb_led`, `push_button`, `reset_button`, `icdi_vcp`, `usb_host` | Evet |
 | Yardımcılar | `bus_router`, `can_bus`, `i2c_bus`, `i2c_mem_slave`, `spi_cs_demux`, `quadrature_encoder` | Evet |
 | C2000 | `cpu/c28x`, `soc/c2000_common` (ortak katman), `soc/f28379d` | Hayır: kendi çalıştırıcısı var (`f28379d_run`) |
-| FPGA | `fpga/container`, `fpga/devices/max10`, `fpga/bridges/emif16` | Hayır: kendi testleri var |
+| FPGA | `fpga/container`, `fpga/devices/max10`, `fpga/devices/cyclone5`, `fpga/bridges/emif16` | Hayır: kendi testleri var |
 | Sensör | `sensors/as5048a` | Hayır: kendi testleri var |
 
 Hangi birimlerin bağlı olduğunun listesi `library/sim/CMakeLists.txt` dosyasındaki `DT_UNITS`
