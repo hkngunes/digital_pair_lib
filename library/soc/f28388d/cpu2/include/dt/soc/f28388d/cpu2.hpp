@@ -20,8 +20,14 @@
 // With boot = "debugger" CPU2 starts at the image entry point when released, like a debugger
 // "Load Program" on CPU2.
 //
-// Not in this step (README): shared peripherals by CPUSELx (SCI, SPI, ePWM ...: on CPU2 their
-// frames keep what is written), CPU2<->CM IPC, CLA, DMA.
+// Shared with CPU1 since plan step M5 (when CPU1 is built with the same SharedC28x): SCI A-D
+// by CPUSEL5 (CPU2 reaches an SCI only when CPU1 gave it to CPU2; its interrupts then come to
+// CPU2's PIE) and the GPIO data registers by GPxCSEL (CPU2's writes drive the pins selected for
+// CPU2; every core reads the pin levels). The GPIO control registers belong to CPU1: on CPU2
+// they keep what is written [A-CSEL2]. Without CPU1 (tests) these frames keep what is written.
+//
+// Not modelled (README): the other CPUSELx peripherals (SPI, ePWM ...: on CPU2 their frames
+// keep what is written), CPU2<->CM IPC, CLA, DMA.
 #pragma once
 
 #include <cstdint>
@@ -33,6 +39,7 @@
 #include "dt/soc/c2000/device_base.hpp"
 #include "dt/soc/c2000/peripherals.hpp"
 #include "dt/soc/f28388d/ipc.hpp"
+#include "dt/soc/f28388d/owned.hpp"
 #include "dt/soc/f28388d/shared_c28x.hpp"
 
 namespace dt::soc::f28388d {
@@ -47,6 +54,7 @@ struct Cpu2Config : c2000::CommonConfig {
 class Cpu2 : public c2000::DeviceBase {
  public:
   explicit Cpu2(Cpu2Config cfg = {});
+  ~Cpu2() override;
 
   c2000::Pie& pie() { return pie_; }
   c2000::CpuTimer& timer(unsigned i) { return *timer_[i]; }
@@ -89,6 +97,9 @@ class Cpu2 : public c2000::DeviceBase {
   std::unique_ptr<c2000::CpuTimer> timer_[3];
   c2000::Watchdog wd_;
   c2000::StorageFrame* memcfg_ = nullptr;
+  std::unique_ptr<OwnedFrame> sci_frame_[4];          // SCI A-D through CPUSEL5 (M5)
+  std::unique_ptr<CselGpioDataFrame> gpio_data_;      // GPIO data through GPxCSEL (M5)
+  std::unique_ptr<c2000::GpioDataReadFrame> gpio_data_read_;
   double sysclk_hz_ = 10e6;      // INTOSC2 until CPU1 changes the clocks [A-C2C1]
   bool boot_waiting_ = false;
   std::string boot_kind_;

@@ -8,5 +8,6 @@ F28388D'nin ikinci C28x çekirdeği (`dt::soc::f28388d::Cpu2`). Tek başına de�
   sektör düzeni, ayrı içerik), boot ROM, TI OTP.
 - CPU1 ile ortak (`../shared`, `SharedC28x`): GS0-15 (GSxMSEL ile sahiplik), mesaj RAM'leri
   (0x3B000'e yazar, 0x3A000'i okur), IPC registerları 0x5CE00.
-- Kendi çevre birimleri: PIE, CPU timer 0-2, watchdog, MEMCFG; ötekiler yazılanı saklar (M5'te CPUSELx).
+- Kendi çevre birimleri: PIE, CPU timer 0-2, watchdog, MEMCFG. M5'ten beri CPU1 ile ortak: SCI A-D
+  (CPUSEL5 ile sahibi olunca) ve GPIO veri registerları (GPxCSEL ile seçili pinler); ötekiler yazılanı saklar.
 - Boot: CPU1'in yazdığı CPU1TOCPU2IPCBOOTMODE ve IPC bayrağı 0 ile (C2000Ware `Device_bootCPU2`).

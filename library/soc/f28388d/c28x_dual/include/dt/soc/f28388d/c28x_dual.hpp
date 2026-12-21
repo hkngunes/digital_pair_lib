@@ -18,7 +18,7 @@
 //   dev.cpu1().on_sci_tx = ...;
 //   dev.power_on();
 //   dev.run_for(10 * kPsPerMs);
-// M5 adds the CM and turns this into the full F28388D device.
+// All three cores together (M5): soc/f28388d/device (F28388d).
 #pragma once
 
 #include <cstdint>

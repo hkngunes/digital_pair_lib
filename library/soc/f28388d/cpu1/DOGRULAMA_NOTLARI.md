@@ -50,7 +50,7 @@ A-W1) `../../c2000_common/DOGRULAMA_NOTLARI.md` dosyasındadır.
 ## Bilerek eksik (bu adımda)
 - M3'te eklenenler (CPU1<->CPU2 IPC, GS RAM sahipliği, CPU2RESCTL/RSTSTAT) ve varsayımları:
   `../c28x_dual/DOGRULAMA_NOTLARI.md`. CM, CPU1<->CM IPC (0x5CE40 yazılanı saklar) ve çevre birimi
-  sahipliği (CPUSEL): M4-M5.
+  sahipliği: M5'te SCI (CPUSEL5) ve GPxCSEL, `../device/DOGRULAMA_NOTLARI.md`.
 - Çevre birimi saat kapıları (PCLKCR) saklanır ama birimleri durdurmaz (F28379D'deki gibi).
 - Flash durum makinesi (F021 Flash API), DCSM güvenliği, ECC hataları.
 - FPU64 (M2) artık çekirdekte: `Cpu1Config` varsayılanı `fpu64 = true` (C2000Ware f2838x projeleri

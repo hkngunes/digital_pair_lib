@@ -70,6 +70,7 @@ Cpu2::Cpu2(Cpu2Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
     if (n < 4) pie_.raise(1, 13 + n);
   };
   pie_.to_cpu = [this](unsigned n) { cpu().raise_int(n); };
+  sh_->pie_raise[1] = [this](unsigned g, unsigned b) { pie_.raise(g, b); };   // owned SCI (M5)
   timer_[0]->on_interrupt = [this] { pie_.raise(1, 7); };
   timer_[1]->on_interrupt = [this] { cpu().raise_int(13); };
   timer_[2]->on_interrupt = [this] { cpu().raise_int(14); };
@@ -88,6 +89,10 @@ Cpu2::Cpu2(Cpu2Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   set_sysclk_hz(sysclk_hz_);
 }
 
+Cpu2::~Cpu2() {
+  if (sh_) sh_->pie_raise[1] = nullptr;
+}
+
 void Cpu2::build_map() {
   auto stor = [this](uint32_t base, uint32_t size, const char* name) { return add_storage(base, size, name); };
   stor(0x0B00, 0x80, "adc_result");
@@ -98,8 +103,8 @@ void Cpu2::build_map() {
   add_frame(0x0D00, 0x200, &pie_vectors_, /*notify*/ false);
   stor(0x1000, 0x200, "dma");
   stor(0x1400, 0x80, "cla1");
-  // Peripherals shared by CPUSELx (owner CPU1 after reset): on CPU2 they keep what is
-  // written until peripheral ownership is modelled (M5) [A-C2P1].
+  // Peripherals shared by CPUSELx (owner CPU1 after reset): SCI A-D are modelled (below);
+  // the others keep what is written on CPU2 [A-C2P1].
   stor(0x3000, 0x1000, "clb");
   stor(0x4000, 0x1000, "epwm");
   stor(0x5100, 0xC0, "eqep");
@@ -115,13 +120,39 @@ void Cpu2::build_map() {
   add_frame(0x7000, 0x40, &wd_);
   stor(0x7060, 0x10, "nmi");
   stor(0x7070, 0x10, "xint");
-  stor(0x7200, 0x40, "sci");
+  if (sh_->sci[0]) {
+    // SCI A-D live in CPU1: CPU2 reaches the ones CPUSEL5 gives it [A-SEL1, A-SEL2]
+    for (unsigned i = 0; i < 4; ++i) {
+      sci_frame_[i] = std::make_unique<OwnedFrame>([this, i] { return sh_->sci[i]; },
+                                                   [this, i] { return sh_->sci_owner(i) == 1; }, "sci");
+      sci_frame_[i]->on_denied = [this, i](bool w) {
+        const std::string name = std::string("SCI-") + char('A' + i);
+        if (report_once("owner_denied:" + name))
+          emit("periph_owner_denied", {{"peripheral", name}, {"owner", "cpu1"}, {"access", w ? "write" : "read"}});
+      };
+      add_frame(0x7200 + 0x10 * i, 0x10, sci_frame_[i].get());
+    }
+  } else {
+    stor(0x7200, 0x40, "sci");
+  }
   stor(0x7300, 0x80, "i2c");
   stor(0x7400, 0x200, "adc");
   stor(0x7900, 0x300, "xbar");
-  stor(0x7C00, 0x300, "gpio_ctrl");
-  stor(0x7F00, 0x30, "gpio_data");
-  stor(0x7F80, 0x0C, "gpio_data_read");
+  stor(0x7C00, 0x300, "gpio_ctrl");     // CPU1 only: kept here, no effect [A-CSEL2]
+  if (sh_->gpio) {
+    // GPIO in CPU1: CPU2 drives the pins GPxCSEL gives it, reads every pin [A-CSEL1]
+    gpio_data_ = std::make_unique<CselGpioDataFrame>(*sh_->gpio, 2);
+    gpio_data_->on_denied = [this](unsigned pin) {
+      if (report_once("csel_denied:" + std::to_string(pin / 16)))
+        emit("gpio_csel_denied", {{"pins", std::to_string(pin) + "-" + std::to_string(pin + 15)}, {"core", "cpu2"}});
+    };
+    gpio_data_read_ = std::make_unique<c2000::GpioDataReadFrame>(*sh_->gpio);
+    add_frame(0x7F00, 0x30, gpio_data_.get(), false);
+    add_frame(0x7F80, 0x0C, gpio_data_read_.get(), false);
+  } else {
+    stor(0x7F00, 0x30, "gpio_data");
+    stor(0x7F80, 0x0C, "gpio_data_read");
+  }
   stor(0x40000, 0x1000, "usb");
   stor(0x47000, 0x1000, "emif_regs");
   stor(0x48000, 0x4000, "can");

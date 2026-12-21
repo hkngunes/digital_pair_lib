@@ -50,11 +50,11 @@ varsayımları `../cpu1/DOGRULAMA_NOTLARI.md`, ortak olanlar `../../c2000_common
 | A-C2B5 | Boot ROM süresi | Sıfır: CPU2 bırakıldığı anda giriş noktasında; boot ROM'un RAM başlatması ve yığın kullanımı yok | TRM |
 | A-C2C1 | CPU2 saati | CPU1'in SYSCLK'ı; CPU2'nin CLKCFG çerçevesi yalnız yazılanı saklar, TMR2CLKSRCSEL modellenmedi (timer 2 SYSCLK ile) | TRM |
 | A-C2W1 | CPU2 watchdog'u | Yalnız CPU2'yi resetler; boot ROM yeniden BOOTMODE ve bayrak 0 bekler | TRM |
-| A-C2P1 | Paylaşılan çevre birimleri | CPUSELx modellenmedi: CPU2'de SCI, SPI, ePWM ... çerçeveleri yazılanı saklar (M5) | TRM |
+| A-C2P1 | Paylaşılan çevre birimleri | M5'te SCI A-D CPUSEL5 ile (`../device/DOGRULAMA_NOTLARI.md` A-SEL1..4); SPI, ePWM ... CPU2'de yazılanı saklar | TRM |
 | A-T2 | İki çekirdeğin zamanı | Sırayla `sync_ps` dilimleri; bir çekirdeğin yazdığını öteki en geç bir dilim sonra görür. Varsayılan 1 µs | Planın riski |
 
 ## Bilerek eksik
 - CPU2<->CM IPC: çerçeve yalnız yazılanı saklar (CPU2-CM planın dışında). CPU1<->CM IPC M4'te eklendi
   (`../cpu1_cm/DOGRULAMA_NOTLARI.md`).
-- GPIO çekirdek seçimi (GPxCSEL), CPUSELx, DMA/CLA paylaşımı, DCSM bölgeleri, flash pompa semaforunun
+- (M5'te eklendi: GPxCSEL, CPUSEL5/SCI.) Öteki CPUSELx, DMA/CLA paylaşımı, DCSM bölgeleri, flash pompa semaforunun
   flash durum makinesine etkisi.

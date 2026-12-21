@@ -68,7 +68,7 @@ yalnız farklar ve CM'e özgü olanlar var.
 | A-T2 | İki çekirdeğin zamanı | M3 ile aynı: sırayla `sync_ps` dilimleri, varsayılan 1 µs | Planın riski |
 
 ## Bilerek eksik
-- CPU2 ile birlikte çalışma ve CPU2<->CM IPC (0x400FD080 yalnız saklar): M5 / planın dışında.
+- CPU2 ile birlikte çalışma: M5 (`../device`); CPU2<->CM IPC (0x400FD080 yalnız saklar) planın dışında.
 - GPIO çekirdek seçimi (GPxCSEL, UART0 bacakları), CM watchdog'u, CM timer'ları, CM NMI, flash API,
   DCSM, uDMA, PALLOCATE0 (paylaşılan birimlerin CM'e verilmesi).
 - Çekirdek ayarı: `library/cpu/cortex_m4f/src/fpu.cpp`'de FPU'suz çekirdekte FP komutu artık

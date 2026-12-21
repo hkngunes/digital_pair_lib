@@ -3,7 +3,9 @@
 // the CPU1<->CPU2 IPC, the shared GS/message RAMs (SharedC28x) and the CPU2 reset control
 // (CPU2 itself: soc/f28388d/cpu2, both together: soc/f28388d/c28x_dual). M4 adds the CPU1<->CM
 // IPC (0x5CE40), the CPU1<->CM message RAMs and the CM reset control (CMRESCTL); the CM
-// itself: soc/f28388d/cm, CPU1 + CM together: soc/f28388d/cpu1_cm.
+// itself: soc/f28388d/cm, CPU1 + CM together: soc/f28388d/cpu1_cm. M5 adds the owner selection
+// of SCI A-D (DEVCFG CPUSEL5) and of the GPIO pins (GPxCSEL), shared with CPU2 through
+// SharedC28x; all three cores together: soc/f28388d/device.
 //
 // C28x core + F2838x memory map + boot ROM model + flash folder + PIE, CPU timers 0-2,
 // SCI A-D, watchdog, GPIO, the F2838x clock tree (PLL with IMULT/REFDIV/ODIV), DCC0-2 (the
@@ -33,6 +35,7 @@
 #include "dt/soc/f28388d/clocks.hpp"
 #include "dt/soc/f28388d/dcc.hpp"
 #include "dt/soc/f28388d/ipc.hpp"
+#include "dt/soc/f28388d/owned.hpp"
 #include "dt/soc/f28388d/shared_c28x.hpp"
 
 namespace dt::soc::f28388d {
@@ -99,6 +102,7 @@ struct Cpu1Config : c2000::CommonConfig {
 class Cpu1 : public c2000::DeviceBase {
  public:
   explicit Cpu1(Cpu1Config cfg = {});
+  ~Cpu1() override;
 
   Pie& pie() { return pie_; }
   Sci& sci(unsigned i) { return *sci_[i]; }         // 0..3 = A..D
@@ -125,7 +129,8 @@ class Cpu1 : public c2000::DeviceBase {
   std::function<void(bool hold)> on_cm_reset_control;     // CPU1 changed CMRESCTL.RESET
   std::function<void(double cmclk_hz)> on_cmclk;          // CMCLK changed (the CM runs from it)
 
-  std::function<void(unsigned sci, const SciFrame&)> on_sci_tx;   // character sent on SCI A..D
+  // Character sent on SCI A..D (whichever core owns the SCI by CPUSEL5: the pin is the same).
+  std::function<void(unsigned sci, const SciFrame&)> on_sci_tx;
   void sci_receive(unsigned sci, const SciFrame& f);
 
  protected:
@@ -155,7 +160,8 @@ class Cpu1 : public c2000::DeviceBase {
   Watchdog wd_;
   Gpio gpio_;
   c2000::GpioCtrlFrame gpio_ctrl_{gpio_};
-  c2000::GpioDataFrame gpio_data_{gpio_};
+  CselGpioDataFrame gpio_data_{gpio_, 0};   // writes reach the pins GPxCSEL gives CPU1 (M5)
+  std::unique_ptr<OwnedFrame> sci_frame_[4];  // SCI A-D as CPU1 sees them (CPUSEL5, M5)
   c2000::GpioDataReadFrame gpio_data_read_{gpio_};
   StorageFrame* memcfg_ = nullptr;
   StorageFrame* devcfg_ = nullptr;

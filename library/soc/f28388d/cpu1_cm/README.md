@@ -3,8 +3,8 @@
 F28388D planının dördüncü adımı: CM çekirdeği (Cortex-M4, FPU'suz) CPU1 ile aynı zaman çizgisinde
 çalışır, CPU1 onu C2000Ware'deki `Device_bootCM` gibi açar, ikisi IPC ile mesajlaşır, CM UART0'dan
 yazar ve okur. Hakan'ın kararıyla CM'de yalnız UART ve CPU1 ile senkron için IPC var; MCAN,
-Ethernet ve EtherCAT kapsam dışı. Üç çekirdeğin (CPU1, CPU2, CM) birlikte çalıştığı tam F28388D,
-SystemC sarmalayıcı ve manifest M5'te gelir.
+Ethernet ve EtherCAT kapsam dışı. Üç çekirdeğin (CPU1, CPU2, CM) birlikte çalıştığı F28388D M5'te
+`../device` içinde.
 
 | Klasör | İçerik |
 |---|---|
@@ -62,7 +62,7 @@ build/f28388d_cm/f28388d_cm_run kart/flash/cpu1 -t 2 --events --send 'merhaba\r\
 
 ## Bu adımda olmayanlar
 
-- CPU2 ile birlikte (üç çekirdek), CPU2<->CM IPC: M5 (CPU2-CM IPC planın dışında).
+- CPU2 ile birlikte (üç çekirdek): M5, `../device`. CPU2<->CM IPC planın dışında.
 - CM'in GPIO çekirdek seçimi (GPxCSEL) ve UART0 bacakları: hat doğrudan `on_uart_tx` / `uart_receive`.
 - CM watchdog'u, CM CPU timer'ları, flash API'si (flash'a yazma etkisiz), DCSM, CM'in NMI'ı, uDMA.
 - MCAN, Ethernet, EtherCAT, USB, SSI, I2C, AES, GCRC (karar gereği kapsam dışı).

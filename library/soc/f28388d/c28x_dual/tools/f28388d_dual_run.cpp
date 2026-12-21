@@ -6,7 +6,7 @@
 //   f28388d_dual_run <cpu1_flash_dir> [cpu2_flash_dir] [-t seconds] [--sci A|B|C|D|all]
 //                    [--events] [--sync us] [--no-persist] [--xtal hz]
 // Without cpu2_flash_dir, <cpu1_flash_dir>/../cpu2 is used when it exists.
-// Shared peripherals by CPUSELx are not modelled yet (M5): CPU2's SCI writes print nothing.
+// SCI A-D belong to the core CPUSEL5 selects (M5): an SCI CPU2 owns prints like CPU1's.
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>

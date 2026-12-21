@@ -61,17 +61,37 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   timer_[0]->on_interrupt = [this] { pie_.raise(1, 7); };
   timer_[1]->on_interrupt = [this] { cpu().raise_int(13); };
   timer_[2]->on_interrupt = [this] { cpu().raise_int(14); };
+  // SCI A-D: the interrupts go to the PIE of the core that owns the SCI (CPUSEL5) [A-SEL3]
+  sh_->pie_raise[0] = [this](unsigned g, unsigned b) { pie_.raise(g, b); };
   static const uint8_t sci_irq[4][3] = {{9, 1, 2}, {9, 3, 4}, {8, 5, 6}, {8, 7, 8}};
   for (unsigned i = 0; i < 4; ++i) {
-    sci_[i]->on_rx_irq = [this, i] { pie_.raise(sci_irq[i][0], sci_irq[i][1]); };
-    sci_[i]->on_tx_irq = [this, i] { pie_.raise(sci_irq[i][0], sci_irq[i][2]); };
+    auto to_owner = [this](unsigned g, unsigned b, unsigned sci) {
+      auto& r = sh_->pie_raise[sh_->sci_owner(sci)];
+      if (r) r(g, b);
+    };
+    sci_[i]->on_rx_irq = [to_owner, i] { to_owner(sci_irq[i][0], sci_irq[i][1], i); };
+    sci_[i]->on_tx_irq = [to_owner, i] { to_owner(sci_irq[i][0], sci_irq[i][2], i); };
     sci_[i]->on_tx = [this, i](const SciFrame& f) {
       char ch[8];
       std::snprintf(ch, sizeof ch, "0x%02x", f.data);
-      emit("sci_tx", {{"sci", std::string(1, char('A' + i))}, {"data", ch}});
+      emit("sci_tx", {{"sci", std::string(1, char('A' + i))}, {"data", ch},
+                      {"cpu", sh_->sci_owner(i) ? "cpu2" : "cpu1"}});
       if (on_sci_tx) on_sci_tx(i, f);
     };
+    sh_->sci[i] = sci_[i].get();
+    Sci* sp = sci_[i].get();
+    sci_frame_[i] = std::make_unique<OwnedFrame>([sp] { return sp; }, [this, i] { return sh_->sci_owner(i) == 0; }, "sci");
+    sci_frame_[i]->on_denied = [this, i](bool w) {
+      const std::string name = std::string("SCI-") + char('A' + i);
+      if (report_once("owner_denied:" + name))
+        emit("periph_owner_denied", {{"peripheral", name}, {"owner", "cpu2"}, {"access", w ? "write" : "read"}});
+    };
   }
+  sh_->gpio = &gpio_;
+  gpio_data_.on_denied = [this](unsigned pin) {
+    if (report_once("csel_denied:" + std::to_string(pin / 16)))
+      emit("gpio_csel_denied", {{"pins", std::to_string(pin) + "-" + std::to_string(pin + 15)}, {"core", "cpu1"}});
+  };
   // IPC flags 0-3 from CPU2 -> PIE INT1.13-1.16 (INT_CIPC0..3)
   ipc_view_ = std::make_unique<Ipc28View>(sh_->ipc, 0);
   ipc_view_->counts_time = true;
@@ -120,6 +140,13 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
     add_timed(p);
 }
 
+Cpu1::~Cpu1() {
+  // the shared part may outlive this CPU1: it no longer reaches CPU1's SCI, GPIO and PIE
+  for (auto& p : sh_->sci) p = nullptr;
+  sh_->gpio = nullptr;
+  sh_->pie_raise[0] = nullptr;
+}
+
 void Cpu1::build_map() {
   auto stor = [this](uint32_t base, uint32_t size, const char* name) { return add_storage(base, size, name); };
   stor(0x0B00, 0x80, "adc_result");
@@ -145,7 +172,7 @@ void Cpu1::build_map() {
   add_frame(0x7000, 0x40, &wd_);
   stor(0x7060, 0x10, "nmi");
   stor(0x7070, 0x10, "xint");
-  for (unsigned i = 0; i < 4; ++i) add_frame(0x7200 + 0x10 * i, 0x10, sci_[i].get());
+  for (unsigned i = 0; i < 4; ++i) add_frame(0x7200 + 0x10 * i, 0x10, sci_frame_[i].get());
   stor(0x7300, 0x80, "i2c");
   stor(0x7400, 0x200, "adc");
   stor(0x7900, 0x20, "inputxbar");
@@ -249,6 +276,17 @@ bool Cpu1::storage_write_hook(StorageFrame& s, uint32_t off, uint16_t v, bool ea
     if (!eallow) { protected_write("CMRESCTL"); return true; }
     if (off == 0x00) { cmresctl_lo_ = v; return true; }
     if (v == 0xA5A5) set_cm_held(cmresctl_lo_ & 1);
+    return true;
+  }
+  if (&s == devcfg_ && (off == 0xE0 || off == 0xE1)) {
+    // CPUSEL5 (32-bit, EALLOW): SCI A-D owner in bits 3:0 (0 CPU1, 1 CPU2; sysctl.h
+    // SysCtl_selectCPUForPeripheral). DEVCFGLOCK1 not modelled [A-SEL1].
+    if (!eallow) { protected_write("CPUSEL5"); return true; }
+    s.mem()[off] = v;
+    if (off == 0xE0 && sh_->cpusel5 != v) {
+      sh_->cpusel5 = v;
+      emit("periph_owner", {{"register", "CPUSEL5"}, {"value", hex32(v)}, {"sci_cpu2", hex32(v & 0xF)}});
+    }
     return true;
   }
   if (&s == devcfg_ && off >= 0x122 && off <= 0x125) {

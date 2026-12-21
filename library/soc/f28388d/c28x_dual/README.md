@@ -2,7 +2,7 @@
 
 F28388D planının üçüncü adımı: iki C28x çekirdeği aynı zaman çizgisinde çalışır, CPU1 CPU2'yi
 C2000Ware'deki `Device_bootCPU2` gibi açar ve ikisi IPC ile mesajlaşır. CM (Cortex-M4) M4'te,
-üç çekirdeğin birlikte çalıştığı tam F28388D, SystemC sarmalayıcı ve manifest M5'te gelir.
+üç çekirdeğin birlikte çalıştığı F28388D M5'te `../device` içinde.
 
 | Klasör | İçerik |
 |---|---|
@@ -59,13 +59,13 @@ hızlıdır. Testler 10 ns, 1 µs ve 20 µs ile aynı sonucu alır; yalnız biti
 
 ## Bu adımda olmayanlar
 
-- Paylaşılan çevre birimlerinin sahipliği (CPUSELx: SCI, SPI, ePWM ...) ve GPIO'nun çekirdek seçimi
-  (GPxCSEL): CPU2'de bu çerçeveler yalnız yazılanı saklar, CPU2'nin SCI'ı bir şey göndermez (M5).
+- Paylaşılan çevre birimlerinin sahipliği: M5'te SCI A-D (CPUSEL5) ve GPIO çekirdek seçimi (GPxCSEL)
+  eklendi, burada da geçerli (`../device/README.md`); öteki CPUSELx birimleri CPU2'de yazılanı saklar.
 - CPU2<->CM IPC (plan kapsamı dışında); CPU1<->CM IPC ve CM ayrı ara adımda (`../cpu1_cm`, M4),
-  üçü birlikte M5'te.
+  üçü birlikte M5'te (`../device`).
 - IPC bayrağı yanlış çekirdekten erişim hataları, GS RAM erişim ihlali bayrakları/kesmesi,
   MEMCFG kilit/commit, DCSM, CLA ve DMA.
-- Bir çekirdek durunca ötekinin IPC zaman aşımına düşmesi M5 testinde ele alınacak.
+- Bir çekirdek durunca ötekinin IPC zaman aşımına düşmesi M5 testinde (`../device`).
 
 ## Testler
 

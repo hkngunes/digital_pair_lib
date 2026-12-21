@@ -14,13 +14,23 @@
 //   CM->CPU1 message RAM 0x038000 (0x800 words; CM 0x20082000): CM writes, CPU1 reads.
 // Addresses are C28x word addresses (both C28x cores see the same addresses). The CM sees a
 // message RAM word w at byte address base + 2*w (little endian) [A-CMM1].
+//
+// Plan step M5 adds the peripherals the two C28x cores share by owner selection:
+//   SCI A-D:  the objects live in Cpu1 (sci[i]); DEVCFG CPUSEL5 bits 3:0 (written by CPU1)
+//             select the owner, 0 CPU1 / 1 CPU2. Only the owner reaches the registers and
+//             gets the interrupts [A-SEL1..A-SEL3].
+//   GPIO:     the object lives in Cpu1 (gpio); GPxCSEL (CPU1's GPIO control registers) selects
+//             per pin which core's data register writes drive the pin [A-CSEL1..A-CSEL3].
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 #include "dt/soc/c2000/device_base.hpp"
+#include "dt/soc/c2000/gpio.hpp"
 #include "dt/soc/f28388d/ipc.hpp"
+#include "dt/soc/f28388d/owned.hpp"
 
 namespace dt::soc::f28388d {
 
@@ -63,12 +73,22 @@ struct SharedC28x {
   std::vector<uint16_t> cm_to_cpu1;     // message RAM 0x38000 (CM 0x20082000)
   IpcChannel cm_ipc;                    // CPU1 (side 0) <-> CM (side 1)
 
+  // ---- peripherals shared by owner selection (M5)
+  uint16_t cpusel5 = 0;                       // DEVCFG CPUSEL5 bits 15:0 (SCI A-D in 3:0)
+  dt::soc::c2000::Peripheral* sci[4] = {};    // SCI A-D (in Cpu1); null: no CPU1
+  dt::soc::c2000::Gpio* gpio = nullptr;       // GPIO (in Cpu1); null: no CPU1
+  // PIE of CPU1 (0) / CPU2 (1): where an owned peripheral raises its interrupt. Set by each core.
+  std::function<void(unsigned group, unsigned bit)> pie_raise[2];
+  unsigned sci_owner(unsigned i) const { return (cpusel5 >> i) & 1; }   // 0 CPU1, 1 CPU2
+  // GPxCSEL of a pin: 0 CPU1, 1 CPU1.CLA1, 2 CPU2, 3 CPU2.CLA1, 4 CM (f2838x gpio.h GPIO_CoreSelect)
+  unsigned gpio_core(unsigned pin) const { return gpio ? gpio_csel(*gpio, pin) : 0; }
+
   // Owner of the GS block holding word address `a` (0 = CPU1, 1 = CPU2).
   unsigned gs_owner(uint32_t a) const {
     return (gs_msel >> ((a - shared_map::kGs0) / shared_map::kGsSize)) & 1;
   }
   // Device reset (XRS): registers to reset values; RAM contents stay (no RAM init on reset).
-  void reset() { gs_msel = 0; ipc.reset(); cm_ipc.reset(); }
+  void reset() { gs_msel = 0; ipc.reset(); cm_ipc.reset(); cpusel5 = 0; }
 };
 
 }  // namespace dt::soc::f28388d
