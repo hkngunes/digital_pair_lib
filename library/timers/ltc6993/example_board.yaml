@@ -1,0 +1,20 @@
+# Örnek kart parçası: LTC6993-2'nin bekçi köpeği (watchdog) olarak bir kart dosyasında yazılışı.
+# EK-TM4C123GXL üzerinde örnek: yazılım PF2'yi düzenli çevirir, OUT kırmızı LED'i (PF1 değil,
+# ayrı bir LED) sürer. Gerçek kartta OUT genelde bir reset girişine (ör. TPS3808 MR) gider.
+components:
+  - id: wd
+    type: ltc6993
+    params:
+      variant: 2           # LTC6993HS6-2: yükselen kenar, yeniden tetiklenir
+      rset_ohm: 154000     # tMASTER = 3.08 us
+      div_r1_ohm: 1000000  # 1M / 523k -> DIVCODE 5: NDIV 32768, POL 0 -> tOUT = 100.9 ms
+      div_r2_ohm: 523000
+  - id: led_wd
+    type: led
+    params: { active_high: true, color: red }   # yazılım beslerken yanık, zaman aşımında söner
+
+connections:
+  - { from: "gpiof.pad[2]", to: wd.trig }   # TRIG: GPIO teli
+  - { from: wd.out, to: led_wd.in }          # OUT: tel; bool reset girişine de bağlanabilir
+  # İsteğe bağlı: besleme test sisteminden (V). Bağlı değilse t=0'da gelir.
+  # - { from: tb.v3v3, to: wd.vplus }

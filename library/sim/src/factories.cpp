@@ -29,6 +29,7 @@
 #include "dt/soc/tm4c123/uart/uart_sc.hpp"
 #include "dt/soc/tm4c123/watchdog/wdt_sc.hpp"
 #include "dt/spi/spi_cs_demux.hpp"
+#include "dt/timers/ltc6993/ltc6993_sc.hpp"
 #ifdef DT_SIM_HAVE_USB
 #include "dt/soc/tm4c123/usb/usb_sc.hpp"
 #include "dt/usb/usb_host.hpp"
@@ -327,6 +328,19 @@ Register r_tmp100("tmp100", [](Board& b, Component& c, const Params& p) {
   if (pr && pr.IsSequence())
     for (auto pt : pr) q.profile.emplace_back(pt[0].as<double>(), pt[1].as<double>());
   own(b, c, new t::Tmp100(c.id.c_str(), q));
+});
+
+Register r_ltc6993("ltc6993", [](Board& b, Component& c, const Params& p) {
+  namespace l = dt::timers::ltc6993;
+  l::Params q;
+  q.core.variant = static_cast<int>(p.i("variant"));
+  q.core.rset_ohm = p.d("rset_ohm"); q.core.tout_s = p.d("tout_s");
+  q.core.divcode = static_cast<int>(p.i("divcode"));
+  q.core.div_r1_ohm = p.d("div_r1_ohm"); q.core.div_r2_ohm = p.d("div_r2_ohm");
+  q.core.tout_error_pct = p.d("tout_error_pct"); q.core.tpd_s = p.d("tpd_s");
+  q.core.twidth_s = p.d("twidth_s"); q.core.tretrig_s = p.d("tretrig_s");
+  q.core.startup_s = p.d("startup_s"); q.core.powered_at_start = p.b("powered_at_start");
+  own(b, c, new l::Ltc6993(c.id.c_str(), q));
 });
 
 }  // namespace

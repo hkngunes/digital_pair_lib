@@ -1,0 +1,89 @@
+# library/timers/ltc6993/manifest.yaml
+# "source" alanları: DS = Analog Devices (Linear Technology) LTC6993-1/-2/-3/-4 veri sayfası
+# (TimerBlox: Monostable Pulse Generator), Rev. F; L-n = model varsayımı (VERI_SAYFASI_NOTLARI.md);
+# MODEL = modelin kendi özelliği.
+name: ltc6993
+kind: board_part
+description: >
+  LTC6993 TimerBlox tek atışlık darbe üreteci (monostable). TRIG kenarı OUT'ta tOUT süren bir
+  darbe başlatır; tOUT = NDIV x RSET / 50 kOhm x 1 us. -2 sürümü yükselen kenarla tetiklenir ve
+  yeniden tetiklenebilir: kenarlar tOUT'tan sık geldikçe OUT etkin kalır, kenarlar kesilince tOUT
+  sonra boşa döner. Kartta yazılımın GPIO ile beslediği bekçi köpeği (watchdog) zamanlayıcısı
+  olarak kullanılır (varsayılan ayar yaklaşık 100 ms). Açılış süresi, DIV/SET pinleriyle süre ve
+  kutup seçimi, çalışırken direnç değişimi, açık SET direnci ve besleme modellenir.
+part_numbers: [LTC6993HS6-2, LTC6993IS6-2, LTC6993CS6-2]   # TSOT-23-6. -1/-3/-4 sürümleri variant ile
+model_level: behavioral
+implementation:
+  cpp_class: dt::timers::ltc6993::Ltc6993          # include/dt/timers/ltc6993/ltc6993_sc.hpp
+  core_class: dt::timers::ltc6993::Core            # SystemC'siz çekirdek
+  header: dt/timers/ltc6993/ltc6993_sc.hpp
+  cmake_target: dt_ltc6993_sc
+
+params:
+  variant:        { type: integer, enum: [1, 2, 3, 4], default: 2, source: DS,
+                    doc: "Parça son eki. 1: yükselen kenar, yeniden tetiklenmez; 2: yükselen, yeniden tetiklenir; 3: düşen, tetiklenmez; 4: düşen, tetiklenir" }
+  rset_ohm:       { type: number, unit: ohm, default: 154000, source: L-1,
+                    doc: "SET pininden GND'ye direnç. tMASTER = 1 us x RSET / 50k. Önerilen aralık 50k..800k (DS); 2 MOhm üstünde osilatör durur" }
+  tout_s:         { type: number, unit: s, default: 0, min: 0, source: MODEL,
+                    doc: "0'dan büyükse darbe süresi doğrudan bu değer olur (rset_ohm yok sayılır)" }
+  divcode:        { type: integer, default: -1, min: -1, max: 15, source: DS,
+                    doc: "DIVCODE 0..15 (Tablo 1). -1: div_r1_ohm/div_r2_ohm bölücüsünden hesaplanır" }
+  div_r1_ohm:     { type: number, unit: ohm, default: 1000000, min: 0, source: DS,
+                    doc: "V+ -> DIV direnci (0 = kısa devre). 1M/523k = DIVCODE 5: NDIV 32768, POL 0 (Tablo 1)" }
+  div_r2_ohm:     { type: number, unit: ohm, default: 523000, min: 0, source: DS,
+                    doc: "DIV -> GND direnci (0 = kısa devre). Kod = floor(16 x R2/(R1+R2))" }
+  tout_error_pct: { type: number, unit: "%", default: 0, source: MODEL,
+                    doc: "Darbe süresi hatası. DS en çok: NDIV>=512 için ±2.3 %, 8..64 için ±3.4 %, NDIV=1 için ±4.9 %" }
+  tpd_s:          { type: number, unit: s, default: 1.7e-8, min: 0, source: DS,
+                    doc: "TRIG -> OUT gecikmesi: 5.5/3.3/2.25 V'ta 11/17/28 ns" }
+  twidth_s:       { type: number, unit: s, default: 5.0e-9, min: 0, source: DS,
+                    doc: "Tanınan en kısa TRIG darbesi (3.3 V). Daha kısası uyarı verir (L-5)" }
+  tretrig_s:      { type: number, unit: s, default: -1, source: DS,
+                    doc: "-2/-4'te iki tetik arası en kısa süre. -1: NDIV=1 ise 10 ns, değilse 50 ns (3.3 V)" }
+  startup_s:      { type: number, unit: s, default: -1, source: DS,
+                    doc: "Açılış süresi tSTART. -1: 500 x tMASTER (DS tipik). Bu sürede OUT düşük, TRIG yok sayılır" }
+  powered_at_start: { type: boolean, default: true, source: L-2,
+                    doc: "vplus bağlı değilse besleme t=0'da gelir. vplus bağlıysa besleme ondan okunur" }
+
+ports:
+  trig:  { iface: net, dir: in, doc: "TRIG (pin 1). Genelde MCU'nun bir GPIO pini" }
+  out:   { iface: net, dir: out, doc: "OUT (pin 6), CMOS itme-çekme. Açılışta düşük; POL=1'de açılış bitince yüksek" }
+  vplus: { iface: analog, dir: in, unit: V, doc: "Besleme V+ (pin 5). 1.95 V üstü açık (L-10); bağlı değilse powered_at_start" }
+
+events:
+  - startup_done        # Info: divcode, ndiv, pol, tout_s
+  - pulse               # Info: state=start (tout_s) | end (width_s). Bekçi köpeğinde "end" = zaman aşımı
+  - retrigger           # Debug: -2/-4 darbeyi yeniden başlattı
+  - trigger_ignored     # Debug: reason=startup|unpowered|active
+  - retrig_too_fast     # Warn: iki tetik tRETRIG'den yakın
+  - trig_too_short      # Warn: TRIG darbesi tWIDTH'ten kısa
+  - trig_floating       # Warn: TRIG teli boşta ya da çakışmada
+  - divcode_pending     # Debug: DIV değişti, tDIVCODE sonra uygulanacak
+  - divcode_change      # Info
+  - rset_change         # Debug
+  - rset_out_of_range   # Warn: 50k..800k dışı
+  - set_stalled         # Warn: ISET < 500 nA, osilatör durdu, darbe donar
+  - tout_out_of_range   # Warn: tout_s seçilen NDIV için 1..16 us tMASTER dışında
+  - div_marginal        # Warn: DIV oranı kod bandının ortasından ±1.5 %'ten uzak
+  - power               # Info: state=on|off
+  - supply_out_of_range # Warn: 2.25..5.5 V dışı
+
+test_hooks:   # test sisteminin aynı simülasyon saatinde çağırdığı C++ yöntemleri
+  - "out_level(), active(), started()"
+  - "set_rset(ohm)   # ör. 10e6 ile açık SET direnci: darbe donar"
+  - "set_tout(s), set_div_ratio(r), set_divcode(c)   # DIV değişimi tDIVCODE sonra uygulanır"
+  - "power(on)"
+  - "core().pulses(), core().timeouts(), core().retriggers(), core().ignored_triggers(), core().last_pulse_width_s()"
+  - "set_event_sink(fn)"
+
+verification:
+  tests: "22 çekirdek testi + SystemC senaryosu (GPIO ile besleme, bekçi köpeği zaman aşımı, POL=1 eşi, V+ ile açılış, çalışırken RSET değişimi)"
+
+example: |
+  components:
+    - id: wd
+      type: ltc6993
+      params: { variant: 2, rset_ohm: 154000, div_r1_ohm: 1000000, div_r2_ohm: 523000 }   # ~100.9 ms
+  connections:
+    - { from: "gpioa.pad[5]", to: wd.trig }     # yazılım bu pini düzenli aralıklarla çevirir
+    - { from: wd.out, to: led_wd.in }           # ya da bir reset girişine
