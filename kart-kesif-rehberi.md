@@ -63,6 +63,18 @@ Bilinmeyen bir alan için:
   # AÇIK: S-04 | fpga.clock_hz bulunamadı, bu alan yazılmadı
 ```
 
+Kartı çalıştırmak için kaynaksız bir değer konduysa (şema yokken parça bağlantısı, adres, direnç;
+`VARSAYILAN` ya da `CIKARIM`), yorumun sonuna `GUNCELLE(K-xx, soru n)` işaretini ekle: K-xx keşif
+raporundaki gerekçe satırı, n açık sorunun numarası (soru yoksa yalnız `GUNCELLE(K-xx)`).
+
+```yaml
+    params: { add0: low, add1: low }   # VARSAYILAN | adres 0x48, I2C-A'da (K-12)  GUNCELLE(K-12, soru 7)
+```
+
+Şema ya da cevap gelince `grep -n GUNCELLE boards/<kart_adi>.yaml` ile hepsini bul. Her biri için
+değeri düzelt, etiketi `KESIN | <kaynak>` yap, `GUNCELLE`'yi sil, keşif raporundaki K-xx satırını ve
+soru listesini güncelle, doğrulayıcıyı yeniden çalıştır.
+
 ---
 
 ## 2. Çalışma sırası (özet)

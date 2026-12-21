@@ -25,6 +25,7 @@ her K-xx satırı kart dosyasında `VARSAYILAN` ya da `CIKARIM` olarak işaretli
 | K-14 | XO32025 | 25 MHz, FPGA saati | Frekans parça numarasında yok |
 | K-15 | LED'ler | LED1 GPIO31, LED2 GPIO34, düşükte yanar | controlCARD |
 | K-16 | Glue logic | SN74AC08, SN74LVC2T45, 74LCX244, FXL4T245 kartta, bağlantısız | Hangi sinyallerin geçtiği bilinmiyor |
+| K-17 | SCI-A | USB sanal COM portuna (XDS100 FTDI), GPIO28/29 | controlCARD; kartta USB-seri çevirici varsa hangi SCI'a bağlı bilinmiyor |
 
 ## Modelde olmayanlar (kart dosyasında yorum olarak duruyor)
 
@@ -34,6 +35,13 @@ her K-xx satırı kart dosyasında `VARSAYILAN` ya da `CIKARIM` olarak işaretli
 - C28x için işlemci penceresi aracı (register paneli, bacak tablosu) ve adım/kesme noktası debug yok;
   izleme ekranında üç çekirdeğin ana registerları ve çekirdek başına durdur/sürdür var.
 - RS-485 hatlarının karşı düğümü kartta yok; test, hatta ikinci bir düğüm ekleyerek dinliyor.
+
+## İç LLM için: GUNCELLE işaretleri
+
+Kart dosyasında şemasız konmuş her değerin yorumunda `GUNCELLE(K-xx, soru n)` işareti var
+(`grep -n GUNCELLE boards/f28388d_kart.yaml`). Şema ya da Hakan'ın cevabı gelince: değeri düzelt,
+etiketi `KESIN | <kaynak>` yap, işareti sil, buradaki K-xx satırını güncelle; soru kapandıysa aşağıdan
+çıkar. Bütün işaretler silinince dosyanın ilk satırındaki TASLAK kalkar. Kural: `kart-kesif-rehberi.md` bölüm 1.
 
 ## Hakan'a sorular (cevaplar gelince kart dosyası düzeltilir)
 
