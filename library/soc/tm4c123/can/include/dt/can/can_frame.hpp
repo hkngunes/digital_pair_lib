@@ -7,7 +7,8 @@
 // MCP2515, FPGA IP) and the test system can share one bus.
 //
 //  K1  One bus transaction = one complete CAN frame on the wire (data or remote,
-//      standard 11-bit or extended 29-bit identifier, DLC 0..15, max 8 data bytes).
+//      standard 11-bit or extended 29-bit identifier, DLC 0..15, max 8 data bytes;
+//      CAN FD frames: K9).
 //  K2  The frame carries the transmitter's nominal bit time; the bus computes the
 //      frame duration from the exact bit-stuffed length (CRC-15 included), so bus
 //      load and latency match real hardware.
@@ -22,6 +23,14 @@
 //      (hard sync, stuff error positions) are not modelled; a receiver whose bit
 //      rate differs from the transmitter's by more than its tolerance flags an
 //      error instead.
+//  K9  CAN FD (ISO 11898-1:2015) frames set `fdf`; they carry up to 64 data bytes
+//      (DLC 9..15 = 12, 16, 20, 24, 32, 48, 64), never a remote frame, and with
+//      `brs` the data phase (ESI .. CRC sequence) runs at `data_bit_time_s`.
+//      Duration counts the FD fields, dynamic stuff bits up to the CRC field, the
+//      stuff count and the fixed stuff bits of the CRC field; the CRC value itself
+//      is computed over unstuffed bits (only its length matters for timing).
+//      A classic CAN 2.0 controller that sees an FDF frame flags a form error.
+//      Classic frames are unchanged by these fields (defaults false).
 #pragma once
 
 #include <array>
@@ -34,17 +43,39 @@ namespace dt::can {
 
 using Ps = uint64_t;  // picoseconds
 
+inline unsigned fd_dlc_to_bytes(uint8_t dlc) {
+  static const uint8_t t[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64};
+  return t[dlc & 0xF];
+}
+// Smallest DLC that holds n bytes (CAN FD).
+inline uint8_t fd_bytes_to_dlc(unsigned n) {
+  for (uint8_t d = 0; d < 16; ++d) if (fd_dlc_to_bytes(d) >= n) return d;
+  return 15;
+}
+
 struct CanFrame {
   uint32_t id = 0;        // 11-bit (ide = false) or 29-bit (ide = true)
   bool ide = false;       // extended identifier
-  bool rtr = false;       // remote frame
-  uint8_t dlc = 0;        // 0..15 (9..15 mean 8 data bytes)
-  std::array<uint8_t, 8> data{};
+  bool rtr = false;       // remote frame (classic only)
+  uint8_t dlc = 0;        // 0..15 (classic: 9..15 mean 8 data bytes)
+  std::array<uint8_t, 64> data{};  // classic frames use data[0..7]
   double bit_time_s = 1e-6;  // transmitter's nominal bit time (K2)
+  // CAN FD (K9)
+  bool fdf = false;          // FD frame format
+  bool brs = false;          // bit rate switch: data phase at data_bit_time_s
+  bool esi = false;          // error state indicator of the transmitter (passive)
+  double data_bit_time_s = 0;  // data phase bit time (0 = same as bit_time_s)
 
-  unsigned data_bytes() const { return rtr ? 0u : (dlc > 8 ? 8u : dlc); }
+  unsigned data_bytes() const {
+    if (fdf) return fd_dlc_to_bytes(dlc);
+    return rtr ? 0u : (dlc > 8 ? 8u : dlc);
+  }
+  double data_phase_bit_time_s() const {
+    return (fdf && brs && data_bit_time_s > 0) ? data_bit_time_s : bit_time_s;
+  }
   bool operator==(const CanFrame& o) const {
     if (id != o.id || ide != o.ide || rtr != o.rtr || dlc != o.dlc) return false;
+    if (fdf != o.fdf || (fdf && (brs != o.brs || esi != o.esi))) return false;
     for (unsigned i = 0; i < data_bytes(); ++i) if (data[i] != o.data[i]) return false;
     return true;
   }
@@ -98,9 +129,65 @@ struct CanFrame {
   // ... CRC delimiter, ACK slot, ACK delimiter, 7 EOF, 3 IFS.
   unsigned bits_ok() const { return stuffed_bits_until_crc() + 13; }
 
+  // ---- CAN FD (K9) ------------------------------------------------------------------
+  // Unstuffed bits SOF .. last data bit, split at the bit rate switch: `nominal`
+  // = SOF .. BRS, `data` = ESI .. last data bit.
+  void fd_bits(std::vector<uint8_t>& nominal, std::vector<uint8_t>& data_ph) const {
+    auto put = [](std::vector<uint8_t>& b, uint32_t v, int n) { for (int i = n - 1; i >= 0; --i) b.push_back((v >> i) & 1u); };
+    nominal.clear(); data_ph.clear();
+    put(nominal, 0, 1);  // SOF
+    if (!ide) {
+      put(nominal, id & 0x7FF, 11); put(nominal, 0, 1); put(nominal, 0, 1);    // ID, RRS, IDE
+    } else {
+      put(nominal, (id >> 18) & 0x7FF, 11); put(nominal, 1, 1); put(nominal, 1, 1);  // base, SRR, IDE
+      put(nominal, id & 0x3FFFF, 18); put(nominal, 0, 1);                        // ext ID, RRS
+    }
+    put(nominal, 1, 1); put(nominal, 0, 1); put(nominal, brs, 1);              // FDF, res, BRS
+    put(data_ph, esi, 1); put(data_ph, dlc & 0xF, 4);
+    for (unsigned i = 0; i < data_bytes(); ++i) put(data_ph, data[i], 8);
+  }
+  static unsigned count_stuff(const std::vector<uint8_t>& b, int& last, unsigned& run) {
+    unsigned n = 0;
+    for (uint8_t bit : b) {
+      if (bit == last) ++run; else { run = 1; last = bit; }
+      if (run == 5) { ++n; last = !bit; run = 1; }
+    }
+    return n;
+  }
+  // Stuffed bit counts SOF .. end of CRC sequence for an FD frame:
+  // nominal phase (SOF .. BRS) and data phase (ESI .. CRC sequence).
+  void fd_phase_bits(unsigned& nominal, unsigned& data_phase) const {
+    std::vector<uint8_t> a, d;
+    fd_bits(a, d);
+    int last = -1; unsigned run = 0;
+    const unsigned s1 = count_stuff(a, last, run);
+    const unsigned s2 = count_stuff(d, last, run);
+    const unsigned crc_len = data_bytes() > 16 ? 21u : 17u;
+    // Stuff count field: 3 gray-coded bits + parity, plus fixed stuff bits in the
+    // CRC field: one before the stuff count and one after every 4 bits.
+    const unsigned fixed = 1u + (4u + crc_len + 3u) / 4u;
+    nominal = static_cast<unsigned>(a.size()) + s1;
+    data_phase = static_cast<unsigned>(d.size()) + s2 + 4u + crc_len + fixed;
+  }
+  // Time SOF .. end of the CRC sequence (classic: stuffed bits x bit time).
+  double time_until_crc_s() const {
+    if (!fdf) return stuffed_bits_until_crc() * bit_time_s;
+    unsigned n = 0, d = 0;
+    fd_phase_bits(n, d);
+    return n * bit_time_s + d * data_phase_bit_time_s();
+  }
+  // Bits SOF .. end of CRC sequence, both phases counted (diagnostics, FrameOutcome.bits).
+  unsigned bits_until_crc_any() const {
+    if (!fdf) return stuffed_bits_until_crc();
+    unsigned n = 0, d = 0;
+    fd_phase_bits(n, d);
+    return n + d;
+  }
+
   std::string to_string() const {
     char buf[96];
-    int n = std::snprintf(buf, sizeof buf, "%s%0*X%s [%u]", ide ? "x" : "", ide ? 8 : 3, id, rtr ? " R" : "", dlc);
+    int n = std::snprintf(buf, sizeof buf, "%s%0*X%s%s [%u]", ide ? "x" : "", ide ? 8 : 3, id, rtr ? " R" : "",
+                          fdf ? (brs ? " FD+BRS" : " FD") : "", dlc);
     std::string s(buf, static_cast<size_t>(n));
     for (unsigned i = 0; i < data_bytes(); ++i) { std::snprintf(buf, sizeof buf, " %02X", data[i]); s += buf; }
     return s;

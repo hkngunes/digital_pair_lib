@@ -79,7 +79,7 @@ verification:
   sources: "SVD (ofset, bit, taban, IRQ); TivaWare hw_can.h ve driverlib can.c (register dizileri, CANInit/CANBitRateSet/CANMessageSet/Get davranışı)"
   not_verified: "Veri sayfası PDF'i (SPMS376E bölüm 17) okunamadı: MEM ve C-n maddeleri. TivaWare can.c ile host testi (tests/test_tivaware.cpp) yazıldı ama bu ortamda çalıştırılmadı"
   not_modelled: "Basic mod, CANnTX pin denetimi (TST.TX), sinyal seviyesi CANnTX/CANnRX, bit içi senkronizasyon (SJW), IF BUSY süresi, mesaj RAM'inde FIFO dışı ayrıntılar"
-  tests: "tests/test_core.cpp (16 test), tests/test_sc.cpp (SystemC senaryosu), tests/test_tivaware.cpp (isteğe bağlı)"
+  tests: "tests/test_core.cpp (17 test), tests/test_sc.cpp (SystemC senaryosu), tests/test_tivaware.cpp (isteğe bağlı)"
 
 example: |
   - id: can0

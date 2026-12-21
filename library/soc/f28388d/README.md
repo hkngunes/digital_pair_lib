@@ -1,0 +1,50 @@
+# TMS320F28388D çevre birimi modelleri
+
+F28388D çipinin henüz kart simülatörüne bağlanmamış birim modelleri. Her klasör kendi başına
+derlenir ve test edilir; çip modeli (`soc/f28388d` çalıştırıcısı) yazıldığında bunlar onun çerçeve
+listesine eklenecek. Ortak C2000 katmanı `library/soc/c2000_common` kullanılır.
+
+| Klasör | Birim | Durum |
+|---|---|---|
+| `common/` | Bayt çevre birimi arabirimi (`BytePeripheral`, `BytePeripheralFrame`) ve driverlib test ara katmanı | Birim modellerinin ortak parçası |
+| `dcan/` | CAN-A, CAN-B (Bosch D_CAN, klasik CAN) | 14 birim testi + 8 TI driverlib senaryosu geçiyor |
+| `mcan/` | MCAN-A (Bosch M_CAN + TI MCANSS, CAN FD) | 16 birim testi + 5 TI driverlib senaryosu geçiyor |
+| `emif/` | EMIF1, EMIF2 (asenkron CS2-CS4, SDRAM CS0, EMIFxCONFIG) | 9 birim testi + 4 TI driverlib senaryosu geçiyor |
+
+Kart bağlantısı yok: plan gereği F28388D kartında EMIF/FPGA köprüsü ve CAN hattı kullanılmıyor.
+Modeller ileride gerekirse hazır dursun diye eklendi.
+
+## Derleme ve test
+
+```
+cmake -S library/soc/f28388d/dcan -B build/dcan && cmake --build build/dcan -j && ctest --test-dir build/dcan
+cmake -S library/soc/f28388d/mcan -B build/mcan && cmake --build build/mcan -j && ctest --test-dir build/mcan
+cmake -S library/soc/f28388d/emif -B build/emif && cmake --build build/emif -j && ctest --test-dir build/emif
+```
+
+TI driverlib uyum testleri için C2000Ware'in yolu verilir (yoksa bu testler atlanır):
+`-DDT_C2000WARE_DIR=<C2000Ware>` (içinde `driverlib/f2838x/driverlib` olmalı). driverlib'in
+`can.c`, `mcan.c` ve `emif.h` kaynakları değiştirilmeden C++ olarak derlenir; `common/tests/c2kw_shim`
+içindeki ara başlıklar `HWREG*` / `HW_RD_REG32` erişimlerini modele yönlendirir. driverlib'in kendi
+`ASSERT` denetimleri de açıktır (`DEBUG`) ve sayılır; hepsi 0 olmalı.
+
+## Çip modeline bağlarken (entegrasyon notları)
+
+1. **Bayt çevre birimleri (BP-1, BP-2)**: DCAN ve MCAN C28x'ten "byte peripheral" olarak görünür:
+   CPU kelime ofseti birimin bayt ofsetine eşittir. driverlib 32 bit erişimde `HWREG_BP`, 8 bit
+   erişimde `HWREGB` kullanır. `c2000::DeviceBase` çevre birimlerine yalnız 16 bit kelime erişimi
+   verdiği için `BytePeripheralFrame` iki yol sunar: 16 bit yol (`read/write`, 32 bit erişim
+   alt/üst yarıya bölünür) bugün çalışır; tam register ve bayt erişimi için cihaz `read32/write32/
+   read8/write8` çağırmalıdır (okuma-temizleme register'ları ve tetikleyen yazmalar bunu ister).
+2. **Kesmeler**: CAN-A 9.5/9.6, CAN-B 9.7/9.8, MCAN-A 9.9/9.10 (`kInstances`, `mcan_regs.hpp`).
+   EMIF'in PIE hattı yok (EM-6).
+3. **CAN hattı**: DCAN ve MCAN `dt::can::BusCore`'a `attach()` ile bağlanır; TM4C C_CAN ile aynı
+   hatta konuşur. Hatta CAN FD çerçeve desteği eklendi (K9); klasik düğümler FD çerçevesini Form
+   hatası olarak görür. SocketCAN köprüsü FD çerçevelerini Linux'a aktarmaz (C-10).
+4. **EMIF**: CS pencereleri `Emif::cpu_access()` ile, F28379D'deki ExtMem kancası yerine bağlanır.
+   EMIF16 FPGA köprüsüne bağlamak için `on_async_config`, `async_timeout_pulse`, `wait_rise`
+   kancaları var (köprünün `AsyncCsConfig` ve `WaitConfig` türleri ortak).
+5. **SystemC ve manifest**: bu birimler çip içi olduğu için (c2000_common gibi) kendi
+   `manifest.yaml`'ları ve SystemC sarmalayıcıları yok; portlar çip modelinin manifestinde olacak.
+
+Varsayımlar ve kaynaklar: `DOGRULAMA_NOTLARI.md`.

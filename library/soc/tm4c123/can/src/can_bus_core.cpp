@@ -62,7 +62,7 @@ void BusCore::start_frame(Ps start) {
     active_flag |= r.error && r.error_active;
   }
   o.acked = any_ack;
-  const unsigned until_crc = cur_.stuffed_bits_until_crc();
+  const unsigned until_crc = cur_.fdf ? 0u : cur_.stuffed_bits_until_crc();
   if (inject_count_ > 0 && inject_ != FrameError::None) {
     --inject_count_;
     o.ok = false;
@@ -83,16 +83,23 @@ void BusCore::start_frame(Ps start) {
   } else {
     o.ok = true;
   }
+  unsigned tail = 0;  // nominal-rate bits after the CRC sequence
   if (o.ok) {
-    o.bits = until_crc + 13;
+    tail = 13;
   } else if (o.tx_error == FrameError::Ack) {
     // CRC delim + ACK slot, error flag 6, delimiter 8, intermission 3 (+8 suspend if passive).
-    o.bits = until_crc + 2 + 6 + 8 + 3 + (w.passive ? 8 : 0);
+    tail = 2 + 6 + 8 + 3 + (w.passive ? 8 : 0);
   } else {
     // Other errors: detected at the CRC delimiter (simplification, K6).
-    o.bits = until_crc + 1 + 6 + 8 + 3 + (w.passive ? 8 : 0);
+    tail = 1 + 6 + 8 + 3 + (w.passive ? 8 : 0);
   }
-  o.end = start + to_ps(o.bits * cur_.bit_time_s);
+  if (!cur_.fdf) {
+    o.bits = until_crc + tail;
+    o.end = start + to_ps(o.bits * cur_.bit_time_s);
+  } else {  // K9: two bit rates
+    o.bits = cur_.bits_until_crc_any() + tail;
+    o.end = start + to_ps(cur_.time_until_crc_s() + tail * cur_.bit_time_s);
+  }
   out_ = o;
   active_ = true;
 

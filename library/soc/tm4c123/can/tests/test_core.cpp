@@ -420,4 +420,24 @@ TEST(status_interrupt_priority) {
   CHECK_EQ(b.peek(STS) & STS_LEC_M, 7u);
 }
 
+// K9: a CAN 2.0 controller flags a CAN FD frame (FDF bit) with a form error.
+TEST(can_fd_frame_is_a_form_error) {
+  Sim sim; S = &sim;
+  Core b({1});
+  sim.add(b, "b");
+  setup_500k(b);
+  enable(b);
+  dt::can::NodeHooks h; h.name = "fd_node";
+  h.frame_end = [](const CanFrame&, const FrameOutcome&, bool) {};
+  const int t = sim.bus.attach(h);
+  sim.run_for(100e-6);
+  CanFrame f; f.fdf = true; f.brs = true; f.id = 0x5; f.dlc = 12; f.bit_time_s = 2e-6; f.data_bit_time_s = 0.5e-6;
+  sim.bus.offer(t, f, sim.now);
+  sim.run_for(500e-6);
+  CHECK_EQ(sim.bus.frames_error(), 1u);
+  CHECK_EQ(b.rec(), 1u);
+  CHECK_EQ(b.peek(STS) & STS_LEC_M, uint32_t(FrameError::Form));
+  CHECK_EQ(b.frames_received(), 0u);
+}
+
 int main() { return mt::run_all(); }

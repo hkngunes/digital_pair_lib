@@ -34,6 +34,7 @@ using namespace sc_core;
 
 bool SocketCanBridge::to_linux(const CanFrame& f, ::can_frame& out) {
   std::memset(&out, 0, sizeof out);
+  if (f.fdf) return false;  // classic SocketCAN only: CAN FD frames are not forwarded [C-10]
   out.can_id = f.ide ? ((f.id & CAN_EFF_MASK) | CAN_EFF_FLAG) : (f.id & CAN_SFF_MASK);
   if (f.rtr) out.can_id |= CAN_RTR_FLAG;
   out.can_dlc = f.dlc > 8 ? 8 : f.dlc;  // classic SocketCAN carries 0..8 [C-10]
@@ -134,8 +135,7 @@ void SocketCanBridge::rx_b_transport(tlm::tlm_generic_payload& gp, sc_time&) {
 #ifdef DT_HAVE_SOCKETCAN
       if (fd_ >= 0) {
         ::can_frame lf;
-        to_linux(e->frame, lf);
-        if (::write(fd_, &lf, sizeof lf) != static_cast<ssize_t>(sizeof lf))
+        if (to_linux(e->frame, lf) && ::write(fd_, &lf, sizeof lf) != static_cast<ssize_t>(sizeof lf))
           pub_.emit(sc_time_stamp().to_seconds(), "socket_write_error", {{"error", std::strerror(errno)}},
                     dt::obs::Level::Warn);
       }

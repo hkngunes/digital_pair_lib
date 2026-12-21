@@ -291,6 +291,7 @@ dijital-ikiz/
 │   │                                memory, package (bacak tablosu)
 │   ├── soc/c2000_common/            C2000 çiplerinin ortak katmanı (F28379D ve ileride F28388D kullanır)
 │   ├── soc/f28379d/                 F28379D çipi (ayrı çalıştırıcı, kart simülatörüne henüz bağlı değil)
+│   ├── soc/f28388d/                 F28388D çevre birimleri: dcan, mcan, emif (birim modelleri, karta bağlı değil)
 │   ├── board_parts/                 kart üstü parçalar: led, rgb_led, push_button, reset_button
 │   ├── sensors/                     sensörler: as5048a, quadrature_encoder
 │   ├── fpga/                        FPGA konteyneri, MAX 10, Cyclone V, EMIF köprüsü (henüz kart dosyasında kullanılmıyor)

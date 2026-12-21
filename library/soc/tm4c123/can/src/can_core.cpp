@@ -250,7 +250,7 @@ CanFrame Core::frame_from(unsigned n) const {
   f.id = o.id() & (f.ide ? 0x1FFFFFFFu : 0x7FFu);
   f.rtr = !o.dir_tx();  // receive object with TXRQST sends a remote frame
   f.dlc = o.dlc();
-  f.data = o.data;
+  std::copy(o.data.begin(), o.data.end(), f.data.begin());
   f.bit_time_s = bit_time_s();
   return f;
 }
@@ -294,6 +294,15 @@ NodeReply Core::query(const CanFrame& f, Ps start) {
   NodeReply r;
   if (!active(start) || loopback()) return r;  // loopback: CANnRX disconnected (MEM)
   participating_ = true;
+  if (f.fdf) {  // CAN 2.0 controller: the FDF bit (r0 recessive) is a form error (K9)
+    flagged_ = true;
+    flag_err_ = FrameError::Form;
+    r.error = true;
+    r.error_active = !error_passive();
+    r.err = FrameError::Form;
+    emit(start, "fd_frame_seen", {{"frame", f.to_string()}}, dt::obs::Level::Warn);
+    return r;
+  }
   const double mine = bit_time_s();
   if (f.bit_time_s <= 0 || std::fabs(mine - f.bit_time_s) > cfg_.bitrate_tolerance * f.bit_time_s) {
     flagged_ = true;

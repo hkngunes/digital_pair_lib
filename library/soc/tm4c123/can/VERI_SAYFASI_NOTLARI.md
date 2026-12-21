@@ -43,7 +43,7 @@ Veri sayfası PDF'ine (SPMS376E, bölüm 17 "Controller Area Network") bu ortamd
 | C-7 | DAR=1: hata da hakemlik kaybı da yeniden göndermez, TXRQST temizlenir |
 | C-8 | Loopback: çerçeve içeride alınır, ACK gerekmez; **gerçek hatta konmaz** (gerçek çipte CANnTX'te görünür). Silent+loopback de aynı |
 | C-9 | TST.RX okuması 1 (çekinik) döner; bit seviyesi yok |
-| C-10 | SocketCAN köprüsü DLC 9..15'i 8 olarak iletir |
+| C-10 | SocketCAN köprüsü DLC 9..15'i 8 olarak iletir; CAN FD çerçeveleri (K9) Linux'a iletilmez (yalnız klasik SocketCAN) |
 | C-11 | Ayrılmış ofsetler varsayılan olarak RAZ/WI (`reserved_access: fault` ile bus fault) |
 | C-12 | ACK kararı SOF anında alınır; çerçeve sürerken alıcının durumu değişirse sonuç değişmez. Hata çerçevelerinin süresi yaklaşık (hata CRC sınırlayıcısında varsayılır) |
 

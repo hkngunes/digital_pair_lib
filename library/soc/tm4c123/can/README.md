@@ -15,12 +15,13 @@ Gerçek karta yüklenen binary'nin CAN sürücüsü (TivaWare driverlib veya do�
 | `manifest.yaml`, `can_bus/`, `socketcan_bridge/` | Bileşen tarifleri (şemaya göre doğrulandı) |
 | `example_board.yaml` | LaunchPad'de CAN0 + hat bağlantısı |
 | `VERI_SAYFASI_NOTLARI.md` | Kaynaklar ve varsayımlar (C-1..C-12) |
-| `tests/` | 16 çekirdek testi, SystemC senaryosu, isteğe bağlı TivaWare `can.c` testi |
+| `tests/` | 17 çekirdek testi, SystemC senaryosu, isteğe bağlı TivaWare `can.c` testi |
 
 ## Hat kuralları (özet, ayrıntı `can_frame.hpp`)
 
 - Bir TLM çağrısı = hattaki tam bir çerçeve (standart/genişletilmiş, veri/uzak). Süre, gerçek bit doldurmalı uzunluktan hesaplanır; hat yükü ve gecikme gerçekçi çıkar.
 - SOF anında bit bit hakemlik; kaybeden düğüm sonra yeniden dener.
+- CAN FD (K9): çerçeve `fdf`, `brs`, `esi` ve veri evresi bit süresini taşır, en çok 64 bayt. Süre iki bit hızıyla hesaplanır. Bu C_CAN bir CAN 2.0 denetleyicisi olduğu için FD çerçevesine form hatasıyla karşılık verir (F28388D MCAN modeli FD gönderir).
 - ACK yuvası: hiç ACK yoksa verici ACK hatası görür (tek başına kalan düğüm TEC=128'de error passive olur, gerçek kartta olduğu gibi). Bit hızı farklı bir alıcı hata bayrağı gönderir.
 - Her düğümün iki soketi var: `can_tx` -> `canbus.nodes`, `canbus.to_nodes` -> `can_rx`; ikisi de aynı sırada bağlanır (K8).
 
