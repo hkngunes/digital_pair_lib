@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// TMS320F28388D, CPU1 subsystem (plain C++, no SystemC). Plan step M1: CPU1 alone; CPU2, the
-// CM and IPC between them come in M3-M5 (README).
+// TMS320F28388D, CPU1 subsystem (plain C++, no SystemC). Plan step M1: CPU1 alone; M3 adds
+// the CPU1<->CPU2 IPC, the shared GS/message RAMs (SharedC28x) and the CPU2 reset control
+// (CPU2 itself: soc/f28388d/cpu2, both together: soc/f28388d/c28x_dual). The CM comes in M4/M5.
 //
 // C28x core + F2838x memory map + boot ROM model + flash folder + PIE, CPU timers 0-2,
 // SCI A-D, watchdog, GPIO, the F2838x clock tree (PLL with IMULT/REFDIV/ODIV), DCC0-2 (the
@@ -29,6 +30,8 @@
 #include "dt/soc/c2000/peripherals.hpp"
 #include "dt/soc/f28388d/clocks.hpp"
 #include "dt/soc/f28388d/dcc.hpp"
+#include "dt/soc/f28388d/ipc.hpp"
+#include "dt/soc/f28388d/shared_c28x.hpp"
 
 namespace dt::soc::f28388d {
 
@@ -53,7 +56,7 @@ constexpr uint32_t kClaToCpu = 0x001480, kCpuToCla = 0x001500, kClaToDma = 0x001
 constexpr uint32_t kClaMsgSize = 0x80;
 constexpr uint32_t kLs0 = 0x008000, kLsSize = 0x800, kLsCount = 8;      // LS0-7
 constexpr uint32_t kD0 = 0x00C000, kD1 = 0x00C800, kDSize = 0x800;      // D0, D1
-constexpr uint32_t kGs0 = 0x00D000, kGsSize = 0x1000, kGsCount = 16;    // GS0-15 (0xD000..0x1CFFF)
+constexpr uint32_t kGs0 = shared_map::kGs0, kGsSize = shared_map::kGsSize, kGsCount = shared_map::kGsCount;   // GS0-15 (0xD000..0x1CFFF), shared with CPU2
 constexpr uint32_t kCmToCpuMsg = 0x038000;     // CM -> CPU1 (read-only for CPU1), 2 x 0x400
 constexpr uint32_t kCpuToCmMsg = 0x039000;     // CPU1 -> CM, 2 x 0x400
 constexpr uint32_t kCpu1ToCpu2Msg = 0x03A000;  // CPU1 -> CPU2, 2 x 0x400
@@ -66,7 +69,7 @@ constexpr uint32_t kDeviceCal = 0x070260;
 constexpr uint32_t kDcsmOtp = 0x078000, kDcsmOtpSize = 0x400; // Z1 0x078000, Z2 0x078200
 constexpr uint32_t kBootRom = 0x3F8000, kBootRomSize = 0x8000;   // reset vector 0x3FFFC0 [A-B5]
 constexpr uint32_t kBootRomDefaultIsr = 0x3FF000;             // model: default ISR (SB $,UNC)
-constexpr uint32_t kIpcCpu = 0x05CE00;         // IPC CPU1<->CPU2 registers (PUMPREQUEST at +0x24)
+constexpr uint32_t kIpcCpu = shared_map::kIpcCpu;   // IPC CPU1<->CPU2 registers (PUMPREQUEST at +0x24)
 constexpr uint32_t kIpcCm = 0x05CE40;          // IPC CPU1<->CM registers
 constexpr uint32_t kDcc0 = 0x05E700, kDccStride = 0x40;
 // EMIF chip-select windows: no device on them (plan decision, EMIF/FPGA not connected) [A-E1]
@@ -85,6 +88,9 @@ struct Cpu1Config : c2000::CommonConfig {
   Cpu1Config() { fpu64 = true; }       // F2838x C28x cores: FPU64 (projects build with fpu64)
   bool gpio72 = true, gpio84 = true;   // boot pins: 1/1 Get mode -> flash 0x080000 [A-B2]
   double xtal_hz = 25e6;               // Hakan's board (TI controlCARD): 25 MHz crystal
+  // Shared with CPU2 (GS RAM, CPU1<->CPU2 message RAMs, IPC). Null: CPU1 makes its own
+  // (CPU1 alone). Must outlive the Cpu1.
+  SharedC28x* shared = nullptr;
 };
 
 class Cpu1 : public c2000::DeviceBase {
@@ -100,6 +106,14 @@ class Cpu1 : public c2000::DeviceBase {
   Watchdog& watchdog() { return wd_; }
   Gpio& gpio() { return gpio_; }
   const Cpu1Config& config() const { return cfg_; }
+  SharedC28x& shared() { return *sh_; }
+  Ipc28View& ipc() { return *ipc_view_; }
+  // CPU2 reset control (DEVCFG CPU2RESCTL, key 0xA5A5 in 31:16; RSTSTAT.CPU2RES): CPU2 is held
+  // in reset after a device reset until CPU1 releases it (Device_bootCPU2).
+  bool cpu2_held() const { return cpu2_held_; }
+  std::function<void(bool hold)> on_cpu2_reset_control;   // CPU1 changed CPU2RESCTL.RESET
+  std::function<void()> on_device_reset;                  // XRS/watchdog/power-on reset of CPU1
+  std::function<void(double sysclk_hz)> on_sysclk;        // SYSCLK changed (CPU2 runs from it too)
 
   std::function<void(unsigned sci, const SciFrame&)> on_sci_tx;   // character sent on SCI A..D
   void sci_receive(unsigned sci, const SciFrame& f);
@@ -134,8 +148,13 @@ class Cpu1 : public c2000::DeviceBase {
   c2000::GpioDataFrame gpio_data_{gpio_};
   c2000::GpioDataReadFrame gpio_data_read_{gpio_};
   StorageFrame* memcfg_ = nullptr;
-  StorageFrame* ipc_ = nullptr;
-  uint16_t pump_low_ = 0;
+  StorageFrame* devcfg_ = nullptr;
+  std::unique_ptr<SharedC28x> own_shared_;
+  SharedC28x* sh_ = nullptr;
+  std::unique_ptr<Ipc28View> ipc_view_;
+  uint16_t cpu2resctl_lo_ = 0;
+  bool cpu2_held_ = true;
+  void set_cpu2_held(bool hold);
   ExtMem emif_none_;   // no device on the EMIF windows (open bus, reported once)
 };
 

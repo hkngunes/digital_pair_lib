@@ -9,14 +9,7 @@
 
 namespace dt::soc::f28388d {
 
-const std::vector<FlashSector>& flash_sectors() {
-  static const std::vector<FlashSector> s = {
-      {'A', 0x080000, 0x2000}, {'B', 0x082000, 0x2000}, {'C', 0x084000, 0x2000}, {'D', 0x086000, 0x2000},
-      {'E', 0x088000, 0x8000}, {'F', 0x090000, 0x8000}, {'G', 0x098000, 0x8000}, {'H', 0x0A0000, 0x8000},
-      {'I', 0x0A8000, 0x8000}, {'J', 0x0B0000, 0x8000}, {'K', 0x0B8000, 0x2000}, {'L', 0x0BA000, 0x2000},
-      {'M', 0x0BC000, 0x2000}, {'N', 0x0BE000, 0x2000}};
-  return s;
-}
+const std::vector<FlashSector>& flash_sectors() { return c28x_flash_sectors(); }
 
 c2000::DeviceInfo Cpu1::make_info() {
   c2000::DeviceInfo i;
@@ -31,18 +24,27 @@ c2000::DeviceInfo Cpu1::make_info() {
 }
 
 Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move(cfg)) {
+  sh_ = cfg_.shared;
+  if (!sh_) {
+    own_shared_ = std::make_unique<SharedC28x>();
+    sh_ = own_shared_.get();
+  }
   // ---- memories (hw_memmap.h, 2838x_FLASH_lnk_cpu1.cmd); RAM order = lookup order
   add_ram("m0m1", map::kM0, 2 * map::kMSize);                   // M0, M1
   add_ram("cla_msg", map::kClaToCpu, 0x100);                    // CLA1->CPU, CPU->CLA1
   add_ram("cla_dma_msg", map::kClaToDma, 0x100);                // CLA1->DMA, DMA->CLA1
   add_ram("ls", map::kLs0, map::kLsSize * map::kLsCount);       // LS0-7 (0x8000..0xBFFF)
   add_ram("d", map::kD0, 2 * map::kDSize);                      // D0, D1 (0xC000..0xCFFF)
-  add_ram("gs", map::kGs0, map::kGsSize * map::kGsCount);       // GS0-15 (0xD000..0x1CFFF)
+  // GS0-15 (0xD000..0x1CFFF), shared with CPU2: CPU1 writes the blocks it owns [A-GS1]
+  add_shared_ram("gs", map::kGs0, map::kGsSize * map::kGsCount, sh_->gs.data(),
+                 [this](uint32_t a) { return sh_->gs_owner(a) == 0; });
   add_ram("cpu_to_cm_msg", map::kCpuToCmMsg, map::kMsgSize);
-  add_ram("cpu1_to_cpu2_msg", map::kCpu1ToCpu2Msg, map::kMsgSize);
-  // Written by the CM / CPU2 (M3-M5); CPU1 can only read them [A-M2].
+  add_shared_ram("cpu1_to_cpu2_msg", map::kCpu1ToCpu2Msg, map::kMsgSize, sh_->cpu1_to_cpu2.data());
+  // Written by CPU2: CPU1 only reads it [A-M2]
+  add_shared_ram("cpu2_to_cpu1_msg", map::kCpu2ToCpu1Msg, map::kMsgSize, sh_->cpu2_to_cpu1.data(),
+                 [](uint32_t) { return false; });
+  // Written by the CM (M4/M5); CPU1 can only read it [A-M2].
   add_rom("cm_to_cpu_msg", map::kCmToCpuMsg, map::kMsgSize);
-  add_rom("cpu2_to_cpu1_msg", map::kCpu2ToCpu1Msg, map::kMsgSize);
   rom_ = &add_rom("boot_rom", map::kBootRom, map::kBootRomSize);
   otp_ = &add_rom("ti_otp", map::kTiOtp, map::kTiOtpSize);
   add_rom("dcsm_otp", map::kDcsmOtp, map::kDcsmOtpSize, /*debug_write*/ false);
@@ -68,6 +70,15 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
       if (on_sci_tx) on_sci_tx(i, f);
     };
   }
+  // IPC flags 0-3 from CPU2 -> PIE INT1.13-1.16 (INT_CIPC0..3)
+  ipc_view_ = std::make_unique<Ipc28View>(sh_->ipc, 0);
+  ipc_view_->counts_time = true;
+  ipc_view_->on_denied_write = [this](const std::string& r) {
+    if (report_once("ipc_denied:" + r)) emit("ipc_write_denied", {{"register", r}, {"pc", hex32(cpu().regs().pc)}});
+  };
+  sh_->ipc.to_side[0] = [this](unsigned n) {
+    if (n < 4) pie_.raise(1, 13 + n);
+  };
   wd_.on_reset_request = [this] { request_reset("watchdog"); };
   wd_.on_interrupt = [this] { pie_.raise(1, 8); };   // WAKEINT = INT1.8
   clk_.on_change = [this] { update_clocks(); };
@@ -92,6 +103,7 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   build_map();
   init_rom_otp();
   add_timed(&clk_);
+  add_timed(ipc_view_.get());
   for (Peripheral* p : std::initializer_list<Peripheral*>{timer_[0].get(), timer_[1].get(), timer_[2].get(),
                                                          sci_[0].get(), sci_[1].get(), sci_[2].get(),
                                                          sci_[3].get(), &wd_, dcc_[0].get(), dcc_[1].get(),
@@ -146,12 +158,13 @@ void Cpu1::build_map() {
   stor(0x4A000, 0x2000, "canb");
   stor(0x57E00, 0x200, "ethercat_ss");
   stor(0x58000, 0x4A00, "mcan");        // message RAM 0x58000, MCANSS 0x5C400, MCAN 0x5C600, ERROR 0x5C800
-  ipc_ = stor(map::kIpcCpu, 0x40, "ipc_cpu");
-  ipc_->always_on = true;
+  add_frame(map::kIpcCpu, 0x40, ipc_view_.get());
   stor(map::kIpcCm, 0x40, "ipc_cm");
-  StorageFrame* devcfg = stor(0x5D000, 0x200, "devcfg");
+  devcfg_ = stor(0x5D000, 0x200, "devcfg");
+  devcfg_->always_on = true;
   // PARTIDL: QUAL = 3 (production), PIN_COUNT = 7 (337-pin ZWT, as on the controlCARD) [A-D1]
-  devcfg->set_reset(0x08, 0x07C0);
+  devcfg_->set_reset(0x08, 0x07C0);
+  devcfg_->set_reset(0x122, 0x0001);   // CPU2RESCTL.RESET = 1: CPU2 held in reset [A-R1]
   add_frame(0x5D200, 0x100, &clk_);
   add_frame(0x5D300, 0x100, &cpusys_);
   stor(0x5D400, 0x100, "sysstat");
@@ -194,11 +207,35 @@ void Cpu1::init_rom_otp() {
 }
 
 // ---------------------------------------------------------------- device-specific bus side effects
+void Cpu1::set_cpu2_held(bool hold) {
+  const bool changed = hold != cpu2_held_;
+  cpu2_held_ = hold;
+  devcfg_->mem()[0x122] = hold ? 1 : 0;
+  // RSTSTAT.CPU2RES: 1 = CPU2 out of reset (driverlib SysCtl_isCPU2Reset). Out of reset at once [A-R2].
+  devcfg_->mem()[0x124] = uint16_t((devcfg_->mem()[0x124] & ~1u) | (hold ? 0 : 1));
+  if (changed) {
+    emit("cpu2_reset", {{"state", hold ? "held" : "released"}});
+    if (on_cpu2_reset_control) on_cpu2_reset_control(hold);
+  }
+}
+
 bool Cpu1::storage_write_hook(StorageFrame& s, uint32_t off, uint16_t v, bool eallow) {
-  if (&s == ipc_ && (off == 0x24 || off == 0x25)) {
-    // Flash pump semaphore (PUMPREQUEST at 0x5CE24, 32-bit): KEY 0x5A5A in 31:16 qualifies the write.
-    if (off == 0x24) { pump_low_ = v; return true; }
-    if (v == 0x5A5A) s.mem()[0x24] = pump_low_ & 3;
+  if (&s == devcfg_ && off >= 0x122 && off <= 0x125) {
+    // CPU2RESCTL (32-bit, EALLOW): RESET in bit 0, written only with KEY 0xA5A5 in 31:16
+    // (driverlib SysCtl_controlCPU2Reset). RSTSTAT/LPMSTAT: read-only here [A-R3].
+    if (!eallow) { protected_write("CPU2RESCTL"); return true; }
+    if (off == 0x122) { cpu2resctl_lo_ = v; return true; }
+    if (off == 0x123 && v == 0xA5A5) set_cpu2_held(cpu2resctl_lo_ & 1);
+    return true;
+  }
+  if (&s == memcfg_ && (off == 0x44 || off == 0x45)) {
+    // GSxMSEL (32-bit, EALLOW): bit n = 1 -> CPU2 owns GSn. Lock/commit not modelled [A-GS2].
+    if (!eallow) { protected_write("GSXMSEL"); return true; }
+    s.mem()[off] = v;
+    if (off == 0x44) {
+      sh_->gs_msel = v;
+      emit("gs_owner", {{"gsxmsel", hex32(v)}});
+    }
     return true;
   }
   if (&s == memcfg_) {
@@ -256,8 +293,13 @@ void Cpu1::reset_hw() {
   gpio_.reset();
   gpio_.set_input(72, cfg_.gpio72);
   gpio_.set_input(84, cfg_.gpio84);
-  pump_low_ = 0;
+  // Device reset: IPC registers, GS owner selection, CPU2 back into reset [A-R1]
+  sh_->reset();
+  ipc_view_->reset();
+  cpu2resctl_lo_ = 0;
+  cpu2_held_ = true;
   update_clocks();
+  if (on_device_reset) on_device_reset();
 }
 
 std::string Cpu1::boot_mode_from_pins() const {
@@ -285,6 +327,8 @@ void Cpu1::update_clocks() {
   timer_[2]->set_clock_hz(t2 / double(1u << cpusys_.tmr2_prescale()));
   for (auto& sc : sci_) sc->set_lspclk_hz(s.lspclk_hz);
   wd_.set_intosc1_hz(s.intosc1_hz);
+  if (ipc_view_) ipc_view_->set_clock_hz(s.sysclk_hz);
+  if (on_sysclk) on_sysclk(s.sysclk_hz);
 }
 
 // DCC clock sources (dcc.h DCC_Count0ClockSource / DCC_Count1ClockSource). CPU2 runs from the

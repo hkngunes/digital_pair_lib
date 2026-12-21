@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+// TMS320F28388D, CPU2 subsystem (plain C++, no SystemC). Plan step M3.
+//
+// The second C28x core: its own M0/M1, LS0-7, D0/D1, CLA message RAMs, flash bank (0x080000,
+// same sectors as CPU1), boot ROM, PIE, CPU timers 0-2, watchdog, MEMCFG; shared with CPU1
+// through SharedC28x: GS0-15 (owner = MEMCFG GSxMSEL of CPU1), the message RAMs (CPU2 writes
+// 0x3B000, reads 0x3A000) and the CPU1<->CPU2 IPC registers at 0x5CE00 (Ipc28View side 1).
+// CPU2 has no clock tree of its own: it runs from CPU1's SYSCLK (set_sysclk_hz).
+//
+// Boot (C2000Ware device.c Device_bootCPU2): CPU1 writes CPU1TOCPU2IPCBOOTMODE
+// (BOOT_KEY 0x5A in 31:24, frequency in MHz in 15:8, copy length in 19:16, mode in 7:0),
+// sets IPC flag 0 and releases CPU2 from reset. The CPU2 boot ROM model then reads the mode,
+// acknowledges flag 0 and jumps [A-C2B1..A-C2B4]:
+//   0x03/0x23/0x43/0x63  flash sector 0/4/8/13 (0x080000, 0x088000, 0x0A8000, 0x0BE000)
+//   0x0A/0x2A/0x4A/0x6A  the same sectors ("secure" flash; DCSM is not modelled)
+//   0x05                 M0 RAM (0x000000)
+//   0x0C                 copy N*100 words of the CPU1->CPU2 message RAM to M1 (0x400) and
+//                        jump there (N = bits 19:16)
+// Without a valid mode and flag 0 the boot ROM waits (poll_boot() finishes the boot later).
+// With boot = "debugger" CPU2 starts at the image entry point when released, like a debugger
+// "Load Program" on CPU2.
+//
+// Not in this step (README): shared peripherals by CPUSELx (SCI, SPI, ePWM ...: on CPU2 their
+// frames keep what is written), CPU2<->CM IPC, CLA, DMA.
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "dt/soc/c2000/device_base.hpp"
+#include "dt/soc/c2000/peripherals.hpp"
+#include "dt/soc/f28388d/ipc.hpp"
+#include "dt/soc/f28388d/shared_c28x.hpp"
+
+namespace dt::soc::f28388d {
+
+struct Cpu2Config : c2000::CommonConfig {
+  Cpu2Config() { fpu64 = true; boot = "pins"; }   // "pins": CPU2 has no boot pins, the mode comes from IPC
+  // Shared with CPU1 (GS RAM, message RAMs, IPC). Null: CPU2 makes its own (tests). Must
+  // outlive the Cpu2.
+  SharedC28x* shared = nullptr;
+};
+
+class Cpu2 : public c2000::DeviceBase {
+ public:
+  explicit Cpu2(Cpu2Config cfg = {});
+
+  c2000::Pie& pie() { return pie_; }
+  c2000::CpuTimer& timer(unsigned i) { return *timer_[i]; }
+  c2000::Watchdog& watchdog() { return wd_; }
+  Ipc28View& ipc() { return *ipc_view_; }
+  SharedC28x& shared() { return *sh_; }
+  const Cpu2Config& config() const { return cfg_; }
+
+  // SYSCLK of CPU1's clock tree (CPU2 has none): CPU speed and CPU timers.
+  void set_sysclk_hz(double hz);
+  double sysclk_hz() const { return sysclk_hz_; }
+
+  // Boot ROM waiting for CPU1 (no valid BOOTMODE key or IPC flag 0 yet).
+  bool boot_waiting() const { return boot_waiting_; }
+  // Finish a waiting boot if CPU1 has now written the mode and flag 0. true = booted now.
+  bool poll_boot();
+  // Last boot: what the boot ROM model did ("flash", "m0", "msgram_copy", "wait", ...).
+  const std::string& boot_kind() const { return boot_kind_; }
+
+ protected:
+  void reset_hw() override;
+  std::string boot_mode_from_pins() const override { return "ipc"; }
+  bool boot_entry(const std::string& mode, uint32_t& entry) override;
+  bool storage_write_hook(c2000::StorageFrame& s, uint32_t off, uint16_t v, bool eallow) override;
+
+ private:
+  static c2000::DeviceInfo make_info();
+  void build_map();
+  void init_rom_otp();
+  bool decode_boot(uint32_t& entry);
+
+  Cpu2Config cfg_;
+  std::unique_ptr<SharedC28x> own_shared_;
+  SharedC28x* sh_ = nullptr;
+  std::unique_ptr<Ipc28View> ipc_view_;
+  std::vector<uint16_t>* rom_ = nullptr;
+  std::vector<uint16_t>* otp_ = nullptr;
+  c2000::Pie pie_;
+  c2000::PieVectorFrame pie_vectors_{pie_};
+  std::unique_ptr<c2000::CpuTimer> timer_[3];
+  c2000::Watchdog wd_;
+  c2000::StorageFrame* memcfg_ = nullptr;
+  double sysclk_hz_ = 10e6;      // INTOSC2 until CPU1 changes the clocks [A-C2C1]
+  bool boot_waiting_ = false;
+  std::string boot_kind_;
+};
+
+}  // namespace dt::soc::f28388d

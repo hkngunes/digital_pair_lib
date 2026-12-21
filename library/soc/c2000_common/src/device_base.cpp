@@ -83,6 +83,17 @@ std::vector<uint16_t>& DeviceBase::add_rom(std::string name, uint32_t base, uint
   return roms_.back()->data;
 }
 
+void DeviceBase::add_shared_ram(std::string name, uint32_t base, uint32_t size, uint16_t* mem,
+                                std::function<bool(uint32_t)> writable) {
+  auto r = std::make_unique<MemRegion>();
+  r->name = std::move(name);
+  r->base = base;
+  r->size = size;
+  r->ext = mem;
+  r->writable = std::move(writable);
+  rams_.push_back(std::move(r));
+}
+
 void DeviceBase::add_frame(uint32_t base, uint32_t size, Peripheral* p, bool notify) {
   frames_[base] = Frame{base, size, p, notify};
 }
@@ -107,7 +118,7 @@ DeviceBase::Frame* DeviceBase::find_frame(uint32_t a) {
 
 uint16_t* DeviceBase::ram_ptr(uint32_t a) {
   for (auto& r : rams_)
-    if (r->contains(a)) return &r->data[a - r->base];
+    if (r->contains(a)) return r->at(a);
   return nullptr;
 }
 
@@ -171,7 +182,16 @@ bool DeviceBase::read16(uint32_t a, uint16_t& v, Access acc) {
 
 bool DeviceBase::write16(uint32_t a, uint16_t v, Access acc) {
   if (acc.kind == AccessKind::Debug) { poke(a, v); return true; }
-  if (uint16_t* p = ram_ptr(a)) { *p = v; return true; }
+  for (auto& r : rams_) {
+    if (!r->contains(a)) continue;
+    if (r->writable && !r->writable(a)) {
+      if (reported_.insert("ram_write_denied:" + r->name).second)
+        emit("ram_write_denied", {{"region", r->name}, {"address", hex32(a)}, {"pc", hex32(cpu_->regs().pc)}});
+      return true;
+    }
+    *r->at(a) = v;
+    return true;
+  }
   if (in_flash(a)) {
     // The flash array is not writable by CPU stores (only through the flash state machine).
     if (reported_.insert("flash_store").second)
@@ -420,7 +440,7 @@ void DeviceBase::boot_rom() {
   uint32_t entry = ccfg_.flash_entry;
   if (mode == "debugger") {
     entry = (has_image_ && image_.has_entry) ? image_.entry : ccfg_.flash_entry;
-  } else if (mode != "flash") {
+  } else if (mode != "flash" && !boot_entry(mode, entry)) {
     emit("boot_mode_not_modelled", {{"mode", mode}, {"note", "CPU waits in the boot ROM"}});
     entry = info_.default_isr;
   }
@@ -452,6 +472,13 @@ void DeviceBase::schedule() {
   uint64_t m = ~uint64_t(0);
   for (Peripheral* p : timed_) m = std::min(m, p->ps_to_event());
   next_evt_ = m == ~uint64_t(0) ? ~uint64_t(0) : periph_now_ + m;
+}
+
+void DeviceBase::skip_to(uint64_t ps) {
+  if (ps <= now_) return;
+  now_ = ps;
+  sync();
+  schedule();
 }
 
 bool DeviceBase::stopped() const {

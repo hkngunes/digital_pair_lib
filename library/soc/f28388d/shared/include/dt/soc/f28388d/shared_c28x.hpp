@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: Apache-2.0
+// What the two C28x cores of the F28388D share (plain C++, no SystemC): GS0-15 RAM with its
+// owner selection (MEMCFG GSxMSEL, written by CPU1), the CPU1<->CPU2 message RAMs and the
+// CPU1<->CPU2 IPC channel. Cpu1 and Cpu2 map these into their buses; when a core is built
+// without one (Cpu1 alone, plan step M1), it makes its own.
+//
+//   GS RAM:    0x00D000-0x01CFFF, 16 blocks of 0x1000 words. Owner (GSxMSEL bit n: 0 CPU1,
+//              1 CPU2) may read, fetch and write; the other core may read and fetch, its
+//              writes have no effect [A-GS1].
+//   CPU1->CPU2 message RAM 0x03A000 (0x800 words): CPU1 writes, CPU2 reads.
+//   CPU2->CPU1 message RAM 0x03B000 (0x800 words): CPU2 writes, CPU1 reads.
+// Addresses are C28x word addresses (both cores see the same addresses).
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include "dt/soc/c2000/device_base.hpp"
+#include "dt/soc/f28388d/ipc.hpp"
+
+namespace dt::soc::f28388d {
+
+namespace shared_map {
+constexpr uint32_t kGs0 = 0x00D000, kGsSize = 0x1000, kGsCount = 16;
+constexpr uint32_t kCpu1ToCpu2Msg = 0x03A000;
+constexpr uint32_t kCpu2ToCpu1Msg = 0x03B000;
+constexpr uint32_t kMsgSize = 0x800;
+constexpr uint32_t kIpcCpu = 0x05CE00;   // CPU1<->CPU2 IPC registers (both cores)
+}  // namespace shared_map
+
+// Flash sectors of a C28x flash bank (2838x_FLASH_lnk_cpu1.cmd / _cpu2.cmd FLASH0..13, CPU1
+// and CPU2 each have their own bank at 0x080000): 0-3 8K, 4-9 32K, 10-13 8K words. Names are
+// letters A..N like on F2837xD (sector 0 = 'A').
+inline const std::vector<dt::soc::c2000::FlashSector>& c28x_flash_sectors() {
+  static const std::vector<dt::soc::c2000::FlashSector> s = {
+      {'A', 0x080000, 0x2000}, {'B', 0x082000, 0x2000}, {'C', 0x084000, 0x2000}, {'D', 0x086000, 0x2000},
+      {'E', 0x088000, 0x8000}, {'F', 0x090000, 0x8000}, {'G', 0x098000, 0x8000}, {'H', 0x0A0000, 0x8000},
+      {'I', 0x0A8000, 0x8000}, {'J', 0x0B0000, 0x8000}, {'K', 0x0B8000, 0x2000}, {'L', 0x0BA000, 0x2000},
+      {'M', 0x0BC000, 0x2000}, {'N', 0x0BE000, 0x2000}};
+  return s;
+}
+
+struct SharedC28x {
+  SharedC28x() : gs(shared_map::kGsSize * shared_map::kGsCount, 0),
+                 cpu1_to_cpu2(shared_map::kMsgSize, 0), cpu2_to_cpu1(shared_map::kMsgSize, 0) {}
+
+  std::vector<uint16_t> gs;             // GS0..GS15
+  std::vector<uint16_t> cpu1_to_cpu2;   // message RAM 0x3A000
+  std::vector<uint16_t> cpu2_to_cpu1;   // message RAM 0x3B000
+  uint16_t gs_msel = 0;                 // MEMCFG GSxMSEL bits 15:0 (1 = CPU2 owns GSn)
+  IpcChannel ipc;                       // CPU1 (side 0) <-> CPU2 (side 1)
+
+  // Owner of the GS block holding word address `a` (0 = CPU1, 1 = CPU2).
+  unsigned gs_owner(uint32_t a) const {
+    return (gs_msel >> ((a - shared_map::kGs0) / shared_map::kGsSize)) & 1;
+  }
+  // Device reset (XRS): registers to reset values; RAM contents stay (no RAM init on reset).
+  void reset() { gs_msel = 0; ipc.reset(); }
+};
+
+}  // namespace dt::soc::f28388d

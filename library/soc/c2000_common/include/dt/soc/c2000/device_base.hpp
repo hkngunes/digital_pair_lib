@@ -89,6 +89,9 @@ class DeviceBase : public dt::cpu::c28x::MemoryPort {
   uint64_t now_ps() const { return now_; }
   double now_s() const { return double(now_) / double(kPsPerS); }
   bool stopped() const;
+  // Let time pass to `ps` without running the CPU (e.g. a second CPU held in reset by another
+  // one): peripherals advance, the CPU does nothing. No effect when ps <= now.
+  void skip_to(uint64_t ps);
 
   dt::cpu::c28x::Core& cpu() { return *cpu_; }
   const Image& image() const { return image_; }
@@ -132,12 +135,21 @@ class DeviceBase : public dt::cpu::c28x::MemoryPort {
     bool rom = false;            // CPU writes have no effect
     bool debug_write = true;     // poke() may change it
     std::vector<uint16_t> data;
+    uint16_t* ext = nullptr;              // shared RAM: memory owned by someone else
+    std::function<bool(uint32_t)> writable;   // shared RAM: may this CPU write the word?
     bool contains(uint32_t a) const { return a >= base && a < base + size; }
+    uint16_t* at(uint32_t a) { return (ext ? ext : data.data()) + (a - base); }
   };
 
   // ---- building the device (derived constructor)
   std::vector<uint16_t>& add_ram(std::string name, uint32_t base, uint32_t size);
   std::vector<uint16_t>& add_rom(std::string name, uint32_t base, uint32_t size, bool debug_write = true);
+  // RAM that another object owns (shared between CPUs, e.g. GS RAM, message RAMs). `mem` must
+  // stay valid for the device's lifetime. CPU writes go through `writable` (null = always):
+  // a refused write has no effect and is reported once per region ("ram_write_denied").
+  // Debugger access (peek/poke, debugger load) is not checked.
+  void add_shared_ram(std::string name, uint32_t base, uint32_t size, uint16_t* mem,
+                      std::function<bool(uint32_t waddr)> writable = nullptr);
   void add_frame(uint32_t base, uint32_t size, Peripheral* p, bool notify = true);
   StorageFrame* add_storage(uint32_t base, uint32_t size, const char* name);
   void add_ext_window(uint32_t lo, uint32_t hi, ExtMem* hook, const char* name);
@@ -149,6 +161,10 @@ class DeviceBase : public dt::cpu::c28x::MemoryPort {
   // Boot mode for boot = "pins": "flash", "debugger", or anything else (reported as not
   // modelled; the CPU waits at DeviceInfo::default_isr).
   virtual std::string boot_mode_from_pins() const { return "flash"; }
+  // Entry point for a boot mode other than "flash"/"debugger" (boot = "pins"). true = the
+  // device handles the mode (entry set, side effects such as a copy done), no
+  // "boot_mode_not_modelled" event. Default: not handled.
+  virtual bool boot_entry(const std::string& /*mode*/, uint32_t& /*entry*/) { return false; }
   // Side effects of a CPU write to a storage frame. true = handled (nothing else happens).
   virtual bool storage_write_hook(StorageFrame&, uint32_t /*off*/, uint16_t /*v*/, bool /*eallow*/) { return false; }
   // Called after a CPU write to a (notify) frame, before rescheduling.

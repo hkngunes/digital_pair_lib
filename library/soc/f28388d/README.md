@@ -1,12 +1,15 @@
 # TMS320F28388D çevre birimi modelleri
 
-F28388D çipinin henüz kart simülatörüne bağlanmamış birim modelleri. Her klasör kendi başına
+F28388D çipinin henüz kart simülatörüne bağlanmamış modelleri: çekirdek alt sistemleri (CPU1, CPU2 ve ikisi birlikte) ve birim modelleri. Her klasör kendi başına
 derlenir ve test edilir; çip modeli (`soc/f28388d` çalıştırıcısı) yazıldığında bunlar onun çerçeve
 listesine eklenecek. Ortak C2000 katmanı `library/soc/c2000_common` kullanılır.
 
 | Klasör | Birim | Durum |
 |---|---|---|
-| `cpu1/` | CPU1 alt sistemi (plan adımı M1): bellek haritası, PLL + DCC, boot, PIE, timer, SCI, WD, GPIO; ayrı çalıştırıcı `f28388d_cpu1_run` | 303 kontrol geçiyor; DCAN/MCAN/EMIF çerçeveleri orada şimdilik yazılanı saklar (kendi README'si) |
+| `cpu1/` | CPU1 alt sistemi (plan adımı M1): bellek haritası, PLL + DCC, boot, PIE, timer, SCI, WD, GPIO; ayrı çalıştırıcı `f28388d_cpu1_run` | 306 kontrol geçiyor; DCAN/MCAN/EMIF çerçeveleri orada şimdilik yazılanı saklar (kendi README'si) |
+| `cpu2/` | CPU2 alt sistemi (M3): kendi RAM'leri ve flash'ı, PIE, timer, WD, boot ROM modeli | `c28x_dual` testleriyle |
+| `shared/` | CPU1 ve CPU2'nin ortak donanımı (M3): GS RAM ve sahipliği, mesaj RAM'leri, IPC | `c28x_dual` testleriyle |
+| `c28x_dual/` | CPU1 + CPU2 tek zaman çizgisinde (M3), çalıştırıcı `f28388d_dual_run` | 373 kontrol geçiyor; TI'nin IPC koduyla ipc_ex1_basic akışı |
 | `common/` | Bayt çevre birimi arabirimi (`BytePeripheral`, `BytePeripheralFrame`) ve driverlib test ara katmanı | Birim modellerinin ortak parçası |
 | `dcan/` | CAN-A, CAN-B (Bosch D_CAN, klasik CAN) | 14 birim testi + 8 TI driverlib senaryosu geçiyor |
 | `mcan/` | MCAN-A (Bosch M_CAN + TI MCANSS, CAN FD) | 16 birim testi + 5 TI driverlib senaryosu geçiyor |

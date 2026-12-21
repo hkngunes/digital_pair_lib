@@ -45,11 +45,12 @@ A-W1) `../../c2000_common/DOGRULAMA_NOTLARI.md` dosyasındadır.
 | A-E1 | EMIF pencereleri | F2837xD ile aynı adresler, bağlı aygıt yok (planın kararı): okuma 0xFFFF, bir kez `emif_unconnected` | |
 | A-FL1 | FBPRDY | 0x8001 (pompa ve bank hazır) | |
 | A-M1 | MEMCFG xxINIT | RAM hemen sıfırlanır, INITDONE kurulur (f2838x bit atamaları: M0, M1, D0, D1; LS0-7; GS0-15; mesaj RAM'leri) | |
-| A-M2 | CM->CPU1 ve CPU2->CPU1 mesaj RAM'leri | CPU1 yazamaz (yazma etkisiz, hata yok); M3/M4'te öteki çekirdekler yazacak | TRM |
+| A-M2 | CM->CPU1 ve CPU2->CPU1 mesaj RAM'leri | CPU1 yazamaz (yazma etkisiz). CPU2->CPU1'i M3'ten beri CPU2 yazar (`ram_write_denied` olayı); CM->CPU1 M4'te | TRM |
 
 ## Bilerek eksik (bu adımda)
-- CPU2, CM, IPC (registerlar yazılanı saklar), GS RAM ve çevre birimi sahipliği (CPUSEL), CPU2'nin
-  resette tutulması: M3-M5.
+- M3'te eklenenler (CPU1<->CPU2 IPC, GS RAM sahipliği, CPU2RESCTL/RSTSTAT) ve varsayımları:
+  `../c28x_dual/DOGRULAMA_NOTLARI.md`. CM, CPU1<->CM IPC (0x5CE40 yazılanı saklar) ve çevre birimi
+  sahipliği (CPUSEL): M4-M5.
 - Çevre birimi saat kapıları (PCLKCR) saklanır ama birimleri durdurmaz (F28379D'deki gibi).
 - Flash durum makinesi (F021 Flash API), DCSM güvenliği, ECC hataları.
 - FPU64 (M2) artık çekirdekte: `Cpu1Config` varsayılanı `fpu64 = true` (C2000Ware f2838x projeleri

@@ -26,7 +26,11 @@ pompa semaforunun yeri, kesme bağlantıları.
 2. Çevre birimlerini `add_frame`, modellenmemiş çerçeveleri `add_storage` ile ekleyin; zamanla
    çalışanları `add_timed` ile kaydedin, CPU vektörleri için `set_vector_pie` çağırın.
 3. `reset_hw()` içinde birimleri reset değerine getirip `cycle_ps_`'i (SYSCLK) ayarlayın.
-   Gerekirse `boot_mode_from_pins()`, `storage_write_hook()` ve `after_periph_write()` kancalarını yazın.
+   Gerekirse `boot_mode_from_pins()`, `boot_entry()` (flash/debugger dışındaki boot modları),
+   `storage_write_hook()` ve `after_periph_write()` kancalarını yazın.
+4. Birden çok çekirdekli çipte: başka nesnenin tuttuğu RAM'i `add_shared_ram` ile (yazma izni
+   fonksiyonuyla) bağlayın; resette tutulan çekirdeğin zamanını `skip_to` ile ilerletin
+   (örnek: `soc/f28388d/c28x_dual`).
 
 Örnek: `soc/f28379d/src/device.cpp` ve `soc/f28388d/cpu1/src/cpu1.cpp`, en küçük örnek: `tests/test_common.cpp`.
 
