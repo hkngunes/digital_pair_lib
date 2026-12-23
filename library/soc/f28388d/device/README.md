@@ -57,7 +57,7 @@ kendi zamanını çalışır, sonra SystemC'de o kadar bekler. Portlar: `sci_tx[
 (SCI-A..D, hangi C28x çekirdeği sahipse) ve `uart0_tx` / `uart0_rx` (CM UART0), hepsi
 `SerialFrameExtension` karakter çerçeveleri (TM4C UART ile aynı protokol). Olaylar Hub'a çekirdek
 başına kaynakla gider: `<ad>.cpu1`, `<ad>.cpu2`, `<ad>.cm` (ve `.cpu1_c28x`, `.cpu2_c28x`, `.cm_m4`,
-`.cm_uart0`). Debug: `device().debug_halt(CoreId::Cpu2)` gibi.
+`.cm_uart0`). Debug: `device().debug_halt(CoreId::Cpu2)`, `debug_hold_hook` gibi.
 EMIF portları: `emif1` (CPU1 ve CPU2), `emif2` (yalnız CPU1), ayrıntı aşağıda "EMIF1: DSP-FPGA veri yolu".
 M6 portları: `gpio[0..168]` (`dt::common::Net` kart telleri: cihaz pini GPIO çıkışı ya da mux ile
 bir çevre birimi, ör. ePWM, sürüyorsa sürer, yoksa Hi-Z; bağlı her pinin seviyesi giriş olarak okunur;
@@ -115,8 +115,15 @@ C28x komutu -> EMIF1 denetleyicisi (../emif) -> mcu.emif1 -> emif_bridge -> fpga
   (0 CPU1, 1 CPU1.CLA1, 2 CPU2, 3 CPU2.CLA1, 4 CM). Bir çekirdeğin GPxDAT/SET/CLEAR/TOGGLE yazması yalnız
   kendisine seçilmiş pinleri değiştirir (`gpio_csel_denied` olayı); pin seviyelerini iki çekirdek de
   okur. GPIO kontrol registerları yalnız CPU1'in; CPU2'de yazılanı saklar.
-- **Debug**: `debug_halt(CoreId)`, `debug_continue(CoreId)`, `debug_halted(CoreId)`: bir çekirdek
-  durur, öteki ikisi çalışmaya devam eder; duran çekirdeğin çevre birimleri için zaman geçer.
+- **Debug**: üç çekirdek de durdurulur, adım adım yürütülür, 16'şar kesme noktası alır. Durdurma
+  `debug_halt(CoreId)` / `debug_continue(CoreId)` / `debug_halted(CoreId)`; adım ve kesme noktası
+  `cpu1().cpu().debug_*`, `cpu2().cpu().debug_*`, `cm().core().debug_*` (aynı arayüz). Bir çekirdek
+  durunca `on_debug_halt(çekirdek, zaman)` çağrılır: çağrı sürerken cihaz o komutta bekler, dönünce
+  sürdürülmüş çekirdek aynı dilimde devam eder. SystemC sarmalayıcısı bunu `debug_hold_hook` ile verir
+  (pinler ve SystemC zamanı çekirdeğin anına getirilir, `cpu_debug_halt` olayı); izleme ekranı bu
+  kancayla bütün kartı dondurur. Kanca yoksa yalnız o çekirdek durur, ötekiler çalışır, duran çekirdeğin
+  çevre birimleri için zaman geçer. İzleme eylemleri `monitor/monitor.yaml`'da: `step cpu1 1`,
+  `bp_set cpu2 0x80010`, `continue all`, `hold all|core`.
 - **Kontrol birimleri (M6)**: ePWM (zaman tabanı, karşılaştırma, AQ, dead band, trip zone, olay
   tetikleme, sync), ADC (16 SOC, ePWM/CPU timer tetikleri, ADCINT1-4, 12/16 bit, PPB ofseti), eQEP
   (dördün çözme, indeks, birim zamanlayıcı, yakalama), CMPSS (iç DAC, CTRIPH/L, mandal), giriş X-BAR
@@ -133,8 +140,11 @@ C28x komutu -> EMIF1 denetleyicisi (../emif) -> mcu.emif1 -> emif_bridge -> fpga
 
 ## Bu adımda olmayanlar
 
-- C28x için işlemci penceresi aracı (register paneli, bacak tablosu) ve adım / kesme noktası debug;
-  izleme ekranında çekirdek başına durdur / sürdür var (M7).
+- İşlemci penceresinde bacak tablosu (register paneli `monitor/view.js`'de var);
+  üç çekirdek izleme ekranından adım adım yürütülür.
+- Debug'da: veri izleme noktası (watchpoint), register / bellek yazma, çağrı yığını, durunca çevre
+  birimi dondurma (FREE/SOFT) yok. Çekirdekler dilimle buluştuğu için, biri durduğunda ötekiler en çok
+  `sync_ps` (1 µs) ileride ya da geridedir.
 - I2C ve SPI'da: hedef (slave) / çevre kipi, 10 bit adres, FDF/STB, SPI 3 telli ve yüksek hız kipi
   (`c2000_common/DOGRULAMA_NOTLARI.md` A-I2C12, A-SPI7).
 - Öteki CPUSELx birimleri (CAN, eCAP, SDFM, DAC ...): CPU2'de yazılanı saklar. CPUSEL kilidi
@@ -158,7 +168,7 @@ SystemC (2.3.x) bulunursa `test_f28388d_sc` de derlenir ve çalışır.
 terminaller her çekirdeğin raporunu alır, UART0'a yazılan "Ab7" CM'den geri gelir, olaylar Hub'a
 çekirdek başına gider, CM debug ile durdurulunca SysTick sayımı durur ve devam edince sürer.
 
-`tests/test_device.cpp` (355 kontrol):
+`tests/test_device.cpp`:
 - **Üç çekirdek birlikte** (`tests/fw_m5.py` -> `fw_m5_cpu1.inc`, `fw_m5_cpu2.inc`; CM'de M4'ün
   `../cpu1_cm/tests/fw_cm.inc` programı değişmeden): C2000Ware'in `c28x_dual` ve `c28x_cm`
   `ipc_ex1_basic` örneklerinin birleşimi. CPU1 TI'nin `SysCtl_setClock` / `SysCtl_setAuxClock`

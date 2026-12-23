@@ -148,6 +148,23 @@ int sc_main(int, char**) {
   sc_start(sc_time(5, SC_MS));
   check(mcu.device().cm().peek32(kCm_res + 32) - ticks_halted >= 4, "CM runs again");
 
+  // debug_hold_hook: called at each halt with the board at the core's time; a hook that resumes
+  // the core (as the live monitor does after a command) lets the same quantum go on
+  int holds = 0;
+  bool in_time = true;
+  uint64_t n0 = 0;
+  auto& k1 = mcu.device().cpu1().cpu();
+  mcu.debug_hold_hook = [&](CoreId id) {
+    in_time = in_time && id == CoreId::Cpu1 && sc_time_stamp().to_seconds() + 1e-12 >= mcu.device().cpu1().now_s();
+    if (!holds) n0 = k1.instructions();
+    if (++holds <= 3) k1.debug_step();
+    else k1.debug_continue();
+  };
+  mcu.device().debug_halt(CoreId::Cpu1);
+  sc_start(sc_time(1, SC_MS));
+  check(holds == 4 && in_time, "hold hook at the halt and after each of three steps, board at the core's time");
+  check(k1.instructions() >= n0 + 3 && !mcu.device().debug_halted(CoreId::Cpu1), "CPU1 stepped and runs on");
+
   fs::remove_all(dir);
   std::printf("%s\n", fail ? "FAILED" : "all passed");
   return fail ? 1 : 0;

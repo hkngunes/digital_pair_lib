@@ -311,6 +311,89 @@ static void test_debug_halt() {
   CHECK(!d.debug_halted(CoreId::Cm));
 }
 
+// ------------------------------------------------------------------ debugger: steps, breakpoints
+static void test_debug_step() {
+  std::printf("debugger: breakpoints and steps on each core, on_debug_halt\n");
+  using HR = dt::cpu::c28x::Core::HaltReason;
+  using HM = dt::cpu::cortex_m4f::Core::HaltReason;
+  F28388d d(quiet_cfg());
+  Log l;
+  attach(d, l);
+  d.debug_halt(CoreId::Cpu1);                               // before power on: stops at the entry point
+  load_all(d);
+  auto& k1 = d.cpu1().cpu();
+  auto& k2 = d.cpu2().cpu();
+  auto& km = d.cm().core();
+  k2.debug_set_breakpoint(0x080000, true);                  // CPU2 still in reset
+  // Every halt calls the hook at that instruction; the device stands still meanwhile, and a
+  // core resumed inside goes on in the same slice.
+  struct Halt { CoreId c; uint64_t t, t1; uint32_t pc; };
+  std::vector<Halt> halts;
+  unsigned steps2 = 0, stepsm = 0;
+  uint64_t n1 = 0, n2 = 0, nm = 0;
+  d.on_debug_halt = [&](CoreId c, uint64_t t) {
+    halts.push_back({c, t, d.cpu1().now_ps(), c == CoreId::Cm ? km.r(15) : (c == CoreId::Cpu1 ? k1 : k2).regs().pc});
+    if (c == CoreId::Cpu1) {
+      CHECK_EQ(k1.instructions(), n1);
+      ++n1;
+      if (n1 <= 5) k1.debug_step();
+      else k1.debug_continue();
+    } else if (c == CoreId::Cpu2) {
+      CHECK(k2.debug_reason() == (steps2 ? HR::Step : HR::Breakpoint));
+      if (steps2) CHECK_EQ(k2.instructions(), n2 + 1);
+      n2 = k2.instructions();
+      if (++steps2 <= 20) k2.debug_step();
+      else { k2.debug_clear_breakpoints(); k2.debug_continue(); }
+    } else {
+      CHECK(km.debug_reason() == (stepsm ? HM::Step : HM::Request));
+      if (stepsm) CHECK_EQ(km.instruction_count(), nm + 1);
+      nm = km.instruction_count();
+      if (++stepsm <= 20) km.debug_step(1, false);
+      else km.debug_continue();
+    }
+  };
+  CHECK(d.run_until([&] { return steps2 > 20; }, 60 * kMs));
+  CHECK_EQ(n1, uint64_t(6));
+  CHECK_EQ(halts[0].pc, 0x080000u);
+  size_t first2 = 0;
+  while (first2 < halts.size() && halts[first2].c != CoreId::Cpu2) ++first2;
+  CHECK_EQ(first2, size_t(6));
+  CHECK_EQ(halts[first2].pc, 0x080000u);
+  for (size_t i = first2 + 1; i < halts.size(); ++i) {
+    CHECK(halts[i].t > halts[i - 1].t);                     // time passes by the instruction only
+    CHECK(halts[i].t - halts[i - 1].t < 1000000ull);
+    CHECK(halts[i].t1 >= halts[i].t && halts[i].t1 - halts[i].t <= d.sync_ps() + 100000);   // CPU1 at most a slice ahead
+  }
+  CHECK(!k1.debug_active() && !k2.debug_active());
+  // the CM while it runs
+  CHECK(d.run_until([&] { return d.cm().running(); }, 60 * kMs));
+  d.run_for(kMs / 2);
+  d.debug_halt(CoreId::Cm);
+  d.run_for(5 * kMs);
+  CHECK_EQ(stepsm, 21u);
+  CHECK(!km.debug_active());
+  // the whole flow ends as without the debugger
+  CHECK(d.run_until([&] { return all_done(d); }, 60 * kMs));
+  d.run_for(3 * kMs);
+  CHECK_EQ(l.sci[0], kSciA);
+  CHECK_EQ(l.sci[1], kSciB);
+  CHECK_EQ(l.uart, kUart);
+  // a halt nobody resumes: the hook is called once, time passes, the others run on
+  const size_t n = halts.size();
+  d.on_debug_halt = [&](CoreId, uint64_t) { halts.push_back({}); };
+  d.debug_halt(CoreId::Cpu2);
+  d.run_for(2 * kMs);
+  CHECK_EQ(halts.size(), n + 1);
+  d.debug_halt(CoreId::Cpu1, /*notify*/ false);
+  d.run_for(2 * kMs);
+  CHECK_EQ(halts.size(), n + 1);
+  // a reset keeps the halt and the breakpoints: CPU1 stands at its entry point
+  d.cpu1().reset("XRS");
+  d.run_for(kMs);
+  CHECK(d.debug_halted(CoreId::Cpu1));
+  CHECK_EQ(k1.regs().pc, 0x080000u);
+}
+
 // ------------------------------------------------------------------ CPUSEL5: SCI owner
 static void idle_cores(F28388d& d) {
   Image img;
@@ -507,6 +590,7 @@ int main() {
   test_three_cores();
   test_overlap();
   test_debug_halt();
+  test_debug_step();
   test_cpusel();
   test_gpxcsel();
   test_folders_and_reset();

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "dt/common/bus.hpp"
 #include "dt/fpga/bridges/emif16/emif_cycle_tlm.hpp"
@@ -80,6 +81,7 @@ F28388D::F28388D(sc_module_name name, const F28388dConfig& cfg, const sc_time& q
       e.attach(cs, emif_pins_.back().get());
     }
   }
+  dev_->on_debug_halt = [this](CoreId c, uint64_t t) { debug_stop(c, t); };
   for (auto& d : pin_drv_) d = -1;
   dev_->cpu1().on_pin = [this](unsigned pin, bool lv, bool drv) {
     if (pin < kPins && pin_drv_[pin] >= 0) pin_q_.push_back({dev_->cpu1().now_ps(), pin, lv, drv});
@@ -290,26 +292,51 @@ void F28388D::hold_in_reset() {
   in_reset_ = false;
 }
 
+void F28388D::drive_edges() {
+  using dt::common::Drive;
+  std::vector<PinEdge> q_now;
+  q_now.swap(pin_q_);
+  for (const PinEdge& e : q_now) {
+    const sc_time t(double(e.t_ps), SC_PS);
+    if (t > sc_time_stamp()) wait(t - sc_time_stamp());
+    gpio[e.pin]->drive(pin_drv_[e.pin], e.driven ? (e.level ? Drive::High : Drive::Low) : Drive::HiZ);
+  }
+}
+
+// A core halted (in the device's run_for, on this thread): the board catches up to that moment,
+// then the hook may freeze everything here.
+void F28388D::debug_stop(CoreId c, uint64_t t_ps) {
+  static const char* names[] = {"cpu1", "cpu2", "cm"};
+  static const char* why[] = {"none", "request", "breakpoint", "step"};
+  const unsigned i = unsigned(c);
+  const bool cm = c == CoreId::Cm;
+  auto& k = (c == CoreId::Cpu2 ? dev_->cpu2().cpu() : dev_->cpu1().cpu());
+  const uint32_t pc = cm ? dev_->cm().core().r(15) : k.regs().pc;
+  const unsigned reason = cm ? unsigned(dev_->cm().core().debug_reason()) : unsigned(k.debug_reason());
+  drive_edges();
+  const sc_time t(double(t_ps), SC_PS);
+  wait(t > sc_time_stamp() ? t - sc_time_stamp() : SC_ZERO_TIME);   // the wires settle
+  char b[16];
+  std::snprintf(b, sizeof b, "0x%06x", pc);
+  pub(std::string("f28388d_") + names[i]).emit(sc_time_stamp().to_seconds(), "cpu_debug_halt",
+                                               {{"pc", b}, {"reason", why[reason & 3]}}, dt::obs::Level::Info);
+  if (debug_hold_hook) debug_hold_hook(c);
+}
+
 void F28388D::run() {
   powered_ = dev_->power_on(&report_);
   if (!powered_) pub("f28388d_cpu1").emit(0.0, "power_on_failed", {{"error", report_.cpu1}}, dt::obs::Level::Error);
   const uint64_t q = uint64_t(quantum_.to_seconds() * double(kPsPerS));
-  using dt::common::Drive;
   drive_all_pins();   // the pins as the device drives them after power on
-  if (ext_reset.size() > 0) wait(SC_ZERO_TIME);   // let the reset source set its level at time 0
+  // Let the reset source set its level at time 0 (a supervisor behind other parts needs a few
+  // deltas), so that CPU1 runs nothing before a power-on reset that is held from the start.
+  if (ext_reset.size() > 0) for (int i = 0; i < 16 && !xrs_held(); ++i) wait(SC_ZERO_TIME);
   for (;;) {
     if (xrs_held()) { hold_in_reset(); continue; }
     const sc_time start = sc_time_stamp();
     const uint64_t target = uint64_t(start.to_seconds() * double(kPsPerS)) + q;
     if (dev_->now_ps() < target) dev_->run_for(target - dev_->now_ps());
-    // output edges of this quantum at their own (device) time
-    std::vector<PinEdge> q_now;
-    q_now.swap(pin_q_);
-    for (const PinEdge& e : q_now) {
-      const sc_time t(double(e.t_ps), SC_PS);
-      if (t > sc_time_stamp()) wait(t - sc_time_stamp());
-      gpio[e.pin]->drive(pin_drv_[e.pin], e.driven ? (e.level ? Drive::High : Drive::Low) : Drive::HiZ);
-    }
+    drive_edges();   // output edges of this quantum at their own (device) time
     const sc_time end = start + quantum_;
     if (end > sc_time_stamp()) wait(end - sc_time_stamp());
   }

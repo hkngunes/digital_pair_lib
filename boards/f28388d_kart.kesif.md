@@ -36,8 +36,7 @@ her K-xx satırı kart dosyasında `VARSAYILAN` ya da `CIKARIM` olarak işaretli
 - I2C ve SPI artık var (M8, c2000_common): TMP100 I2C-A'dan okunuyor. SPI-A..D kartta bir parçaya
   bağlı değil; MT25QL256 FPGA'nın yapılandırma flash'ı olarak kalıyor (MCU'ya bağlıysa söyleyin).
   I2C/SPI çerçeve seviyesinde: GPIO pin mux'u bu birimler için denetlenmiyor.
-- C28x için işlemci penceresi aracı (register paneli, bacak tablosu) ve adım/kesme noktası debug yok;
-  izleme ekranında üç çekirdeğin ana registerları ve çekirdek başına durdur/sürdür var.
+- İşlemci penceresinde bacak tablosu yok; üç çekirdeğin registerları ve Debug (adım, kesme noktası) var.
 - EMIF1: DSP'nin EMIF pinlerinin GPIO mux'u denetlenmiyor, DMA/CLA ile EMIF erişimi yok, FPGA'dan
   DSP'ye kesme (XINT) yok. Köprü 16 bit; kart 32 bit kullanıyorsa köprüye ek gerekir.
 - RS-485 hatlarının karşı düğümü kartta yok; test, hatta ikinci bir düğüm ekleyerek dinliyor.

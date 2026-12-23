@@ -230,7 +230,163 @@ static void test_rptb() {
   CHECK_EQ(r.cpu.regs().acc, 15u);         // (1 + 2) x 5
 }
 
+// ---- debugger (Core::debug_*, the same run control as cortex_m4f) ----
+static void go(Rig& r) { r.cpu.run(100000); }   // Core::run returns at once when the debugger halts
+
+static void test_debug() {
+  std::printf("debugger: halt, step, breakpoints, step over / out, interrupts, IDLE, ESTOP0\n");
+  using HR = Core::HaltReason;
+  Rig r(P_dbg);
+  r.mem.put32(0x3FFFC2, L_isr);   // INT1 vector (VMAP=1)
+  Core& c = r.cpu;
+  auto pc = [&] { return c.regs().pc; };
+  CHECK(!c.debug_active());
+  // a halt requested before reset holds at the entry point
+  c.debug_halt();
+  CHECK(!c.debug_halted());
+  c.reset_to(0x8000);
+  c.regs().st1 |= st1::OBJMODE;
+  go(r);
+  CHECK(c.debug_halted() && c.debug_reason() == HR::Request);
+  CHECK_EQ(pc(), 0x8000u);
+  CHECK_EQ(c.instructions(), 0u);
+  CHECK_EQ(c.debug_halt_count(), 1u);
+  CHECK_EQ(c.run(1000), 0u);                // halted: nothing runs, no time passes
+  // single steps
+  c.debug_step();
+  go(r);
+  CHECK(c.debug_halted() && c.debug_reason() == HR::Step);
+  CHECK_EQ(c.instructions(), 1u);
+  c.debug_step(3);
+  go(r);
+  CHECK_EQ(c.instructions(), 4u);
+  CHECK_EQ(pc(), L_call_f);
+  // step over a call: g and f run, stop behind the LCR
+  c.debug_step_range(pc(), L_rpt, true);
+  go(r);
+  CHECK_EQ(pc(), L_rpt);
+  CHECK_EQ(c.regs().acc, 6u);
+  // RPT and its instruction are one step
+  c.debug_step();
+  go(r);
+  CHECK_EQ(pc(), L_after_rpt);
+  CHECK_EQ(c.regs().xar[3], 0x9105u);
+  // recursion: step over the call inside the first level stops in that level, not a deeper one
+  CHECK(c.debug_set_breakpoint(L_down, true));
+  c.debug_continue();
+  go(r);
+  CHECK(c.debug_halted() && c.debug_reason() == HR::Breakpoint);
+  CHECK_EQ(pc(), L_down);
+  const uint16_t sp = c.regs().sp;
+  CHECK(c.debug_set_breakpoint(L_down, false));
+  CHECK(c.debug_breakpoints().empty());
+  c.debug_step_range(L_down, L_down_ret, true);
+  go(r);
+  CHECK_EQ(pc(), L_down_ret);
+  CHECK_EQ(c.regs().sp, sp);
+  CHECK_EQ(c.regs().acc, 6u + 2u);          // the two deeper levels returned
+  // step onto and out of IDLE; a halt request while in IDLE
+  c.debug_set_breakpoint(L_idle, true);
+  c.debug_continue();
+  go(r);
+  CHECK_EQ(pc(), L_idle);
+  c.debug_step();
+  go(r);
+  CHECK(c.debug_halted() && c.idle());
+  CHECK_EQ(pc(), L_after_idle);
+  c.debug_step();
+  go(r);
+  CHECK_EQ(pc(), L_estop);
+  CHECK_EQ(c.regs().acc, 0x19u);
+  // ESTOP0 is a software breakpoint: continue goes on behind it
+  c.debug_continue();
+  go(r);
+  CHECK(c.debug_halted() && c.debug_reason() == HR::Breakpoint);
+  CHECK_EQ(pc(), L_after_estop);
+  c.debug_clear_breakpoints();
+  c.debug_continue();
+  CHECK(!c.debug_active());
+  c.run(100);
+  CHECK_EQ(pc(), L_spin);
+  CHECK_EQ(c.regs().acc, 0x39u);
+}
+
+static void test_debug_isr() {
+  std::printf("debugger: interrupts during steps, breakpoint table, reset\n");
+  using HR = Core::HaltReason;
+  Rig r(P_dbg);
+  r.mem.put32(0x3FFFC2, L_isr);
+  Core& c = r.cpu;
+  c.debug_set_breakpoint(L_call_f, true);
+  go(r);
+  CHECK_EQ(c.regs().pc, L_call_f);
+  // step with a pending interrupt: the handler runs inside the step
+  c.raise_int(1);
+  c.debug_step();
+  go(r);
+  CHECK_EQ(c.regs().pc, L_f);
+  CHECK_EQ(c.regs().xar[6], 0x42u);
+  // ... or the step ends at the handler's first instruction, whose breakpoint then is passed once
+  c.regs().xar[6] = 0;
+  c.raise_int(1);
+  c.debug_step(1, false);
+  go(r);
+  CHECK(c.debug_reason() == HR::Step);
+  CHECK_EQ(c.regs().pc, L_isr);
+  CHECK_EQ(c.regs().xar[6], 0u);
+  c.debug_set_breakpoint(L_f_ret, true);
+  c.debug_continue();
+  go(r);
+  CHECK_EQ(c.regs().pc, L_f_ret);
+  // continue from a breakpoint with an interrupt pending: the handler's own breakpoint holds,
+  // and the instruction we stood on is not reported twice
+  c.debug_set_breakpoint(L_isr, true);
+  c.raise_int(1);
+  c.debug_continue();
+  go(r);
+  CHECK_EQ(c.regs().pc, L_isr);
+  c.debug_continue();
+  go(r);
+  CHECK_EQ(c.regs().pc, L_f_ret);           // reached again: a new halt, after the handler
+  // step out of f: range = the function, over
+  c.debug_step_range(L_f, L_f_end, true);
+  go(r);
+  CHECK_EQ(c.regs().pc, L_rpt);
+  // breakpoints and a running step across a reset
+  c.debug_step_range(L_rpt, L_rpt + 1, true);
+  c.reset_to(0x8000);
+  c.regs().st1 |= st1::OBJMODE;
+  go(r);
+  CHECK(c.debug_halted() && c.debug_reason() == HR::Step);
+  CHECK_EQ(c.regs().pc, 0x8000u);
+  c.debug_continue();
+  go(r);
+  CHECK_EQ(c.regs().pc, L_call_f);
+  // table
+  c.debug_clear_breakpoints();
+  for (unsigned i = 0; i < Core::kMaxBreakpoints; ++i) CHECK(c.debug_set_breakpoint(0x9001 + i, true));
+  CHECK(!c.debug_set_breakpoint(0xA000, true));
+  CHECK(c.debug_set_breakpoint(0x9001, true));   // already there
+}
+
+// The debug loop runs the same program with the same result and cycle count as the normal one.
+static void test_debug_same() {
+  std::printf("debugger: same result as without it\n");
+  Rig a(P_dbg), b(P_dbg);
+  b.cpu.debug_set_breakpoint(0x3000, true);     // never reached
+  a.cpu.run(200);
+  b.cpu.run(200);
+  CHECK(a.cpu.idle() && b.cpu.idle());
+  CHECK_EQ(a.cpu.cycles(), b.cpu.cycles());
+  CHECK_EQ(a.cpu.instructions(), b.cpu.instructions());
+  CHECK_EQ(a.cpu.regs().acc, b.cpu.regs().acc);
+  CHECK_EQ(a.cpu.regs().pc, b.cpu.regs().pc);
+}
+
 int main() {
+  test_debug();
+  test_debug_isr();
+  test_debug_same();
   test_fpu();
   test_rptb();
   test_decode_vectors();

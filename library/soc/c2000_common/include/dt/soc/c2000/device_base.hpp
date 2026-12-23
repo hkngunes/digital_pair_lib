@@ -82,13 +82,14 @@ class DeviceBase : public dt::cpu::c28x::MemoryPort {
   bool load_image(const Image& img, std::string* err = nullptr);
 
   // Run `ps` picoseconds of device time. Returns early when the CPU stopped (ESTOP with
-  // stop_on_estop, bus error, halt). Returns the time actually run.
+  // stop_on_estop, bus error, halt) or the debugger halted it (cpu().debug_*: request, breakpoint,
+  // step done), exactly at that instruction. Returns the time actually run.
   uint64_t run_for(uint64_t ps);
   // Run until pred() is true (checked after every instruction) or max_ps elapsed.
   bool run_until(const std::function<bool()>& pred, uint64_t max_ps);
   uint64_t now_ps() const { return now_; }
   double now_s() const { return double(now_) / double(kPsPerS); }
-  bool stopped() const;
+  bool stopped() const;   // the CPU does not run: stopped, or halted by the debugger
   // Let time pass to `ps` without running the CPU (e.g. a second CPU held in reset by another
   // one): peripherals advance, the CPU does nothing. No effect when ps <= now.
   void skip_to(uint64_t ps);
@@ -192,6 +193,9 @@ class DeviceBase : public dt::cpu::c28x::MemoryPort {
   double cycle_ps_ = 100000.0;      // CPU clock period (SYSCLK), set by the device
 
  private:
+  bool cpu_stopped() const;         // stopped() without the debugger
+  template <bool kDebug> uint64_t run_loop(uint64_t ps);
+  uint64_t run_debug(uint64_t ps);  // run_for while the debugger is in use
   struct ExtWindow { uint32_t lo, hi; ExtMem* hook; const char* name; ExtBus bus; };
   bool ext_bus_access(ExtWindow& w, uint32_t a, uint16_t& v, const ExtAccess& x);
   Frame* find_frame(uint32_t a);

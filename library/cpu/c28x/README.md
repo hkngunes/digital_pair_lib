@@ -20,6 +20,12 @@ haritası, boot, flash klasörü, çevre birimleri) `library/soc/f28379d` içind
 - **Kesmeler:** INT1..14, DLOGINT, RTOSINT, NMI, TRAP/INTR, tanımsız komutta ITRAP; otomatik bağlam
   saklama/IRET SPRU430'daki sırayla.
 - **Disassembler:** `tools/c28x_dis` (TI dis2000 biçimine yakın; `--fpu64` ile FPU64 de çözülür).
+- **Debug:** `Core::debug_halt / continue / step / step_range / set_breakpoint` (Cortex-M4F çekirdeğindekiyle
+  aynı arayüz): komut sınırında durma, `n` komut adım, adres aralığı adımı (`over` = LCR/LC/FFC/TRAP/INTR
+  çağrılarının üstünden), 16 kesme noktası. Kesmeler varsayılan olarak adımın içinde biter; RPT ve
+  tekrarladığı komut tek adımdır; ESTOP0/1 yazılım kesme noktasıdır; durma ve kesme noktaları resetten
+  sonra da sürer. Kullanılmıyorken normal döngüye bir şey eklenmez. F28379D ve F28388D modelleri
+  (`c2000::DeviceBase::run_for`) bunu kendiliğinden kullanır.
 - **SystemC:** `dt::cpu::c28x::C28x` (TLM bayt adresi = kelime adresi x 2).
 
 Doğrulama: 212 referans kodlama birebir; TI SPRUHS1C'nin FPU32/FPU64 komut sayfalarındaki 125

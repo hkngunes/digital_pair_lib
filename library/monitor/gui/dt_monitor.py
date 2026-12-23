@@ -35,6 +35,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import dwarf_lines  # noqa: E402
 WEB = os.path.join(HERE, "web")
 LIB = os.path.abspath(os.path.join(HERE, "..", ".."))           # library/
 ROOT = os.path.abspath(os.path.join(LIB, ".."))                  # dijital-ikiz/
@@ -186,8 +188,8 @@ def elf_symbols(path):
         return []
 
 
-def elf_objects(path):
-    """Global and static variables in RAM (OBJECT symbols, 0x20000000-0x3FFFFFFF): [[addr, size, name], ...]."""
+def elf_objects(path, ram_lo=0x20000000):
+    """Global and static variables in RAM (OBJECT symbols, ram_lo-0x3FFFFFFF): [[addr, size, name], ...]."""
     try:
         with open(path, "rb") as f:
             d = f.read()
@@ -203,7 +205,7 @@ def elf_objects(path):
             strtab = secs[s[6]]
             for o in range(s[4], s[4] + s[5], 16):
                 name, value, size, info = struct.unpack_from("<IIIB", d, o)
-                if (info & 0xF) != 1 or not name or not (0x20000000 <= value < 0x40000000) or not size:
+                if (info & 0xF) != 1 or not name or not (ram_lo <= value < 0x40000000) or not size:
                     continue
                 nb = d[strtab[4] + name:d.index(b"\0", strtab[4] + name)]
                 out.append([value, size, nb.decode("ascii", "replace")])
@@ -253,7 +255,7 @@ def resolve_source(path, elf):
 _code_cache = {}
 
 
-def code_listing(elf):
+def code_listing(elf, ram_lo=0x20000000):
     """Disassembly with source lines of the flash ELF, for the debugger window (/api/code).
     insns: [addr, text, file index or -1, line, line_start]; line_start = first instruction of a
     run of instructions of one source line (what line stepping stops on)."""
@@ -267,7 +269,7 @@ def code_listing(elf):
         return _code_cache[key]
     tool = find_objdump()
     res = {"ok": False, "elf": elf, "tool": tool, "insns": [], "funcs": [], "files": [], "src": {},
-           "vars": elf_objects(elf)}
+           "vars": elf_objects(elf, ram_lo)}
     if not tool:
         res["why"] = ("Disassembler bulunamadı: arm-none-eabi-objdump ya da llvm-objdump gerekir "
                       "(Ubuntu: sudo apt install binutils-arm-none-eabi). Kesme noktası sembol adıyla yine konabilir.")
@@ -309,8 +311,15 @@ def code_listing(elf):
             prev_key = k if not is_data else None
             res["insns"].append([a, text, -1 if is_data else cur_file, cur_line, 1 if start else 0])
             func[1] = a + 2 - func[0]
-    src = {}
-    shown = []
+    shown, src = read_sources(files, elf)
+    res.update(ok=True, files=shown, src=src)
+    _code_cache[key] = res
+    return res
+
+
+def read_sources(files, elf):
+    """(names to show, {file index: lines}) of the source files named in the debug info."""
+    src, shown = {}, []
     for i, f in enumerate(files):
         r = resolve_source(f, elf)
         shown.append(os.path.relpath(r, ROOT) if r and r.startswith(ROOT) else (r or f))
@@ -320,9 +329,131 @@ def code_listing(elf):
                     src[str(i)] = fh.read().splitlines()
             except OSError:
                 pass
-    res.update(ok=True, files=shown, src=src)
+    return shown, src
+
+
+# ---- processors with several cores (monitor.yaml debug: cores:), C28x ------------------------
+C28X_EXTS = (".out", ".elf", ".hex", ".txt", ".s19", ".s28", ".s37", ".mot", ".srec", ".bin")
+
+
+def newest_file(folder, exts):
+    """The program file the C2000 model programs from a flash folder: the newest one."""
+    best = None
+    try:
+        for n in os.listdir(folder):
+            p = os.path.join(folder, n)
+            if n[0] != "." and os.path.splitext(n)[1].lower() in exts and os.path.isfile(p):
+                t = os.path.getmtime(p)
+                if best is None or t > best[0]:
+                    best = (t, p)
+    except OSError:
+        pass
+    return best[1] if best else None
+
+
+def find_arm_elf(folder):
+    """An ARM ELF (.elf, .out, .axf) in a flash folder."""
+    try:
+        for n in sorted(os.listdir(folder)):
+            p = os.path.join(folder, n)
+            if n[0] == "." or os.path.splitext(n)[1].lower() not in (".elf", ".out", ".axf"):
+                continue
+            with open(p, "rb") as f:
+                h = f.read(20)
+            if h[:4] == b"\x7fELF" and h[18:20] == b"\x28\x00":
+                return p
+    except OSError:
+        pass
+    return None
+
+
+def find_c28x_list(sim_exe):
+    """The C28x lister (library/soc/c2000_common/tools/c28x_list.cpp), built with the simulator."""
+    for d in (os.path.dirname(sim_exe) if sim_exe else None, os.path.join(ROOT, "build", "sim")):
+        for n in ("c28x_list", "c28x_list.exe"):
+            if d and os.path.isfile(os.path.join(d, n)):
+                return os.path.join(d, n)
+    return shutil.which("c28x_list")
+
+
+def c28x_listing(path, fpu64, tool):
+    """code_listing() of a C28x program file. Addresses count 16-bit words ("word": true). Source
+    lines come from the ELF's line table, when it has one that fits the code."""
+    res = {"ok": False, "word": True, "elf": path, "tool": tool, "insns": [], "funcs": [], "files": [], "src": {}, "vars": []}
+    if not path:
+        res["why"] = "Flash klasöründe program dosyası yok (.out, .hex, .bin ...)."
+        return res
+    if not tool:
+        res["why"] = "c28x_list bulunamadı: simülatörü yeniden derleyin (README bölüm 1). Durulan yerin komutları yine gösterilir."
+        return res
+    try:
+        key = (path, os.path.getmtime(path), fpu64, tool, os.path.getmtime(tool))
+        if key in _code_cache:
+            return _code_cache[key]
+        p = subprocess.run([tool] + (["--fpu64"] if fpu64 else []) + [path], capture_output=True, text=True,
+                           errors="replace", timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        res["why"] = "c28x_list çalışmadı: %s" % e
+        return res
+    if p.returncode:
+        res["why"] = p.stderr.strip() or "c28x_list hata verdi"
+        return res
+    fmt = ""
+    for ln in p.stdout.splitlines():
+        f = ln.split(" ", 4)
+        if f[0] == "I":
+            text = ln.split(" ", 3)[3]
+            res["insns"].append([int(f[1], 16), text, -1, 0, 0])
+        elif f[0] == "S":
+            a, n = int(f[1], 16), int(f[2], 16)
+            if f[3] == "F":
+                res["funcs"].append([a, n, f[4]])
+            elif n and a < 0x80000:                 # RAM: below the flash
+                res["vars"].append([a, n, f[4]])
+        elif f[0] == "F":
+            fmt = ln[2:]
+    fn = res["funcs"]
+    for i, x in enumerate(fn):                      # a label without a size reaches up to the next function
+        if not x[1]:
+            x[1] = (fn[i + 1][0] if i + 1 < len(fn) else x[0] + 1) - x[0]
+    t = dwarf_lines.rows(path)
+    if t is None:
+        res["note"] = ("Dosyada satır bilgisi yok (cl2000 -g / --symdebug:dwarf ile derlenmiş EABI .out gerekir): "
+                       "yalnız makine komutları.")
+    else:
+        m = dwarf_lines.match(t[0], {x[0] for x in res["insns"]})
+        if m is None:
+            res["note"] = "Dosyadaki satır bilgisi koda oturmadı: yanlış satır göstermemek için yalnız makine komutları."
+        else:
+            prev = None
+            for x in res["insns"]:
+                fl = m.get(x[0])
+                if fl:
+                    x[2], x[3], x[4] = fl[0], fl[1], 1 if fl != prev else 0
+                prev = fl
+            res["files"], res["src"] = read_sources(t[1], path)
+            if not res["src"]:
+                res["note"] = ("Satır bilgisi var ama kaynak dosyaları bulunamadı: onları flash klasörüne, .out'un yanına "
+                               "kopyalayın.")
+    if fmt != "TI ELF":
+        res["note"] = (res.get("note", "") + " Bu biçim (%s) kod ile sabitleri ayırmaz: tablolar da komut gibi görünebilir." % fmt).strip()
+    res["ok"] = True
     _code_cache[key] = res
     return res
+
+
+def core_code(layout, core, sim_exe):
+    """/api/code?core=NAME: the listing of one core of the board's processor."""
+    cpu = ((layout.get("view") or {}).get("cpu_view") or {}).get("cpu")
+    typ = next((c["type"] for c in layout["components"] if c["id"] == cpu), None)
+    dbg = ((layout.get("contracts") or {}).get(typ) or {}).get("debug") or {}
+    k = next((x for x in dbg.get("cores", []) if x["name"] == core), None)
+    if k is None:
+        return {"ok": False, "why": "Çekirdek yok: " + core}
+    folder = os.path.join(layout.get("flash_dir", ""), k.get("flash", ""))
+    if k.get("isa") == "c28x":
+        return c28x_listing(newest_file(folder, C28X_EXTS), bool(k.get("fpu64")), find_c28x_list(sim_exe))
+    return code_listing(find_arm_elf(folder), ram_lo=0x1FFF0000)
 
 
 def find_elf(folder):
@@ -532,6 +663,10 @@ def make_handler(hub):
                 return self.send_body(404, b"no plugin", "text/plain")
             if p == "/api/code":
                 seg = hub.seg
+                core = parse_qs(u.query).get("core", [""])[0]
+                if seg and core:
+                    exe = hub.sim.base_cmd[0] if hub.sim else default_sim_binary()
+                    return self.send_body(200, json.dumps(core_code(seg.layout, core, exe)).encode(), "application/json")
                 elf = seg.layout.get("elf") if seg else None
                 return self.send_body(200, json.dumps(code_listing(elf)).encode(), "application/json")
             if p == "/api/full":

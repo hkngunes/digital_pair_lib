@@ -236,7 +236,8 @@ GDB'deki gibi). İkizde işlemci durduğunda **bütün kart** donar: zaman ilerl
 saymaz, böylece durduğunuz andaki durumu bütün bölmelerde görürsünüz. Kaynak satırlarını göstermek
 için flash klasöründe `.elf` olmalı ve `arm-none-eabi-objdump` (ya da `llvm-objdump`) kurulu olmalıdır.
 Kod görünümü kaynak dosyayı yazıldığı gibi gösterir; makine komutları her satırın altında daha küçük
-yazıyla durur, yazı boyutu ayarlanabilir. Düğmeler, kısayollar ve görünüm ayarları README'de, teknik
+yazıyla durur, yazı boyutu ayarlanabilir. F28388D'de CPU1, CPU2 ve CM ayrı ayrı seçilip yürütülür
+(README bölüm 5b). Düğmeler, kısayollar ve görünüm ayarları README'de, teknik
 ayrıntı `library/monitor/README.md` "Debug" bölümünde.
 
 ---

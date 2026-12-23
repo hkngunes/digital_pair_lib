@@ -1,33 +1,105 @@
 # İzleme sözleşmesi: ti_f28388d (library/monitor/README.md). probe.cpp değerleri cihazın gözlem
-# API'sinden okur (modelin koduna dokunmaz). Üç çekirdek ayrı gruplarda; her çekirdek ayrı
-# durdurulup sürdürülür (diğer ikisi ve kart çalışmaya devam eder, M5 debug).
-# Eylemler: "halt cpu1|cpu2|cm", "continue cpu1|cpu2|cm".
+# API'sinden okur (modelin koduna dokunmaz). Üç çekirdek ayrı gruplarda.
+# Debug: üç çekirdek de durdurulur, adım adım yürütülür, kesme noktası alır. Eylemlerin ilk
+# argümanı çekirdektir: "halt cpu2", "step cpu1 1", "bp_set cpu1 0x80010", "continue all".
 type: ti_f28388d
+tool: cpu
+plugin: view.js
+# cores: Debug penceresinin çekirdek seçimi. isa: disassembler; flash: flash klasöründeki alt klasör;
+# word: adres birimi 16 bit (kelime); dis: bellekten canlı disassembly ("dis" eylemi).
+debug:
+  breakpoints: 16
+  step_range: true
+  mem: true
+  hold: true
+  cores:
+    - { name: cpu1, title: CPU1, isa: c28x, fpu64: true, word: true, dis: true, flash: cpu1 }
+    - { name: cpu2, title: CPU2, isa: c28x, fpu64: true, word: true, dis: true, flash: cpu2 }
+    - { name: cm, title: CM, isa: arm, flash: cm }
 values:
   - { name: in_reset, type: bool, group: device, doc: "XRSn kart tarafından düşük tutuluyor (ext_reset)" }
   - { name: sysclk_hz, type: f64, group: device, unit: Hz, doc: "CPU1/CPU2 SYSCLK" }
   - { name: cmclk_hz, type: f64, group: device, unit: Hz, doc: "CM saati" }
-  - { name: cpu1_pc, type: u32, group: cpu1, fmt: hex }
-  - { name: cpu1_sp, type: u32, group: cpu1, fmt: hex }
-  - { name: cpu1_acc, type: u32, group: cpu1, fmt: hex }
-  - { name: cpu1_st0, type: u32, group: cpu1, fmt: hex }
-  - { name: cpu1_st1, type: u32, group: cpu1, fmt: hex, fields: [{ name: INTM, lsb: 0, width: 1 }, { name: EALLOW, lsb: 6, width: 1 }, { name: VMAP, lsb: 3, width: 1 }] }
+  - { name: cpu1_pc, type: u32, group: cpu1, fmt: hex, doc: "Sıradaki komutun kelime adresi" }
+  - { name: cpu1_rpc, type: u32, group: cpu1, fmt: hex, doc: "Dönüş adresi (LCR / LRETR)" }
+  - { name: cpu1_sp, type: u32, group: cpu1, fmt: hex, doc: "Yığın göstergesi (yukarı doğru büyür)" }
+  - { name: cpu1_dp, type: u32, group: cpu1, fmt: hex, doc: "Veri sayfası; @ff = DP x 64 + ff" }
+  - { name: cpu1_acc, type: u32, group: cpu1, fmt: hex, doc: "AH:AL" }
+  - { name: cpu1_p, type: u32, group: cpu1, fmt: hex, doc: "PH:PL" }
+  - { name: cpu1_xt, type: u32, group: cpu1, fmt: hex, doc: "T:TL" }
+  - { name: cpu1_xar, type: u32, group: cpu1, count: 8, fmt: hex, doc: "XAR0..XAR7" }
+  - { name: cpu1_st0, type: u32, group: cpu1, fmt: hex, fields: [{ name: SXM, lsb: 0, width: 1 }, { name: OVM, lsb: 1, width: 1 }, { name: TC, lsb: 2, width: 1 }, { name: C, lsb: 3, width: 1 }, { name: Z, lsb: 4, width: 1 }, { name: N, lsb: 5, width: 1 }, { name: V, lsb: 6, width: 1 }, { name: PM, lsb: 7, width: 3 }] }
+  - { name: cpu1_st1, type: u32, group: cpu1, fmt: hex, fields: [{ name: INTM, lsb: 0, width: 1 }, { name: DBGM, lsb: 1, width: 1 }, { name: EALLOW, lsb: 6, width: 1 }, { name: VMAP, lsb: 3, width: 1 }, { name: IDLESTAT, lsb: 7, width: 1 }] }
   - { name: cpu1_ier, type: u32, group: cpu1, fmt: hex }
   - { name: cpu1_ifr, type: u32, group: cpu1, fmt: hex }
-  - { name: cpu1_stop, type: u32, group: cpu1, enum: [running, idle, estop, bus_error, halted], doc: "Çekirdek durumu" }
+  - { name: cpu1_rh, type: u32, group: cpu1, count: 8, fmt: f32, doc: "R0H..R7H (ham bitler, f32 olarak gösterilir)" }
+  - { name: cpu1_rl, type: u32, group: cpu1, count: 8, fmt: hex, doc: "R0L..R7L: 64 bit R0..R7'nin alt yarısı" }
+  - { name: cpu1_stf, type: u32, group: cpu1, fmt: hex, doc: "FPU durumu", fields: [{ name: LVF, lsb: 0, width: 1 }, { name: LUF, lsb: 1, width: 1 }, { name: NF, lsb: 2, width: 1 }, { name: ZF, lsb: 3, width: 1 }, { name: TF, lsb: 6, width: 1 }] }
+  - { name: cpu1_rb, type: u32, group: cpu1, fmt: hex, doc: "Tekrar bloğu (RPTB)" }
+  - { name: cpu1_stop, type: u32, group: cpu1, enum: [running, idle, estop, bus_error, halted], doc: "Çekirdek durumu; halted = ESTOP0/1'de durdu" }
   - { name: cpu1_halted, type: bool, group: cpu1, doc: "Hata ayıklayıcı durdurdu" }
   - { name: cpu1_cycles, type: u64, group: cpu1, fmt: dec }
+  - { name: cpu1_instructions, type: u64, group: cpu1, fmt: dec, doc: "Çalışan komut sayısı" }
   - { name: cpu2_running, type: bool, group: cpu2, doc: "CPU1 CPU2'yi resetten çıkardı" }
-  - { name: cpu2_pc, type: u32, group: cpu2, fmt: hex }
-  - { name: cpu2_sp, type: u32, group: cpu2, fmt: hex }
-  - { name: cpu2_acc, type: u32, group: cpu2, fmt: hex }
-  - { name: cpu2_stop, type: u32, group: cpu2, enum: [running, idle, estop, bus_error, halted] }
-  - { name: cpu2_halted, type: bool, group: cpu2 }
+  - { name: cpu2_pc, type: u32, group: cpu2, fmt: hex, doc: "Sıradaki komutun kelime adresi" }
+  - { name: cpu2_rpc, type: u32, group: cpu2, fmt: hex, doc: "Dönüş adresi (LCR / LRETR)" }
+  - { name: cpu2_sp, type: u32, group: cpu2, fmt: hex, doc: "Yığın göstergesi (yukarı doğru büyür)" }
+  - { name: cpu2_dp, type: u32, group: cpu2, fmt: hex, doc: "Veri sayfası; @ff = DP x 64 + ff" }
+  - { name: cpu2_acc, type: u32, group: cpu2, fmt: hex, doc: "AH:AL" }
+  - { name: cpu2_p, type: u32, group: cpu2, fmt: hex, doc: "PH:PL" }
+  - { name: cpu2_xt, type: u32, group: cpu2, fmt: hex, doc: "T:TL" }
+  - { name: cpu2_xar, type: u32, group: cpu2, count: 8, fmt: hex, doc: "XAR0..XAR7" }
+  - { name: cpu2_st0, type: u32, group: cpu2, fmt: hex, fields: [{ name: SXM, lsb: 0, width: 1 }, { name: OVM, lsb: 1, width: 1 }, { name: TC, lsb: 2, width: 1 }, { name: C, lsb: 3, width: 1 }, { name: Z, lsb: 4, width: 1 }, { name: N, lsb: 5, width: 1 }, { name: V, lsb: 6, width: 1 }, { name: PM, lsb: 7, width: 3 }] }
+  - { name: cpu2_st1, type: u32, group: cpu2, fmt: hex, fields: [{ name: INTM, lsb: 0, width: 1 }, { name: DBGM, lsb: 1, width: 1 }, { name: EALLOW, lsb: 6, width: 1 }, { name: VMAP, lsb: 3, width: 1 }, { name: IDLESTAT, lsb: 7, width: 1 }] }
+  - { name: cpu2_ier, type: u32, group: cpu2, fmt: hex }
+  - { name: cpu2_ifr, type: u32, group: cpu2, fmt: hex }
+  - { name: cpu2_rh, type: u32, group: cpu2, count: 8, fmt: f32, doc: "R0H..R7H (ham bitler, f32 olarak gösterilir)" }
+  - { name: cpu2_rl, type: u32, group: cpu2, count: 8, fmt: hex, doc: "R0L..R7L: 64 bit R0..R7'nin alt yarısı" }
+  - { name: cpu2_stf, type: u32, group: cpu2, fmt: hex, doc: "FPU durumu", fields: [{ name: LVF, lsb: 0, width: 1 }, { name: LUF, lsb: 1, width: 1 }, { name: NF, lsb: 2, width: 1 }, { name: ZF, lsb: 3, width: 1 }, { name: TF, lsb: 6, width: 1 }] }
+  - { name: cpu2_rb, type: u32, group: cpu2, fmt: hex, doc: "Tekrar bloğu (RPTB)" }
+  - { name: cpu2_stop, type: u32, group: cpu2, enum: [running, idle, estop, bus_error, halted], doc: "Çekirdek durumu; halted = ESTOP0/1'de durdu" }
+  - { name: cpu2_halted, type: bool, group: cpu2, doc: "Hata ayıklayıcı durdurdu" }
   - { name: cpu2_cycles, type: u64, group: cpu2, fmt: dec }
+  - { name: cpu2_instructions, type: u64, group: cpu2, fmt: dec, doc: "Çalışan komut sayısı" }
   - { name: cm_state, type: u32, group: cm, enum: [held, boot_wait, running, stopped], doc: "held = resette, boot_wait = CPU1'in boot modunu bekliyor" }
   - { name: cm_pc, type: u32, group: cm, fmt: hex }
+  - { name: cm_lr, type: u32, group: cm, fmt: hex }
   - { name: cm_sp, type: u32, group: cm, fmt: hex }
-  - { name: cm_halted, type: bool, group: cm }
+  - { name: cm_r, type: u32, group: cm, count: 13, fmt: hex, doc: "R0..R12" }
+  - { name: cm_xpsr, type: u32, group: cm, fmt: hex, fields: [{ name: N, lsb: 31, width: 1 }, { name: Z, lsb: 30, width: 1 }, { name: C, lsb: 29, width: 1 }, { name: V, lsb: 28, width: 1 }, { name: ISR, lsb: 0, width: 9 }] }
+  - { name: cm_exception, type: u32, group: cm, fmt: dec, doc: "Çalışan istisna numarası; 0 = thread modu" }
+  - { name: cm_s, type: u32, group: cm, count: 32, fmt: f32, doc: "S0..S31" }
+  - { name: cm_halted, type: bool, group: cm, doc: "Hata ayıklayıcı durdurdu" }
+  - { name: cm_instructions, type: u64, group: cm, fmt: dec, doc: "Çalışan komut sayısı" }
+  - { name: dbg_hold_all, type: bool, group: debug, doc: "1: bir çekirdek durunca tüm simülasyon donar; 0: yalnız o çekirdek durur" }
+  - { name: cpu1_dbg_halted, type: bool, group: debug, doc: "cpu1: debug ile durduruldu" }
+  - { name: cpu1_dbg_reason, type: u32, group: debug, enum: [none, request, breakpoint, step], doc: "Neden durdu; ESTOP0/1 de breakpoint sayılır" }
+  - { name: cpu1_dbg_halt_count, type: u64, group: debug, fmt: dec, doc: "Kaç kez durdu" }
+  - { name: cpu1_dbg_bp_count, type: u32, group: debug, fmt: dec, doc: "Kesme noktası sayısı" }
+  - { name: cpu1_dbg_bp, type: u32, group: debug, count: 16, fmt: hex, doc: "Kesme noktası adresleri" }
+  - { name: cpu1_dbg_idle, type: bool, group: debug, doc: "Kesme bekliyor (IDLE / WFI)" }
+  - { name: cpu1_dbg_held, type: bool, group: debug, doc: "Resette: adım yürütülemez, kesme noktası konabilir" }
+  - { name: cpu2_dbg_halted, type: bool, group: debug, doc: "cpu2: debug ile durduruldu" }
+  - { name: cpu2_dbg_reason, type: u32, group: debug, enum: [none, request, breakpoint, step], doc: "Neden durdu; ESTOP0/1 de breakpoint sayılır" }
+  - { name: cpu2_dbg_halt_count, type: u64, group: debug, fmt: dec, doc: "Kaç kez durdu" }
+  - { name: cpu2_dbg_bp_count, type: u32, group: debug, fmt: dec, doc: "Kesme noktası sayısı" }
+  - { name: cpu2_dbg_bp, type: u32, group: debug, count: 16, fmt: hex, doc: "Kesme noktası adresleri" }
+  - { name: cpu2_dbg_idle, type: bool, group: debug, doc: "Kesme bekliyor (IDLE / WFI)" }
+  - { name: cpu2_dbg_held, type: bool, group: debug, doc: "Resette: adım yürütülemez, kesme noktası konabilir" }
+  - { name: cm_dbg_halted, type: bool, group: debug, doc: "cm: debug ile durduruldu" }
+  - { name: cm_dbg_reason, type: u32, group: debug, enum: [none, request, breakpoint, step], doc: "Neden durdu; ESTOP0/1 de breakpoint sayılır" }
+  - { name: cm_dbg_halt_count, type: u64, group: debug, fmt: dec, doc: "Kaç kez durdu" }
+  - { name: cm_dbg_bp_count, type: u32, group: debug, fmt: dec, doc: "Kesme noktası sayısı" }
+  - { name: cm_dbg_bp, type: u32, group: debug, count: 16, fmt: hex, doc: "Kesme noktası adresleri" }
+  - { name: cm_dbg_idle, type: bool, group: debug, doc: "Kesme bekliyor (IDLE / WFI)" }
+  - { name: cm_dbg_held, type: bool, group: debug, doc: "Resette: adım yürütülemez, kesme noktası konabilir" }
 actions:
-  - { name: halt, doc: "halt cpu1|cpu2|cm: o çekirdek bir sonraki komuttan önce durur, diğerleri ve kart sürer" }
-  - { name: continue, doc: "continue cpu1|cpu2|cm" }
+  - { name: halt, doc: "halt cpu1|cpu2|cm: o çekirdek bir sonraki komuttan önce durur" }
+  - { name: continue, doc: "continue cpu1|cpu2|cm|all: devam et; all = duran bütün çekirdekler" }
+  - { name: step, doc: "step ÇEKİRDEK [n] [isr]: n komut yürüt ve dur; isr verilmezse kesme işleyicileri adımın içinde sonuna kadar koşar" }
+  - { name: step_range, doc: "step_range ÇEKİRDEK LO HI [over] [isr]: PC [LO,HI) içindeyken koş; over = çağrıların üstünden geç" }
+  - { name: bp_set, doc: "bp_set ÇEKİRDEK ADRES: kesme noktası koy (C28x: kelime adresi)" }
+  - { name: bp_clear, doc: "bp_clear ÇEKİRDEK ADRES | all" }
+  - { name: mem, doc: "mem ÇEKİRDEK ADRES N: N birim oku (C28x: 16 bit kelime, CM: bayt; en çok 1024), yanıt ÇEKİRDEK_debug halkasında" }
+  - { name: dis, doc: "dis cpu1|cpu2 ADRES N: bellekteki N komut (en çok 256), yanıt 'dis ADRES UZUNLUK KOMUT'" }
+  - { name: hold, doc: "hold all|core: duruşta tüm simülasyon mu (varsayılan), yalnız duran çekirdek mi beklesin" }

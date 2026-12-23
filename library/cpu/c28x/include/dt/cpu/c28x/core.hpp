@@ -188,6 +188,37 @@ class Core {
   // Called after an ESTOP0/ESTOP1 (software breakpoint). Default: stop the core.
   void set_estop_handler(std::function<void(Core&)> f) { estop_ = std::move(f); }
 
+  // ---- debugger: halt / step / breakpoints (added 2026-12-23) ----------------
+  // The same run control as cortex_m4f's Core::debug_* (library/monitor/README.md "Debug"), at
+  // instruction boundaries. The run loops (Core::run, c2000 DeviceBase::run_for, C28x wrapper) ask
+  // debug_active() once and then call debug_run_one() instead of step(), so nothing is added to
+  // the normal loop. RPT and the instruction it repeats run as one step.
+  // Debug state survives a reset: a halt or a breakpoint set before it holds at the entry point.
+  enum class HaltReason : uint8_t { None, Request, Breakpoint, Step };
+  void debug_halt();                         // stop before the next instruction (also in IDLE)
+  // Run on: the instruction at PC runs even if it has a breakpoint. Leaves IDLE and an
+  // ESTOP0/ESTOP1 stop; a core stopped by a bus error stays stopped.
+  void debug_continue();
+  // Run n instructions, then stop. An interrupt entry counts as one step unless skip_isr: then
+  // the handler runs to its IRET as part of the step.
+  void debug_step(unsigned n = 1, bool skip_isr = true);
+  // Run while lo <= PC < hi (word addresses). over: a call (LCR, LC, FFC, TRAP, INTR) out of the
+  // range runs to its return; skip_isr: same for interrupts. Stops on the first PC outside.
+  void debug_step_range(uint32_t lo, uint32_t hi, bool over, bool skip_isr = true);
+  bool debug_set_breakpoint(uint32_t waddr, bool on);   // false: table full (kMaxBreakpoints)
+  void debug_clear_breakpoints();
+  const std::vector<uint32_t>& debug_breakpoints() const { return bp_; }
+  bool debug_halted() const { return dbg_halted_; }
+  bool debug_active() const { return dbg_on_; }   // any halt, step or breakpoint in use
+  HaltReason debug_reason() const { return dbg_reason_; }
+  uint64_t debug_halt_count() const { return dbg_halts_; }   // +1 on every halt (a GUI waits for it)
+  // While no instruction is about to run (IDLE, core held): turns a pending halt request or a
+  // finished step into "halted"; true if the core is halted now.
+  bool debug_take_halt();
+  // step() with the debugger's checks; 0 cycles = halted (or stopped), nothing ran.
+  unsigned debug_run_one();
+  static constexpr unsigned kMaxBreakpoints = 16;
+
   // Helpers for tests/tools.
   uint16_t st0_pm() const { return (r_.st0 >> st0::PM_SHIFT) & 7; }
   int ovc() const;   // signed 6-bit overflow counter
@@ -239,6 +270,26 @@ class Core {
   bool rptb_active_ = false;
   struct RptbState { uint32_t start, end, count; bool active; };
   std::vector<RptbState> rptb_stack_;   // saved on interrupt entry, restored by IRET
+  // debugger state (debug_* above); at the end so the members the normal loop uses stay together
+  enum class StepMode : uint8_t { None, Count, Range };
+  bool dbg_on_ = false;            // anything below active
+  bool dbg_halted_ = false, dbg_req_halt_ = false, dbg_skip_ = false;
+  HaltReason dbg_reason_ = HaltReason::None;
+  uint64_t dbg_halts_ = 0;
+  StepMode step_mode_ = StepMode::None;
+  uint64_t steps_left_ = 0;
+  uint32_t range_lo_ = 0, range_hi_ = 0;
+  bool step_over_ = false, step_skip_isr_ = true;
+  bool ret_pending_ = false;       // a call or interrupt left the step: run until it returns
+  uint32_t ret_addr_ = 0;
+  uint16_t ret_sp_ = 0;
+  uint32_t skip_pc_ = 0;           // dbg_skip_: where the breakpoint is passed over
+  uint16_t skip_sp_ = 0;
+  std::vector<uint32_t> bp_;
+  void debug_update();
+  void debug_stop(HaltReason why);
+  bool debug_should_stop(bool running);
+  bool is_call(uint32_t pc);       // the instruction at pc is a call or software interrupt
 };
 
 }  // namespace dt::cpu::c28x

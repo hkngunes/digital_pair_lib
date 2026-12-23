@@ -60,7 +60,7 @@ Neden tarayıcı: Linux, WSL2 ve macOS'ta ek paket gerektirmez, sekmeler ve SVG 
    çizileceği, hangi bileşenin işlemci olduğu, sekme grupları, örnekleme hızı. Kart dosyası kartı
    kurar, izleme dosyası izlemeyi; ikisi yalnız bileşen kimlikleriyle bağlıdır.
 
-Bugün sözleşmesi olan birimler: `cortex_m4f` (CPU aracı), `tm4c123_gpio_port`, `icdi_vcp` (konsol),
+Bugün sözleşmesi olan birimler: `cortex_m4f` ve `ti_f28388d` (CPU aracı, debug), `tm4c123_gpio_port`, `icdi_vcp` (konsol),
 `led`, `rgb_led`, `push_button`, `reset_button`. Diğer tüm TM4C123 birimleri register ve sinyal
 probe'larıyla otomatik izlenir.
 
@@ -152,10 +152,33 @@ sol üstte açılan bölme aynı sayfanın `?embed` halidir.
 | `bp_set ADDR`, `bp_clear ADDR\|all` | Kesme noktası |
 | `mem ADDR N` | `N` bayt oku (≤ 1024); yanıt `debug` halkasında `mem 0xADDR <onaltılık>` (okunamayan bayt `--`) |
 
+Ortak C++ karşılığı `include/dt/mon/debug_cores.hpp` (`DebugCores`): `Core::debug_*` arayüzü olan her
+çekirdek için (cortex_m4f, c28x) bu değerleri, halkayı ve eylemleri kaydeder.
+
+**Birden çok çekirdek** (`ti_f28388d`): sözleşmede `debug: cores:` listesi bulunur. Her çekirdeğin değerleri
+`<ad>_` önekini alır (`cpu1_pc`, `cpu1_dbg_halted` ...), halkası `<ad>_debug`'dır ve ad her eylemin ilk
+argümanıdır: `mcu step cpu1 1`, `mcu bp_set cpu2 0x80010`. Ek eylemler: `continue all`, `hold all|core`
+(duruşta bütün simülasyon mu, yalnız o çekirdek mi beklesin), `dis ADDR N` (bellekten disassembly). Ek
+değerler: `<ad>_dbg_idle` (kesme bekliyor), `<ad>_dbg_held` (resette), `dbg_hold_all`.
+
+| `cores` alanı | Anlamı |
+|---|---|
+| `name`, `title` | Önek / eylem argümanı ve pencerede görünen ad |
+| `isa` | `c28x`: liste `c28x_list` ile; `arm`: objdump ile |
+| `flash` | Kart flash klasöründe bu çekirdeğin alt klasörü |
+| `word` | Adres birimi 16 bit; `mem` yanıtı kelime başına dört onaltılık hane |
+| `fpu64`, `dis` | FPU64 komutlarını çöz; `dis` eylemi var |
+
+C28x kod listesi (`/api/code?core=cpu1`): bu işlemciyi bilen açık bir objdump yok. `c28x_list`
+(`library/soc/c2000_common/tools`, simülatörle birlikte derlenir) programı modelin kendi yükleyicisi ve
+disassembler'ıyla açar; ELF'te yalnız kod bölümlerini, çalıştıkları adreste listeler. Kaynak satırları
+`gui/dwarf_lines.py` ile `.debug_line`'dan (DWARF 2-4) okunur ve komut başlarına oturup oturmadığı
+denetlenir; oturmazsa satır gösterilmez. PC listede olmayan bir yerdeyse (RAM'e kopyalanmış kod, boot
+ROM, program dosyası yok) pencere `dis` ile bellekten okur.
+
 Değerler (`group: debug`): `dbg_halted`, `dbg_reason` (none, request, breakpoint, step), `dbg_halt_count`
 (her duruşta artar; pencere adımın bittiğini bundan anlar), `dbg_bp_count`, `dbg_bp[16]`. Probe durunca
 `ProbeContext::holder()` ile aldığı işlevi çağırır (`hold(koşul)`), `start_halted()` `--debug-halt`'ı bildirir.
-C28x için: `dt::cpu::c28x::Core`'a aynı çalıştırma denetimi, `probe.cpp`'ye aynı eylemler.
 
 ## Komutlar (izleme sürecinden emülatöre)
 
@@ -188,7 +211,10 @@ seviyeyi önbelleğe alıyor; izleme olmadan da daha hızlı.
 |---|---|
 | `include/dt/mon/shm.hpp`, `src/shm.cpp` | Paylaşımlı bellek (POSIX mmap; Windows CreateFileMapping, denenmedi) |
 | `include/dt/mon/probe.hpp`, `src/probes.cpp` | Probe API, sözleşme denetimi, genel register/sinyal probe'ları |
+| `include/dt/mon/debug_cores.hpp` | İşlemci probe'larının ortak debug değerleri ve eylemleri |
 | `include/dt/mon/monitor.hpp`, `src/monitor.cpp` | Emülatör tarafı SystemC modülü |
 | `gui/dt_monitor.py` | İzleme süreci (başlatıcı + HTTP sunucu) |
+| `gui/dwarf_lines.py` | ELF satır tablosu okuyucu (C28x kaynak satırları) |
 | `gui/web/` | Görünümler: `all.html` (tek sayfa), `index.html` (`/windows`), `board.html`, `cpu.html`, `units.html`, `debug.html`, `common.js`, `style.css` |
 | `tests/test_monitor.py` | Tümleşik test (ctest `monitor`): değerler, düğme, RESET, PWM, UART, duraklatma, debug (durdur, adım, kesme noktası, bellek, fonksiyondan çık), HardFault |
+| `tests/test_monitor_f28388d.py`, `tests/c28x_debug_fw.py` | F28388D debug testi (ctest `monitor_f28388d`): üç çekirdekte kesme noktası ve adım, kod listesi, satır tablosu; test programını kuran betik |

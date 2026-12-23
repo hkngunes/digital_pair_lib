@@ -297,7 +297,37 @@ static void test_ti_driverlib_code() {
   CHECK_EQ(r.count("cpu_unsupported"), 0);
 }
 
+// The debugger of the shared C28x core works on this device too (cpu().debug_*).
+static void test_debug() {
+  std::printf("debugger: breakpoint, step, continue\n");
+  Device d;
+  Run r;
+  attach(d, r);
+  CHECK(d.load_image(hello_image()));
+  d.cpu().debug_halt();
+  d.reset("power-on");
+  CHECK_EQ(d.run_for(kPsPerS / 1000), uint64_t(0));          // halted at the entry point
+  CHECK(d.stopped() && d.cpu().debug_halted());
+  CHECK_EQ(d.cpu().regs().pc, 0x080000u);
+  d.cpu().debug_step();
+  d.run_for(kPsPerS / 1000);
+  CHECK_EQ(d.cpu().instructions(), uint64_t(1));
+  const uint32_t main_pc = d.cpu().regs().pc;
+  d.cpu().debug_set_breakpoint(main_pc, true);
+  d.reset("XRS");                                            // the breakpoint survives
+  d.cpu().debug_continue();
+  d.run_for(kPsPerS / 1000);
+  CHECK(d.cpu().debug_reason() == dt::cpu::c28x::Core::HaltReason::Breakpoint);
+  CHECK_EQ(d.cpu().regs().pc, main_pc);
+  d.cpu().debug_clear_breakpoints();
+  d.cpu().debug_continue();
+  CHECK(!d.stopped() && !d.cpu().debug_active());
+  d.run_for(40 * kPsPerS / 1000);
+  CHECK_EQ(r.sci, std::string("Merhaba F28379D\r\n"));       // the same output as without it
+}
+
 int main() {
+  test_debug();
   test_ti_driverlib_code();
   test_loader_roundtrip();
   test_flash_folder_boot("hello.out", false);

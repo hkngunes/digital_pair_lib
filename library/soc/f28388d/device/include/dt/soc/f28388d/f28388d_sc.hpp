@@ -31,8 +31,11 @@
 //   events                 device events go to dt::obs::Hub with source "<name>.cpu1",
 //                          "<name>.cpu2", "<name>.cm" (and ".cpu1_c28x", ".cpu2_c28x", ".cm_m4",
 //                          ".cm_uart0" for the cores and the UART)
-// Debugger: device().debug_halt(CoreId) / debug_continue(CoreId) stop one core while the other
-// two and the board run on. Power on (flash folders, boot ROM) happens at time 0.
+// Debugger: device().debug_halt(CoreId) / debug_continue(CoreId), cpu1().cpu().debug_* (steps,
+// breakpoints; device.hpp). When a core halts the wrapper brings SystemC to the device's time,
+// drives the pins changed so far, publishes "cpu_debug_halt" and calls debug_hold_hook. A hook
+// that blocks (the live monitor's) freezes the whole board at that instruction; without one only
+// that core stops and the other two and the board run on. Power on (flash folders, boot ROM) happens at time 0.
 //   emif1, emif2           external bus of the EMIF chip selects (one TLM initiator each; both C28x
 //                          cores reach EMIF1). TLM byte address = C28x word address x 2, 16-bit
 //                          little-endian accesses (as the F28379D: EMIF1 CS2 = 0x200000, CS3 =
@@ -43,6 +46,7 @@
 //                          { base: 0x100000 } }. Unbound, or nobody at the address: open bus
 #pragma once
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -82,6 +86,7 @@ class F28388D : public sc_core::sc_module {
           const sc_core::sc_time& quantum = sc_core::sc_time(10, sc_core::SC_US));
 
   F28388d& device() { return *dev_; }
+  std::function<void(CoreId)> debug_hold_hook;
   bool powered() const { return powered_; }
   bool in_reset() const { return in_reset_; }   // XRSn held by the board (ext_reset)
   const PowerOnReport& power_report() const { return report_; }
@@ -94,6 +99,8 @@ class F28388D : public sc_core::sc_module {
   bool xrs_held() { return ext_reset.size() > 0 && ext_reset->read(); }
   void hold_in_reset();
   void drive_all_pins();
+  void drive_edges();                   // pin_q_ onto the wires, each edge at its time
+  void debug_stop(CoreId c, uint64_t t_ps);
   struct PinEdge { uint64_t t_ps; unsigned pin; bool level; bool driven; };
   void sci_rx_b_transport(int id, tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);
   void uart0_rx_b_transport(tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);

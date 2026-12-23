@@ -85,7 +85,13 @@ void C28x::run() {
     while (local_ < quantum_) {
       const StopReason s = core_->stop_reason();
       if (s == StopReason::Halted || s == StopReason::Estop || s == StopReason::BusError) break;
-      if (core_->idle() && !(core_->regs().ifr & core_->regs().ier) && !core_->interrupt_pending()) break;
+      if (core_->idle() && !(core_->regs().ifr & core_->regs().ier) && !core_->interrupt_pending()) { core_->debug_take_halt(); break; }
+      if (core_->debug_active()) {   // debugger: core().debug_* (halted = no cycles)
+        const unsigned c = core_->debug_run_one();
+        if (!c) break;
+        local_ += cycle * double(c);
+        continue;
+      }
       local_ += cycle * double(core_->step());
     }
     wait(quantum_);

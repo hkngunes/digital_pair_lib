@@ -81,11 +81,17 @@ class F28388d {
   // Debugger run control, one core at a time: a halted core stops before its next instruction
   // while the other two run on and time passes for its peripherals [A-DBG1]. continue lets it
   // run from where it stopped; a C28x core that was in IDLE leaves it, the CM's WFI stays
-  // (cortex_m4f debug) [A-DBG2]. A reset of a C28x core ends its halt; the CM's halt survives
-  // a reset (stops at the reset vector, as the cortex_m4f debugger does).
-  void debug_halt(CoreId c);
+  // (cortex_m4f debug) [A-DBG2]. A halt survives a reset of the core: it stops at the first
+  // instruction after it, on all three cores.
+  // Steps and breakpoints: cpu1().cpu().debug_*, cpu2().cpu().debug_*, cm().core().debug_*
+  // (the same functions on both kinds of core), between run_for calls or from on_debug_halt.
+  void debug_halt(CoreId c, bool notify = true);   // takes effect at once; notify: on_debug_halt follows
   void debug_continue(CoreId c);
   bool debug_halted(CoreId c) const;
+  // Called in run_for when a core has halted (request, breakpoint, step done), with that core's
+  // time in ps. The device stands still while the call blocks: the other cores are at most one
+  // slice (sync_ps) away. A core resumed inside the call goes on in the same slice.
+  std::function<void(CoreId, uint64_t t_ps)> on_debug_halt;
 
   // Events of the three cores: f28388d_cpu1 / f28388d_cpu1_c28x, f28388d_cpu2 /
   // f28388d_cpu2_c28x, f28388d_cm / f28388d_cm_m4 / f28388d_cm_uart0.
@@ -102,9 +108,11 @@ class F28388d {
   std::unique_ptr<Cm> cm_;
   uint64_t now_ = 0;
   bool cpu2_running_ = false;
-  // C28x halts: the stop reason the core had before the halt (Idle stays Idle on continue)
-  bool c28_halted_[2] = {};
-  dt::cpu::c28x::StopReason c28_before_[2] = {};
+  // debugger: halts already reported through on_debug_halt, per core
+  uint64_t halts_seen_[3] = {};
+  template <class Unit, class Core> void run_core(Unit& u, Core& k, CoreId id, uint64_t t);
+  template <class Unit, class Core> void after_halt(Unit& u, Core& k, CoreId id, uint64_t t);
+  bool report_halt(CoreId id, uint64_t count, uint64_t t_ps);
 };
 
 }  // namespace dt::soc::f28388d

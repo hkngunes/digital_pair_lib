@@ -91,58 +91,81 @@ void F28388d::on_cm_reset(bool hold) {
 }
 
 bool F28388d::all_stopped() const {
+  if (cpu1_->cpu().debug_halted() || cpu2_->cpu().debug_halted()) return false;   // may be resumed
   return cpu1_->stopped() && (!cpu2_running_ || cpu2_->stopped()) && !cm_->running();
 }
 
-void F28388d::debug_halt(CoreId c) {
-  if (c == CoreId::Cm) { cm_->core().debug_halt(); return; }
-  const unsigned i = c == CoreId::Cpu1 ? 0 : 1;
-  auto& core = i ? cpu2_->cpu() : cpu1_->cpu();
-  if (c28_halted_[i]) return;
-  c28_before_[i] = core.stop_reason();
-  c28_halted_[i] = true;
-  using dt::cpu::c28x::StopReason;
-  if (c28_before_[i] == StopReason::None || c28_before_[i] == StopReason::Idle) core.halt();   // else stopped already
+// ---- debugger
+void F28388d::debug_halt(CoreId c, bool notify) {
+  auto halt = [&](auto& core) {
+    if (core.debug_halted()) return;
+    core.debug_halt();
+    core.debug_take_halt();   // between instructions here: halted at once
+    if (!notify) halts_seen_[unsigned(c)] = core.debug_halt_count();
+  };
+  if (c == CoreId::Cm) halt(cm_->core());
+  else halt(c == CoreId::Cpu1 ? cpu1_->cpu() : cpu2_->cpu());
 }
 
 void F28388d::debug_continue(CoreId c) {
-  if (c == CoreId::Cm) { cm_->core().debug_continue(); return; }
-  const unsigned i = c == CoreId::Cpu1 ? 0 : 1;
-  auto& core = i ? cpu2_->cpu() : cpu1_->cpu();
-  if (!c28_halted_[i]) return;
-  c28_halted_[i] = false;
-  if (core.stop_reason() != dt::cpu::c28x::StopReason::Halted) return;   // reset/boot meanwhile
-  // Running or in IDLE before the halt: it runs on (an IDLE ends, as after a debugger halt)
-  // [A-DBG2]. Estop / BusError before the halt: the core stays stopped as it was.
-  using dt::cpu::c28x::StopReason;
-  if (c28_before_[i] == StopReason::None || c28_before_[i] == StopReason::Idle) core.clear_stop();
+  if (c == CoreId::Cm) cm_->core().debug_continue();
+  else (c == CoreId::Cpu1 ? cpu1_->cpu() : cpu2_->cpu()).debug_continue();
 }
 
 bool F28388d::debug_halted(CoreId c) const {
   if (c == CoreId::Cm) return cm_->core().debug_halted();
-  const unsigned i = c == CoreId::Cpu1 ? 0 : 1;
-  const auto r = (i ? cpu2_->cpu() : cpu1_->cpu()).stop_reason();
-  // a reset of the C28x core (boot ROM) ends its halt
-  return c28_halted_[i] && r != dt::cpu::c28x::StopReason::None && r != dt::cpu::c28x::StopReason::Idle;
+  return (c == CoreId::Cpu1 ? cpu1_->cpu() : cpu2_->cpu()).debug_halted();
+}
+
+bool F28388d::report_halt(CoreId id, uint64_t count, uint64_t t_ps) {
+  uint64_t& seen = halts_seen_[unsigned(id)];
+  if (count == seen) return false;
+  seen = count;
+  if (on_debug_halt) on_debug_halt(id, t_ps);
+  return true;
+}
+
+// The core halted: report it, and when it was resumed meanwhile go on up to t.
+#if defined(__GNUC__)
+#define DT_COLD __attribute__((noinline, cold))
+#else
+#define DT_COLD
+#endif
+template <class Unit, class Core>
+DT_COLD void F28388d::after_halt(Unit& u, Core& k, CoreId id, uint64_t t) {
+  while (k.debug_halted() && report_halt(id, k.debug_halt_count(), u.now_ps())) {
+    if (k.debug_halted() || u.now_ps() >= t) return;
+    u.run_for(t - u.now_ps());
+  }
+}
+
+template <class Unit, class Core>
+void F28388d::run_core(Unit& u, Core& k, CoreId id, uint64_t t) {
+  u.run_for(t - u.now_ps());
+  if (k.debug_halted()) after_halt(u, k, id, t);
 }
 
 uint64_t F28388d::run_for(uint64_t ps) {
   const uint64_t start = now_, end = now_ + ps;
   while (now_ < end) {
     const uint64_t t = std::min(end, now_ + sync_ps_);
+    // a halt that did not come from running (debug_halt, a core held in reset)
+    if (cpu1_->cpu().debug_halted()) after_halt(*cpu1_, cpu1_->cpu(), CoreId::Cpu1, 0);
+    if (cpu2_->cpu().debug_halted()) after_halt(*cpu2_, cpu2_->cpu(), CoreId::Cpu2, 0);
+    if (cm_->core().debug_halted()) after_halt(*cm_, cm_->core(), CoreId::Cm, 0);
     if (cpu1_->now_ps() < t) {
       if (cpu1_->stopped()) cpu1_->skip_to(t);
-      else cpu1_->run_for(t - cpu1_->now_ps());
+      else run_core(*cpu1_, cpu1_->cpu(), CoreId::Cpu1, t);
     }
     if (cpu2_->now_ps() < t) {
       if (!cpu2_running_ || cpu2_->stopped()) {
         cpu2_->skip_to(t);
       } else {
         cpu2_->poll_boot();
-        cpu2_->run_for(t - cpu2_->now_ps());
+        run_core(*cpu2_, cpu2_->cpu(), CoreId::Cpu2, t);
       }
     }
-    if (cm_->now_ps() < t) cm_->run_for(t - cm_->now_ps());
+    if (cm_->now_ps() < t) run_core(*cm_, cm_->core(), CoreId::Cm, t);
     now_ = t;
     if (all_stopped()) break;
   }

@@ -165,8 +165,22 @@ build/sim/dt_board_sim boards/f28388d_kart.yaml --flash boards/f28388d_kart/flas
 python3 library/monitor/gui/dt_monitor.py boards/f28388d_kart.yaml --no-browser   # izleme
 ```
 
-İzleme ekranında üç çekirdeğin registerları Birimler penceresinin "İşlemci" sekmesinde; çekirdek
-başına durdurma: `curl -X POST -d '{"cmd":"mcu halt cpu2"}' localhost:8765/api/cmd` (`continue` ile sürer).
+İşlemci penceresi üç çekirdeğin registerlarını yan yana gösterir.
+
+**Debug** (bölüm 5'teki düğmelerle aynı): komutun sonuna `--debug` ekleyin. Farkları:
+
+* Araç çubuğundaki **CPU1 / CPU2 / CM** seçimi, pencerenin hangi çekirdeği gösterip yürüttüğünü belirler.
+  Her çekirdeğin kendi 16 kesme noktası vardır. CPU2 ve CM, CPU1 onları başlatana kadar resettedir:
+  kesme noktasını önceden koyup **Devam** deyin.
+* **hepsi dursun** işaretliyken (varsayılan) bir çekirdek durunca bütün kart donar, **Devam** hepsini
+  sürdürür. İşareti kaldırırsanız yalnız o çekirdek durur, ötekiler ve kart çalışır (gerçek çipteki gibi).
+* C28x adresleri kelime adresidir (16 bit); bellek görünümü de kelime kelimedir.
+* C kaynağını görmek için `cl2000 -g` ile (EABI) derlenmiş `.out` dosyasını `flash/cpu1/` ya da `cpu2/`
+  içine, kaynak dosyalarını da onun yanına koyun; ek araç gerekmez. Satır bilgisi yoksa (bugünkü M5
+  programları, `.hex`, `.bin`, COFF `.out`) makine komutları gösterilir, adım ve kesme noktası yine
+  çalışır. CM için ARM `.elf`/`.out` ve bölüm 5'teki objdump gerekir. Gerçek bir cl2000 çıktısıyla
+  henüz denenmedi: satırlar koda oturmazsa pencere bunu yazar ve yalnız komutları gösterir.
+* Çağrı yığını, izleme noktası (watchpoint) ve register/bellek değiştirme yok.
 
 ## 6. Kartı değiştirmek
 

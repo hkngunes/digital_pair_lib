@@ -104,6 +104,8 @@ test_hooks:
   - "device().power_on(&report) / run_for(ps) / run_until(pred, ps)   # SystemC'siz cihaz (F28388d)"
   - "device().cpu1() / cpu2() / cm(): peek/poke, sci_receive, uart_receive, gpio().set_input(pin, lv)"
   - "device().debug_halt(CoreId::Cpu2) / debug_continue(...) / debug_halted(...)   # çekirdek başına debug"
+  - "device().cpu1().cpu().debug_step(1) / debug_set_breakpoint(0x80010, true)   # adım, kesme noktası (CM: cm().core())"
+  - "debug_hold_hook = [](CoreId) {...}   # bir çekirdek durunca; bekletirse bütün kart donar"
   - "tools/f28388d_run <flash_dir> -t 1 --sci all --events   # komut satırından çalıştırma"
 
 verification:

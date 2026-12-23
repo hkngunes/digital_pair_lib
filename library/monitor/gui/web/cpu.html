@@ -23,7 +23,8 @@ function text(x, y, s, size, anchor, color, rot) {
 function buildChip() {
   svg.innerHTML = ""; pins = [];
   const pkg = DT.layout.package; const cv = DT.view().cpu_view || {}; cpuComp = cv.cpu;
-  if (!pkg) { text(320, 320, "İzleme dosyasında cpu_view.package yok", 14); return; }
+  svg.parentElement.style.display = pkg ? "" : "none";   // no pin table for this board yet
+  if (!pkg) return;
   document.getElementById("pkgtitle").textContent = `${pkg.part} · ${pkg.package}`;
   const N = pkg.side_pins || 16, S = 640, body = 300, o = (S - body) / 2, step = body / N;
   svg.setAttribute("viewBox", `0 0 ${S} ${S}`);

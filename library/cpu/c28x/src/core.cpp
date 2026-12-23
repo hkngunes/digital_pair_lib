@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // C28x core: reset, fetch/decode loop, RPT, interrupts (SPRU430 ch.3).
+#include <algorithm>
 #include <cstdio>
 
 #include "core_internal.hpp"
@@ -21,6 +22,7 @@ void Core::reset_registers() {
   rptc_ = 0;
   rptb_active_ = false;
   rptb_stack_.clear();
+  ret_pending_ = false;   // a step never waits for a return that a reset took away
 }
 
 void Core::reset() {
@@ -236,6 +238,16 @@ unsigned Core::step() {
 
 uint64_t Core::run(uint64_t max_cycles) {
   const uint64_t start = cycles_;
+  if (dbg_on_) {   // debugger in use; its state only changes between run() calls
+    while (cycles_ - start < max_cycles) {
+      if (stop_ == StopReason::Idle && !(r_.ifr & r_.ier) && !interrupt_pending()) {
+        if (!debug_take_halt()) cycles_ = start + max_cycles;
+        break;
+      }
+      if (!debug_run_one()) break;
+    }
+    return cycles_ - start;
+  }
   while (cycles_ - start < max_cycles) {
     if (stop_ == StopReason::Idle && !interrupt_pending() && !(r_.ifr & r_.ier)) {
       cycles_ = start + max_cycles;   // nothing to do until an interrupt arrives
@@ -245,6 +257,155 @@ uint64_t Core::run(uint64_t max_cycles) {
     if (!step()) break;
   }
   return cycles_ - start;
+}
+
+// ---- debugger ------------------------------------------------------------------------------
+void Core::debug_update() {
+  dbg_on_ = dbg_halted_ || dbg_req_halt_ || step_mode_ != StepMode::None || !bp_.empty();
+}
+
+void Core::debug_stop(HaltReason why) {
+  dbg_reason_ = why;
+  dbg_halted_ = true;
+  dbg_req_halt_ = false;
+  step_mode_ = StepMode::None;
+  ret_pending_ = false;
+  ++dbg_halts_;
+  debug_update();
+}
+
+void Core::debug_halt() {
+  if (!dbg_halted_) dbg_req_halt_ = true;
+  debug_update();
+}
+
+void Core::debug_continue() {
+  if (dbg_halted_) {
+    dbg_skip_ = true;                        // leave a breakpoint we are standing on, once: also
+    skip_pc_ = r_.pc;                        // when an interrupt is served before that instruction
+    skip_sp_ = r_.sp;
+    if (stop_ != StopReason::BusError) stop_ = StopReason::None;   // IDLE ends, ESTOP0/1 is left behind
+  }
+  dbg_halted_ = false;
+  dbg_req_halt_ = false;
+  dbg_reason_ = HaltReason::None;
+  step_mode_ = StepMode::None;
+  ret_pending_ = false;
+  debug_update();
+}
+
+void Core::debug_step(unsigned n, bool skip_isr) {
+  debug_continue();
+  step_mode_ = StepMode::Count;
+  steps_left_ = n ? n : 1;
+  step_skip_isr_ = skip_isr;
+  debug_update();
+}
+
+void Core::debug_step_range(uint32_t lo, uint32_t hi, bool over, bool skip_isr) {
+  debug_continue();
+  step_mode_ = StepMode::Range;
+  range_lo_ = lo;
+  range_hi_ = hi > lo ? hi : lo + 1;
+  step_over_ = over;
+  step_skip_isr_ = skip_isr;
+  debug_update();
+}
+
+bool Core::debug_set_breakpoint(uint32_t addr, bool on) {
+  addr &= kAddrMask;
+  auto it = std::find(bp_.begin(), bp_.end(), addr);
+  if (on && it == bp_.end()) {
+    if (bp_.size() >= kMaxBreakpoints) return false;
+    bp_.push_back(addr);
+  } else if (!on && it != bp_.end()) {
+    bp_.erase(it);
+  }
+  debug_update();
+  return true;
+}
+
+void Core::debug_clear_breakpoints() { bp_.clear(); debug_update(); }
+
+bool Core::is_call(uint32_t pc) {
+  uint16_t w1 = 0, w2 = 0;
+  const Access dbg{AccessKind::Debug, 0};
+  mem_.read16(pc, w1, dbg);
+  mem_.read16((pc + 1) & kAddrMask, w2, dbg);
+  const Decoded d = decode(w1, w2, cfg_.fpu32, cfg_.fpu64);
+  if (!d.len) return false;
+  switch (d.op) {
+    case OP_LCR: case OP_LCR_XARN: case OP_LC: case OP_LC_XAR7: case OP_FFC:
+    case OP_TRAP: case OP_INTR: case OP_INTR_NMI: case OP_INTR_EMUINT: return true;
+    default: return false;
+  }
+}
+
+bool Core::debug_should_stop(bool running) {
+  if (stop_ == StopReason::BusError && (dbg_req_halt_ || step_mode_ != StepMode::None)) {
+    debug_stop(dbg_req_halt_ ? HaltReason::Request : HaltReason::Step);   // it will never run again
+    return true;
+  }
+  const uint32_t pc = r_.pc;
+  // A breakpoint means "before this instruction runs": only checked when it is about to run.
+  const bool skip = dbg_skip_ && pc == skip_pc_ && r_.sp == skip_sp_;
+  if (running && !skip && !bp_.empty() && std::find(bp_.begin(), bp_.end(), pc) != bp_.end()) {
+    debug_stop(HaltReason::Breakpoint);
+    return true;
+  }
+  if (rpt_pending_) return false;            // RPT and its instruction belong together
+  if (dbg_req_halt_) { debug_stop(HaltReason::Request); return true; }
+  // The stack grows upwards: a deeper call or a nested interrupt has a larger SP.
+  if (ret_pending_ && pc == ret_addr_ && r_.sp <= ret_sp_) ret_pending_ = false;
+  if (ret_pending_) return false;
+  if ((step_mode_ == StepMode::Count && steps_left_ == 0) ||
+      (step_mode_ == StepMode::Range && (pc < range_lo_ || pc >= range_hi_))) {
+    debug_stop(HaltReason::Step);
+    return true;
+  }
+  return false;
+}
+
+bool Core::debug_take_halt() {
+  if (!dbg_halted_ && dbg_on_) debug_should_stop(false);
+  return dbg_halted_;
+}
+
+unsigned Core::debug_run_one() {
+  if (dbg_halted_ || debug_should_stop(true)) return 0;
+  const uint32_t pc0 = r_.pc;
+  const uint16_t sp0 = r_.sp;
+  const bool stepping = step_mode_ != StepMode::None && !ret_pending_;
+  unsigned cyc = 0;
+  if (!rpt_pending_) {                        // as step(): a pending interrupt goes first
+    cyc = service_interrupts();
+    if (cyc) {
+      cycles_ += cyc;
+      if (stepping && step_skip_isr_) { ret_pending_ = true; ret_addr_ = pc0; ret_sp_ = sp0; }
+      else if (stepping && step_mode_ == StepMode::Count && steps_left_) --steps_left_;
+      return cyc;
+    }
+  }
+  const bool over = stepping && step_mode_ == StepMode::Range && step_over_ &&
+                    pc0 >= range_lo_ && pc0 < range_hi_ && is_call(pc0);
+  uint32_t next = 0;
+  if (over) disassemble(mem_, pc0, &next, cfg_.fpu32, cfg_.fpu64);
+  cyc = step();
+  if (pc0 == skip_pc_ && sp0 == skip_sp_) dbg_skip_ = false;
+  if (stop_ == StopReason::Estop || stop_ == StopReason::Halted) {   // ESTOP0/1: a software breakpoint
+    stop_ = StopReason::None;
+    debug_stop(HaltReason::Breakpoint);
+    return cyc;
+  }
+  if (!stepping) return cyc;
+  if (step_mode_ == StepMode::Count) {
+    if (steps_left_ && !rpt_pending_) --steps_left_;
+  } else if (over && (r_.pc < range_lo_ || r_.pc >= range_hi_)) {
+    ret_pending_ = true;
+    ret_addr_ = (pc0 + next) & kAddrMask;
+    ret_sp_ = sp0;
+  }
+  return cyc;
 }
 
 }  // namespace dt::cpu::c28x

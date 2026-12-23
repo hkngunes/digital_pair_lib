@@ -1,8 +1,8 @@
 # Hakan'ın F28388D kartı - canlı izleme dosyası (kart dosyası f28388d_kart.yaml'ın yanında, M7).
 # Biçim: library/monitor/README.md "Kart izleme dosyası". Çalıştırma:
 #   python3 library/monitor/gui/dt_monitor.py boards/f28388d_kart.yaml --no-browser
-# İşlemci penceresinin C28x aracı ve bacak tablosu henüz yok: üç çekirdeğin registerları Birimler
-# penceresinde "mcu" sekmesinde (cpu1 / cpu2 / cm grupları); "mcu halt cpu2", "mcu continue cpu2".
+# İşlemci penceresi üç çekirdeğin registerlarını yan yana gösterir (bacak tablosu henüz yok). Debug:
+# aynı komut + --debug; penceredeki çekirdek seçimiyle CPU1, CPU2 ya da CM adım adım yürütülür.
 
 monitor:
   board: f28388d_kart.yaml
@@ -37,6 +37,9 @@ board_view:
     - { kind: reset,   comp: sw_rst, label: RESET, at: [140, 20] }
     - { kind: led,     comp: led1, label: "LED1 (GPIO31)", at: [240, 60] }
     - { kind: led,     comp: led2, label: "LED2 (GPIO34)", at: [320, 60] }
+
+cpu_view:
+  cpu: mcu
 
 units_view:
   consoles: { mcu: usb_uart }

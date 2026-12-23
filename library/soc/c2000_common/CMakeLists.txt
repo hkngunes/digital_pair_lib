@@ -20,6 +20,10 @@ target_include_directories(dt_c2000_common PUBLIC include)
 target_link_libraries(dt_c2000_common PUBLIC dt_c28x_core)
 target_compile_options(dt_c2000_common PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
+# Code listing of a C28x program file for the debugger window (library/monitor)
+add_executable(c28x_list tools/c28x_list.cpp)
+target_link_libraries(c28x_list dt_c2000_common)
+
 enable_testing()
 add_executable(test_c2000_common tests/test_common.cpp)
 target_link_libraries(test_c2000_common dt_c2000_common)

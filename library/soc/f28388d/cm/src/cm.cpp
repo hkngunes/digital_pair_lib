@@ -375,6 +375,7 @@ uint64_t Cm::run_for(uint64_t ps) {
     run_c0_ = core_->cycle_count();
     in_run_ = true;
     uint64_t used = 0;
+    const bool was_halted = core_->debug_halted();
     switch (core_->state()) {
       case m4::State::Running:
         used = core_->run(cycles);
@@ -393,7 +394,8 @@ uint64_t Cm::run_for(uint64_t ps) {
         continue;
     }
     in_run_ = false;
-    now_ = used ? run_t0_ + uint64_t(double(used) * cycle_ps_) : lim;   // debugger halt: time passes
+    const bool halts = !was_halted && core_->debug_halted();   // the debugger halted it now
+    now_ = used || halts ? run_t0_ + uint64_t(double(used) * cycle_ps_) : lim;   // halted: time passes
     uart_advance(now_);
     if (sysresetreq_) {
       sysresetreq_ = false;
@@ -401,6 +403,7 @@ uint64_t Cm::run_for(uint64_t ps) {
       hold();
       release();
     }
+    if (halts) break;   // return at that instruction (F28388d::on_debug_halt); the next call goes on
   }
   return now_ - start;
 }

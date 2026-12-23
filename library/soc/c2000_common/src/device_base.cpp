@@ -498,28 +498,43 @@ void DeviceBase::skip_to(uint64_t ps) {
   schedule();
 }
 
-bool DeviceBase::stopped() const {
+inline bool DeviceBase::cpu_stopped() const {
   const StopReason r = cpu_->stop_reason();
   return r == StopReason::Halted || r == StopReason::Estop || r == StopReason::BusError;
 }
 
+bool DeviceBase::stopped() const { return cpu_stopped() || cpu_->debug_halted(); }
+
 uint64_t DeviceBase::run_for(uint64_t ps) {
+  if (cpu_->debug_active()) return run_debug(ps);   // changes only between run_for calls
+  return run_loop<false>(ps);
+}
+
+// Out of line, so the normal loop compiles as it did without a debugger (no measurable cost).
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+uint64_t DeviceBase::run_debug(uint64_t ps) { return run_loop<true>(ps); }
+
+template <bool kDebug>
+uint64_t DeviceBase::run_loop(uint64_t ps) {
   const uint64_t start = now_, end = now_ + ps;
   double frac = 0.0;
   while (now_ < end) {
     if (pending_reset_) { reset(pending_reset_cause_); continue; }
     if (now_ >= next_evt_) { sync(); schedule(); }
-    if (stopped()) break;
+    if (kDebug ? stopped() : cpu_stopped()) break;
     auto& c = *cpu_;
     if (c.idle() && !(c.regs().ifr & c.regs().ier) && !c.interrupt_pending()) {
+      if (kDebug && c.debug_take_halt()) break;
       // IDLE: nothing to do until the next peripheral event.
       const uint64_t t = std::min(end, next_evt_);
       if (t <= now_) { now_ = end; break; }
       now_ = t;
       continue;
     }
-    const unsigned cyc = c.step();
-    if (!cyc && stopped()) break;
+    const unsigned cyc = kDebug ? c.debug_run_one() : c.step();
+    if (!cyc && (kDebug ? stopped() : cpu_stopped())) break;
     frac += cyc * cycle_ps_;
     const uint64_t adv = uint64_t(frac);
     frac -= double(adv);

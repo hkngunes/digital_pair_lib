@@ -58,6 +58,8 @@ endforeach()
 # emif1/emif2 ports use the bridge's cycle extension.
 add_subdirectory(${DT_LIB}/fpga/bridges/emif16 ${CMAKE_BINARY_DIR}/emif16)
 add_subdirectory(${DT_LIB}/soc/f28388d/device ${CMAKE_BINARY_DIR}/f28388d)
+# The debugger window (library/monitor/gui) looks for the C28x lister next to dt_board_sim.
+set_target_properties(c28x_list PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 find_package(Python3 COMPONENTS Interpreter)
 add_subdirectory(${DT_LIB}/fpga/devices/cyclone5 ${CMAKE_BINARY_DIR}/cyclone5)
 
@@ -87,6 +89,7 @@ endif()
 
 add_executable(dt_board_sim tools/dt_board_sim.cpp ${DT_MON_PROBES})
 target_link_libraries(dt_board_sim dt_monitor dt_sim)
+add_dependencies(dt_board_sim c28x_list)   # the debugger window needs it
 target_compile_definitions(dt_board_sim PRIVATE DT_LIBRARY_DIR="${DT_LIB}")
 
 enable_testing()
@@ -103,4 +106,5 @@ add_test(NAME board_f28388d COMMAND test_board_f28388d)
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
   add_test(NAME monitor COMMAND ${Python3_EXECUTABLE} ${DT_LIB}/monitor/tests/test_monitor.py --sim $<TARGET_FILE:dt_board_sim>)
+  add_test(NAME monitor_f28388d COMMAND ${Python3_EXECUTABLE} ${DT_LIB}/monitor/tests/test_monitor_f28388d.py --sim $<TARGET_FILE:dt_board_sim>)
 endif()
