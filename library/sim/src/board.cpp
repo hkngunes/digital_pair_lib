@@ -472,7 +472,11 @@ void Board::connect_emif(const YAML::Node& c, const Endpoint& from, const Endpoi
     r = own_module(new dt::common::BusRouter(sc_gen_unique_name((sanitize(from.text) + "_bus").c_str())));
     bind_init(fo, r->target, what);
   }
-  r->map(br->cpu_window_base(), br->cpu_window_size(), br->cpu, to.text);
+  try {
+    r->map(br->cpu_window_base(), br->cpu_window_size(), br->cpu, to.text);
+  } catch (const std::runtime_error& e) {            // e.g. two bridges on one chip select
+    throw SimError(e.what());
+  }
   bind_init(&br->fpga, *tg, what);
   std::ostringstream os;
   os << from.text << " CS" << cfg.cs << " (0x" << std::hex << br->cpu_window_base() << " +0x" << br->cpu_window_size()

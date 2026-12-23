@@ -475,6 +475,10 @@ void Cyclone5Fpga::b_transport(tlm::tlm_generic_payload& gp, sc_time& delay) {
 }
 
 unsigned Cyclone5Fpga::transport_dbg(tlm::tlm_generic_payload& gp) {
+  if (!user_mode()) {   // as b_transport: an FPGA that is not configured does not drive the bus
+    gp.set_response_status(tlm::TLM_GENERIC_ERROR_RESPONSE);
+    return 0;
+  }
   return (*to_img_[active_])->transport_dbg(gp);
 }
 

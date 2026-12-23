@@ -116,7 +116,7 @@ bugünkü sonuçlar bundan etkilenmiyor.
 | `src/factories.cpp` | Tip -> model fabrikaları (TM4C123 birimleri, Cortex-M4F, kart parçaları, bağlantılar) |
 | `tools/dt_board_sim.cpp` | Komut satırı programı |
 | `tests/test_sim.cpp` | Hatalı kart dosyaları ve küçük bir kartın çalıştırılması |
-| `tests/test_board_f28388d.cpp` | `boards/f28388d_kart.yaml` (M7): açılış zinciri (hot-swap -> TPS3808 -> XRSn), üç çekirdeğin raporu (SCI-A, RS-485 hattı, CM UART0), pinler, reset düğmesi; LTC6993 OUT -> MR bağlanırsa kartın açılmadığı; I2C/SPI (M8); EMIF1 veri yolu: CPU1 ve CPU2 programları FPGA'nın register ve RAM'ine erişir, FPGA'nın flash'ı boşsa 0xFFFF okunur |
+| `tests/test_board_f28388d.cpp` | `boards/f28388d_kart.yaml` (M7): açılış zinciri (hot-swap -> TPS3808 -> XRSn), üç çekirdeğin raporu (SCI-A, RS-485 hattı, CM UART0), pinler, reset düğmesi; LTC6993 OUT -> MR bağlanırsa kartın açılmadığı; I2C/SPI (M8); EMIF1 veri yolu: CPU1 ve CPU2 programları FPGA'nın register ve RAM'ine erişir, FPGA'nın flash'ı boşsa 0xFFFF okunur, FPGA bekletirse erişim uzar ya da zaman aşımına uğrar |
 
 C2000 ve FPGA tipleri (`ti_f28388d`, `intel_cyclone5_5cea7`) kendi CMake projelerinden gelir
 (`add_subdirectory`); birim testleri bu ctest'e katılır. `mt25ql256` `DT_UNITS` içinde.

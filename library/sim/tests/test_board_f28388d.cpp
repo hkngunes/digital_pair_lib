@@ -14,7 +14,9 @@
 //  4. EMIF1 data bus (kart dosyası K-18..K-21): the programs in flash_emif (fw_emif.py) on CPU1 and
 //     CPU2; they read 0xFFFF until the FPGA has loaded its design from the flash, then test the
 //     registers and the RAM of the FPGA over EMIF1 CS2 and hand the bus from CPU1 to CPU2
-//  5. an erased configuration flash: the FPGA stops in the error state, nothing answers on EMIF1
+//  5. the same with an FPGA that holds EM1WAIT: a short wait stretches the accesses, one longer
+//     than MAX_EXT_WAIT ends in the EMIF's asynchronous timeout (INT_RAW.AT) and reads 0xFFFF
+//  6. an erased configuration flash: the FPGA stops in the error state, nothing answers on EMIF1
 #include <systemc>
 
 #include <cmath>
@@ -252,6 +254,28 @@ static void scenario_emif_bus() {
   CHECK(c1.peek(0x300000) == 0xFFFF);                         // CS3: nothing connected
 }
 
+static void scenario_emif_wait(unsigned wait_cycles) {
+  dt::sim::Board::Options o = options();
+  o.flash_dir = kBoards + "/f28388d_kart/flash_emif";
+  dt::sim::Board b(o);
+  YAML::Node root = board_with("", "");
+  for (auto c : root["connections"])
+    if (c["via"] && c["via"].as<std::string>() == "emif_bridge") c["params"]["fpga_wait_cycles"] = wait_cycles;
+  b.load_node(root);
+  Text sci_a;
+  sci_a.attach(b, "usb_uart");
+  auto& c1 = static_cast<dt::soc::f28388d::F28388D*>(b.component("mcu")->handle)->device().cpu1();
+  sc_start(sc_time(620, SC_MS));
+  CHECK(c1.peek(0x100000) == 0xC5A7);                         // the FPGA is there
+  if (wait_cycles <= 2064) {                                  // (MAX_EXT_WAIT 0x80 + 1) x 16
+    CHECK(sci_a.s.find("EMIF: bitti") != std::string::npos);
+    CHECK((c1.peek(0x47020) & 1) == 0);
+  } else {
+    CHECK(sci_a.s.empty());                                   // the ID never arrives
+    CHECK((c1.peek(0x47020) & 1) == 1);                       // INT_RAW.AT
+  }
+}
+
 static void scenario_fpga_erased() {
   dt::sim::Board::Options o = options();
   o.flash_dir = kBoards + "/f28388d_kart/flash_emif";
@@ -306,6 +330,8 @@ int sc_main(int, char**) {
   run("watchdog_on_mr", scenario_watchdog_on_mr);
   run("i2c_spi", scenario_i2c_spi);
   run("emif_bus", scenario_emif_bus);
+  run("emif_wait", [] { scenario_emif_wait(20); });
+  run("emif_timeout", [] { scenario_emif_wait(3000); });
   run("fpga_erased", scenario_fpga_erased);
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;

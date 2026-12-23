@@ -11,6 +11,7 @@
 #include "dt/common/bus_router.hpp"
 #include "dt/common/reg_target.hpp"
 #include "dt/fpga/bridges/emif16/emif16_bridge_sc.hpp"
+#include "dt/fpga/bridges/emif16/emif_cycle_tlm.hpp"
 #include "dt/fpga/bridges/emif16/emif_master_stim.hpp"
 #include "dt/fpga/container/blocks.hpp"
 #include "dt/fpga/container/fpga_container.hpp"
@@ -199,6 +200,36 @@ struct Tb : sc_module {
     cpu.access(true, CS2 + 0x1801, &b, 1, true);   // byte 3 of the 32-bit register
     CHECK(cpu.last_status() == tlm::TLM_OK_RESPONSE);
     CHECK_EQ(cpu.rd32(CS2 + 0x1800), 0xAA223344u);
+
+    // 13. An initiator with its own EMIF controller (EmifCycleExtension): its registers and clock
+    // count, the FPGA's wait cycles come back, no delay is added and AT is left to the controller.
+    emif::EmifCycleExtension ctl;
+    ctl.wccr = emif::kWccrReset;
+    ctl.emif_clk_hz = 50e6;
+    auto ctl_rd = [&](uint32_t wa, bool ew) {
+      uint8_t d[2] = {0, 0};
+      tlm::tlm_generic_payload gp;
+      dt::common::make_access(gp, tlm::TLM_READ_COMMAND, uint64_t(wa) * 2, d, 2);
+      ctl.cs_cr = fast_cr(ew);
+      ctl.handled = false;
+      gp.set_extension(&ctl);
+      sc_time dly = SC_ZERO_TIME;
+      cpu.sock->b_transport(gp, dly);
+      gp.clear_extension(&ctl);
+      CHECK(gp.get_response_status() == tlm::TLM_OK_RESPONSE);
+      CHECK(ctl.handled && dly == SC_ZERO_TIME);
+      return static_cast<uint16_t>(d[0] | d[1] << 8);
+    };
+    CHECK_EQ(ctl_rd(CS2, true), 0x5A17u);
+    CHECK_EQ(ctl.wait_cycles, 0u);
+    CHECK_EQ(ctl_rd(CS2 + 0x1000, true), 0x4242u);
+    CHECK_EQ(ctl.wait_cycles, 10u);                   // 200 ns at 50 MHz
+    ctl.wccr = 0;                                     // at most 16 cycles
+    ctl.emif_clk_hz = 100e6;
+    CHECK_EQ(ctl_rd(CS2 + 0x1000, true), 0xFFFFu);
+    CHECK_EQ(ctl.wait_cycles, 20u);
+    wait(SC_ZERO_TIME); wait(SC_ZERO_TIME);
+    CHECK_EQ(at_pulses, 1);                           // still the one of step 8
 
     std::printf("  bridge stats: reads %llu writes %llu bus cycles %llu emif cycles %llu\n",
                 (unsigned long long)bridge.core().stats().reads, (unsigned long long)bridge.core().stats().writes,

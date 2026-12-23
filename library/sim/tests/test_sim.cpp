@@ -102,6 +102,19 @@ int sc_main(int, char**) {
   CHECK(e.find("index out of range") != std::string::npos);
   e = expect_error("board: {name: e6}\ncomponents: [{id: e6u, type: tm4c123_uart, params: {index: 9}}]\n");
   CHECK(e.find("above max") != std::string::npos);
+  // EMIF -> FPGA (via: emif_bridge, params) and the FPGA design beside params
+  const std::string fpga = "board: {name: e7}\ncomponents: [{id: m, type: ti_f28388d}, {id: f, type: intel_cyclone5_5cea7, "
+                           "blocks: [{id: r, type: ip_regbank, base: 0}]}]\nconnections: [{from: m.emif1, to: f.bridge";
+  e = expect_error(fpga + ", via: emif_bridge, params: {base: 0x123456}}]\n");
+  CHECK(e.find("not a chip-select window start") != std::string::npos && e.find("m.emif1 -> f.bridge") != std::string::npos);
+  e = expect_error(fpga + ", via: emif_bridge, params: {bas: 0x100000}}]\n");
+  CHECK(e.find("bas") != std::string::npos);
+  e = expect_error(fpga + ", params: {base: 0x100000}}]\n");
+  CHECK(e.find("only with via: emif_bridge") != std::string::npos);
+  e = expect_error(fpga + ", via: emif_bridge}, {from: m.emif1, to: f.bridge, via: emif_bridge}]\n");
+  CHECK(e.find("overlaps") != std::string::npos);             // two bridges on one chip select
+  e = expect_error("board: {name: e8}\ncomponents: [{id: e8l, type: led, blocks: []}]\n");
+  CHECK(e.find("has no 'blocks'") != std::string::npos);
 
   // ---- 2. a small board -------------------------------------------------------------------
   const char* yml = R"(
