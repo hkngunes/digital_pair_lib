@@ -202,7 +202,24 @@ void Cpu2::build_map() {
     stor(0x7F80, 0x0C, "gpio_data_read");
   }
   stor(0x40000, 0x1000, "usb");
-  stor(0x47000, 0x1000, "emif_regs");
+  if (sh_->emif1) {
+    // EMIF1 lives in CPU1: registers and windows readable, writable once CPU2 grabbed it [EM-8]
+    emif1_regs_ = std::make_unique<emif::EmifRegsPort>(*sh_->emif1, emif::Master::Cpu2);
+    emif1_regs_->on_denied = [this] {
+      if (report_once("owner_denied:emif1"))
+        emit("periph_owner_denied", {{"peripheral", "emif1"}, {"owner", "cpu1"}, {"access", "write"}});
+    };
+    add_frame(emif::kEmif1Base, emif::kFrameWords, emif1_regs_.get());
+    stor(emif::kEmif2Base, emif::kFrameWords, "emif2_regs");
+    ExtBus bus = [this](uint32_t a, uint16_t& v, const ExtAccess& x, uint64_t& stall_ps) {
+      if (!sh_->emif1) { if (!x.write) v = 0xFFFF; return true; }
+      if (x.debug) return sh_->emif1->debug_access(a, v, x.write);
+      return sh_->emif1->cpu_access(a, v, x.write, emif::Master::Cpu2, x.fetch, &stall_ps);
+    };
+    for (const auto& w : emif::kEmif1Windows) add_ext_bus(w.base, w.base + w.words, bus, "emif1");
+  } else {
+    stor(0x47000, 0x1000, "emif_regs");
+  }
   stor(0x48000, 0x4000, "can");
   stor(0x58000, 0x4A00, "mcan");
   add_frame(shared_map::kIpcCpu, 0x40, ipc_view_.get());
@@ -216,8 +233,16 @@ void Cpu2::build_map() {
   stor(0x5E700, 0xC0, "dcc");
   stor(0x5E800, 0x300, "erad");
   stor(0x5F000, 0x100, "dcsm");
-  memcfg_ = stor(0x5F400, 0x200, "memcfg");
+  memcfg_ = stor(0x5F400, 0xC0, "memcfg");
   memcfg_->always_on = true;
+  if (sh_->emif1_config) {
+    emif1_config_ = std::make_unique<emif::EmifConfigPort>(*sh_->emif1_config, emif::Master::Cpu2);
+    emif1_config_->on_protected_write = [this](const std::string& r) { protected_write(r); };
+    add_frame(emif::kEmif1ConfigBase, emif::kConfigWords, emif1_config_.get());
+    stor(0x5F4E0, 0x120, "memcfg_prot")->always_on = true;
+  } else {
+    stor(0x5F4C0, 0x140, "memcfg_prot")->always_on = true;
+  }
   StorageFrame* fl = stor(0x5F800, 0x300, "flash0ctrl");   // CPU2's own flash controller
   fl->set_reset(0x22, 0x8001);          // FBPRDY: PUMPRDY | BANKRDY [A-FL1]
   stor(0x5FB00, 0x40, "flash0ecc");

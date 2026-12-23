@@ -33,7 +33,14 @@
 //                          ".cm_uart0" for the cores and the UART)
 // Debugger: device().debug_halt(CoreId) / debug_continue(CoreId) stop one core while the other
 // two and the board run on. Power on (flash folders, boot ROM) happens at time 0.
-// No EMIF ports: the plan connects nothing to EMIF1/EMIF2 on Hakan's board.
+//   emif1, emif2           external bus of the EMIF chip selects (one TLM initiator each; both C28x
+//                          cores reach EMIF1). TLM byte address = C28x word address x 2, 16-bit
+//                          little-endian accesses (as the F28379D: EMIF1 CS2 = 0x200000, CS3 =
+//                          0x600000, CS4 = 0x700000, CS0 = 0x100000000). Every access carries
+//                          EmifCycleExtension (emif_cycle_tlm.hpp): the controller model in the
+//                          device times the cycle, the target only asks for EMxWAIT cycles. On a
+//                          board: { from: mcu.emif1, to: fpga.bridge, via: emif_bridge, params:
+//                          { base: 0x100000 } }. Unbound, or nobody at the address: open bus
 #pragma once
 
 #include <map>
@@ -69,6 +76,7 @@ class F28388D : public sc_core::sc_module {
   dt::common::SignalInPort ext_reset{"ext_reset"};
   sc_core::sc_vector<tlm_utils::simple_initiator_socket_optional<F28388D>> i2c{"i2c", 2};   // M8
   sc_core::sc_vector<tlm_utils::simple_initiator_socket_optional<F28388D>> spi{"spi", 4};
+  tlm_utils::simple_initiator_socket_optional<F28388D> emif1, emif2;
 
   F28388D(sc_core::sc_module_name name, const F28388dConfig& cfg,
           const sc_core::sc_time& quantum = sc_core::sc_time(10, sc_core::SC_US));
@@ -91,6 +99,21 @@ class F28388D : public sc_core::sc_module {
   void uart0_rx_b_transport(tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);
   void send(tlm_utils::simple_initiator_socket_optional<F28388D>& s, const dt::serial::SerialFrame& f);
   void i2c_phase(unsigned i, c2000::I2cXfer& x);
+  // What a chip select of EMIF n sees: the board's TLM bus.
+  class EmifPins : public emif::ExtDevice {
+   public:
+    EmifPins(F28388D& m, unsigned n, unsigned cs) : m_(m), n_(n), cs_(cs) {}
+    bool read(uint32_t off, uint8_t* d, unsigned n, unsigned& wait) override { return m_.emif_cycle(n_, cs_, off, d, n, false, wait); }
+    bool write(uint32_t off, const uint8_t* d, unsigned n, unsigned& wait) override {
+      return m_.emif_cycle(n_, cs_, off, const_cast<uint8_t*>(d), n, true, wait);
+    }
+    bool debug(uint32_t off, uint8_t* d, unsigned n, bool write) override { return m_.emif_debug(n_, cs_, off, d, n, write); }
+   private:
+    F28388D& m_;
+    unsigned n_, cs_;
+  };
+  bool emif_cycle(unsigned n, unsigned cs, uint32_t off, uint8_t* d, unsigned len, bool write, unsigned& wait);
+  bool emif_debug(unsigned n, unsigned cs, uint32_t off, uint8_t* d, unsigned len, bool write);
   void spi_char(unsigned i, c2000::SpiXfer& x);
   sc_core::sc_time ahead(uint64_t t_ps) const;   // device time t_ps relative to SystemC time
   sc_core::sc_time offset() const;   // device time ahead of SystemC time
@@ -105,6 +128,7 @@ class F28388D : public sc_core::sc_module {
   std::vector<PinEdge> pin_q_;          // output edges of the last quantum (device time)
   int pin_drv_[kPins];                  // Net driver id per bound pin (-1 = unbound)
   std::vector<unsigned> bound_pins_;
+  std::vector<std::unique_ptr<EmifPins>> emif_pins_;
 };
 
 }  // namespace dt::soc::f28388d

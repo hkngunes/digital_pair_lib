@@ -42,7 +42,9 @@ A-W1) `../../c2000_common/DOGRULAMA_NOTLARI.md` dosyasındadır.
 | A-DCC2 | DCC kaynakları | Modelde saati olmayan kaynaklar (XBAR, Ethernet RX, EPWM, CAN bit saati, EtherCAT) 0 Hz sayar -> hata. CPU2 SYSCLK = CPU1 SYSCLK. WDCLK = INTOSC1/512 | TRM |
 | A-DCC3 | DCC sayımı | Sayaçlar tam frekans oranıyla, titreşimsiz sayar; sayım sırasında saat değişirse başlangıçtaki frekanslar kullanılır. ERR/DONE sinyalleri kesme ya da NMI üretmez, yalnız `dcc` olayı | |
 | A-DCC4 | DCC seed üst bitleri | 32 bitlik registerın üst kelimesi +1'de (CNT0 okuması gibi). driverlib `DCC_setCounterSeeds` üst 4 biti +2'ye yazıyor; testlerdeki seed'ler 16 bite sığdığı için fark görünmüyor | TRM register tablosu |
-| A-E1 | EMIF pencereleri | F2837xD ile aynı adresler, bağlı aygıt yok (planın kararı): okuma 0xFFFF, bir kez `emif_unconnected` | |
+| A-E1 | EMIF pencereleri | F2837xD ile aynı adresler (EM-2). Chip select'te aygıt yoksa ya da yanıt vermiyorsa okuma 0xFFFF, seri başına bir `emif_open_bus` olayı | TRM bellek haritası |
+| A-E2 | EMIF saati | EMIF1CLK = SYSCLK / (PERCLKDIVSEL bit 4 ? 2 : 1), EMIF2CLK bit 6; reset 0x0051: ikisi de /2. Bölücünün 1/2 anlamı driverlib `SYSCTL_EMIF1CLK_DIV_x`'ten, reset değeri varsayım. PCLKCR1.EMIF1 saat kapısı erişimi durdurmaz | TRM PERCLKDIVSEL |
+| A-E3 | CPU'nun beklemesi | Dış pencereye erişim, EMIF çevrimi bitene kadar CPU'yu durdurur (yazma da: yazma tamponu yok). Süre SYSCLK'a yuvarlanmaz, komutun kendi çevrimlerine eklenir | TRM EMIF zamanlama şekilleri |
 | A-FL1 | FBPRDY | 0x8001 (pompa ve bank hazır) | |
 | A-M1 | MEMCFG xxINIT | RAM hemen sıfırlanır, INITDONE kurulur (f2838x bit atamaları: M0, M1, D0, D1; LS0-7; GS0-15; mesaj RAM'leri) | |
 | A-M2 | CM->CPU1 ve CPU2->CPU1 mesaj RAM'leri | CPU1 yazamaz (yazma etkisiz). CPU2->CPU1'i M3'ten beri CPU2 yazar (`ram_write_denied` olayı); CM->CPU1 M4'te | TRM |

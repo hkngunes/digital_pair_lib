@@ -29,6 +29,8 @@
 // M6: the control units (ePWM, eQEP, CMPSS, ADC) live in Cpu1; CPU2 reaches the ones DEVCFG
 // CPUSEL0/2/11/12 give it (OwnedFrame) and gets their interrupts; its timers' TINT trigger the
 // ADCs (29-31) [A-CU2].
+// EMIF1 lives in Cpu1 too: CPU2 reads its registers and chip-select windows, and writes them
+// after it grabbed EMIF1 (EMIF1MSEL in its EMIF1CONFIG frame) [EM-4, EM-8]. EMIF2 is CPU1's.
 // Not modelled (README): the other CPUSELx peripherals (SPI, I2C, CAN ...: on CPU2 their frames
 // keep what is written), CPU2<->CM IPC, CLA, DMA.
 #pragma once
@@ -41,6 +43,7 @@
 
 #include "dt/soc/c2000/device_base.hpp"
 #include "dt/soc/c2000/peripherals.hpp"
+#include "dt/soc/f28388d/emif/emif.hpp"
 #include "dt/soc/f28388d/ipc.hpp"
 #include "dt/soc/f28388d/owned.hpp"
 #include "dt/soc/f28388d/shared_c28x.hpp"
@@ -104,6 +107,8 @@ class Cpu2 : public c2000::DeviceBase {
   std::unique_ptr<OwnedFrame> i2c_frame_[2];          // I2C A-B through CPUSEL7 (M8)
   std::unique_ptr<OwnedFrame> spi_frame_[4];          // SPI A-D through CPUSEL6 (M8)
   std::vector<std::unique_ptr<OwnedFrame>> control_frames_;   // ePWM/eQEP/CMPSS/ADC through CPUSELx (M6)
+  std::unique_ptr<emif::EmifRegsPort> emif1_regs_;    // EMIF1 as CPU2 sees it (EMIF1MSEL)
+  std::unique_ptr<emif::EmifConfigPort> emif1_config_;
   std::unique_ptr<CselGpioDataFrame> gpio_data_;      // GPIO data through GPxCSEL (M5)
   std::unique_ptr<c2000::GpioDataReadFrame> gpio_data_read_;
   double sysclk_hz_ = 10e6;      // INTOSC2 until CPU1 changes the clocks [A-C2C1]

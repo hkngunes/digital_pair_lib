@@ -43,7 +43,7 @@ ClockCfg::ClockCfg() : RegBank16("clkcfg", /*eallow*/ true) {
   add(0x23, "SYSCLKDIVSEL_H");
   add(0x24, "AUXCLKDIVSEL", 0x0000, 0x1F07);   // AUXPLLDIV 2:0, MCANCLKDIV 12:8
   add(0x25, "AUXCLKDIVSEL_H");
-  add(0x26, "PERCLKDIVSEL", 0x0001);
+  add(0x26, "PERCLKDIVSEL", 0x0051);           // reset: EPWM, EMIF1 and EMIF2 clocks /2 [A-E2]
   add(0x27, "PERCLKDIVSEL_H");
   add(0x28, "XCLKOUTDIVSEL", 0x0003);
   add(0x29, "XCLKOUTDIVSEL_H");

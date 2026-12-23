@@ -54,13 +54,16 @@ foreach(t dt_cortex_m4f_core dt_tm4c123_uart_core dt_f28388d_cm_image)
   add_library(${t} INTERFACE)
   target_link_libraries(${t} INTERFACE dt_models)
 endforeach()
+# EMIF16 bridge (via: emif_bridge) and, with it, the FPGA container; before the F28388D, whose
+# emif1/emif2 ports use the bridge's cycle extension.
+add_subdirectory(${DT_LIB}/fpga/bridges/emif16 ${CMAKE_BINARY_DIR}/emif16)
 add_subdirectory(${DT_LIB}/soc/f28388d/device ${CMAKE_BINARY_DIR}/f28388d)
 find_package(Python3 COMPONENTS Interpreter)
 add_subdirectory(${DT_LIB}/fpga/devices/cyclone5 ${CMAKE_BINARY_DIR}/cyclone5)
 
 add_library(dt_sim STATIC src/manifest.cpp src/board.cpp src/factories.cpp)
 target_include_directories(dt_sim PUBLIC include)
-target_link_libraries(dt_sim PUBLIC dt_models dt_f28388d_sc dt_fpga_cyclone5 yaml-cpp)
+target_link_libraries(dt_sim PUBLIC dt_models dt_f28388d_sc dt_fpga_cyclone5 dt_fpga_emif16_sc yaml-cpp)
 target_compile_options(dt_sim PRIVATE -Wall -Wextra -Wno-unused-parameter)
 if(DT_SIM_HAVE_USB)
   target_compile_definitions(dt_sim PRIVATE DT_SIM_HAVE_USB=1)

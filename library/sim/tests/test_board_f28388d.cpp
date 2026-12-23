@@ -4,14 +4,17 @@
 // elaborates once per process):
 //  1. power-up: hot-swap -> TPS3808 (20 ms) -> XRSn; the three cores report on SCI-A (USB),
 //     SCI-B (LTC2855, read by a second RS-485 node on the line) and the CM UART0; LED, comparator,
-//     PG/FLT pins and IMON reach the device; the FPGA reads its (empty) MT25QL256 and stops in
-//     the configuration error; the reset button (TPS3808 MR) restarts the device
+//     PG/FLT pins and IMON reach the device; the FPGA is still reading its MT25QL256; the reset button (TPS3808 MR) restarts the device
 //  2. the LTC6993 watchdog OUT wired straight to MR (kart dosyası K-09): OUT is low after power
 //     up, the device stays in reset and never starts
 //  3. M8, I2C and SPI: CPU1 runs fw_m8 (soc/f28388d/device/tests/fw_m8.py) instead of the M5
 //     programs; it sets the TMP100 (on I2C-A, kart dosyası K-12) to 12 bits and reads its
 //     temperature register in a loop (pointer write, repeated START, 2-byte read), the I2CA SCD
 //     interrupt counts the transfers; SPI-A reads the JEDEC ID of an MT25QL256 added for the test
+//  4. EMIF1 data bus (kart dosyası K-18..K-21): the programs in flash_emif (fw_emif.py) on CPU1 and
+//     CPU2; they read 0xFFFF until the FPGA has loaded its design from the flash, then test the
+//     registers and the RAM of the FPGA over EMIF1 CS2 and hand the bus from CPU1 to CPU2
+//  5. an erased configuration flash: the FPGA stops in the error state, nothing answers on EMIF1
 #include <systemc>
 
 #include <cmath>
@@ -25,7 +28,9 @@
 
 #include "dt/board_parts/led.hpp"
 #include "dt/board_parts/reset_button.hpp"
+#include "dt/fpga/container/blocks.hpp"
 #include "dt/fpga/cyclone5/cyclone5_fpga.hpp"
+#include "dt/obs/hub.hpp"
 #include "dt/sensors/tmp100/tmp100_sc.hpp"
 #include "dt/serial/serial_endpoint.hpp"
 #include "dt/sim/board.hpp"
@@ -120,7 +125,7 @@ static void scenario_power_up() {
   CHECK(d.cpu1().gpio().driven(31) && d.cpu1().gpio().level(31));   // M5: GPIO31 output high
   CHECK(!led1->on());                                        // LED1 active low: off
   CHECK(d.cpu1().control().analog(0, 3) == 0.0);             // IMON: no load current
-  CHECK(fpga->state() == dt::fpga::cyclone5::Cyclone5Fpga::State::Error);   // erased flash: no bitstream
+  CHECK(fpga->state() == dt::fpga::cyclone5::Cyclone5Fpga::State::Configuring);   // 0.56 s
 
   // reset button -> TPS3808 MR -> XRSn: the device starts again 20 ms after release
   btn->click(0.001);
@@ -199,6 +204,70 @@ static void scenario_i2c_spi() {
   fs::remove_all(dir);
 }
 
+// ---------------------------------------------------------------------------------------------
+static void scenario_emif_bus() {
+  dt::sim::Board::Options o = options();
+  o.flash_dir = kBoards + "/f28388d_kart/flash_emif";
+  dt::sim::Board b(o);
+  b.load(kBoards + "/f28388d_kart.yaml");
+  Text sci_a;
+  sci_a.attach(b, "usb_uart");
+  int fpga_errors = 0;
+  dt::obs::Hub::instance().add_sink([&](const dt::obs::Event& e) { fpga_errors += e.type == "emif_fpga_error"; });
+  auto* mcu = static_cast<dt::soc::f28388d::F28388D*>(b.component("mcu")->handle);
+  auto* fpga = static_cast<dt::fpga::cyclone5::Cyclone5Fpga*>(b.component("fpga")->handle);
+  auto& c1 = mcu->device().cpu1();
+  auto& c2 = mcu->device().cpu2();
+  using State = dt::fpga::cyclone5::Cyclone5Fpga::State;
+
+  sc_start(sc_time(300, SC_MS));
+  CHECK(fpga->state() == State::Configuring);
+  CHECK(sci_a.s.empty());                                     // the program polls the ID register
+  CHECK(c1.peek(0x100000) == 0xFFFF);                         // nobody drives the bus
+  CHECK(fpga_errors == 1);                                    // reported once, not per poll
+  while (fpga->state() != State::UserMode && sc_time_stamp() < sc_time(800, SC_MS)) sc_start(sc_time(1, SC_MS));
+  std::printf("emif_bus: FPGA configured at %.3f s\n", sc_time_stamp().to_seconds());
+  CHECK(fpga->state() == State::UserMode);
+  CHECK(sc_time_stamp() > sc_time(500, SC_MS));
+  sc_start(sc_time(20, SC_MS));
+  std::printf("%s", sci_a.s.c_str());
+  CHECK(sci_a.s == "EMIF: FPGA hazir\r\nEMIF: register ve RAM testi gecti\r\nEMIF: CPU2 FPGA'ya yazdi\r\nEMIF: bitti\r\n");
+  CHECK(c1.peek(0x8000) == 0xC0DE && c2.peek(0x8000) == 0xC0DE);
+  CHECK(c1.peek(0x8002) == 0xC5A7);                           // ID register, read by CPU1
+  CHECK(c1.peek(0x8004) == 10);                               // WRITE_COUNT: 8 registers + 32-bit write
+  CHECK(c1.peek(0x8005) == 0);                                // no difference in registers and RAM
+  CHECK(c1.peek32(0x8018) == 0xCAFE1234);
+  CHECK(c1.peek(0x8006) == 0xC5A7);                           // ID as CPU2 read it, back through the FPGA
+  CHECK(c1.peek(0x8007) == 0x5555);                           // CPU2 without EMIF1: its write had no effect
+  // the same from the FPGA's side
+  auto* regs = dynamic_cast<dt::fpga::IpRegBank*>(fpga->block("regs"));
+  CHECK(regs != nullptr);
+  if (regs) {
+    CHECK(regs->peek(0x10) == 0x1234 && regs->peek(0x12) == 0xCAFE);
+    CHECK(regs->peek(0x1E) == 0x2222);                        // SCRATCH7, written by CPU2
+  }
+  // debugger view of the window, no bus cycle
+  CHECK(c1.peek(0x100000) == 0xC5A7);
+  CHECK(c2.peek(0x100800) == 0x2500 && c2.peek(0x1008FF) == 0x2500 + 3 * 255);
+  CHECK(c1.peek(0x300000) == 0xFFFF);                         // CS3: nothing connected
+}
+
+static void scenario_fpga_erased() {
+  dt::sim::Board::Options o = options();
+  o.flash_dir = kBoards + "/f28388d_kart/flash_emif";
+  o.overrides["cfgflash.image_file"] = "\"\"";
+  dt::sim::Board b(o);
+  b.load(kBoards + "/f28388d_kart.yaml");
+  Text sci_a;
+  sci_a.attach(b, "usb_uart");
+  auto* mcu = static_cast<dt::soc::f28388d::F28388D*>(b.component("mcu")->handle);
+  auto* fpga = static_cast<dt::fpga::cyclone5::Cyclone5Fpga*>(b.component("fpga")->handle);
+  sc_start(sc_time(80, SC_MS));
+  CHECK(fpga->state() == dt::fpga::cyclone5::Cyclone5Fpga::State::Error);   // no bitstream
+  CHECK(sci_a.s.empty());
+  CHECK(mcu->device().cpu1().peek(0x100000) == 0xFFFF);
+}
+
 // Runs one scenario in a child process and adds its counts (a crash counts as one failure).
 static void run(const char* name, const std::function<void()>& fn) {
   int fd[2];
@@ -236,6 +305,8 @@ int sc_main(int, char**) {
   run("power_up", scenario_power_up);
   run("watchdog_on_mr", scenario_watchdog_on_mr);
   run("i2c_spi", scenario_i2c_spi);
+  run("emif_bus", scenario_emif_bus);
+  run("fpga_erased", scenario_fpga_erased);
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

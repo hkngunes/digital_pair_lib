@@ -402,7 +402,13 @@ connections:
     # width: KESIN | drivers/emif_init.c:40 EMIF_ASYNC_DATA_WIDTH_16
 ```
 
-Parametre adlarını (`base`, `width`, bekleme durumları vb.) köprünün manifestinden al.
+Parametre adlarını (`base`, `width`, bekleme durumları vb.) köprünün manifestinden al
+(`library/fpga/bridges/emif16/manifest.yaml`). Bilmen gerekenler:
+
+- `base` C28x **kelime** adresidir ve bir chip select'in başı olmalıdır (EMIF1: CS2 `0x100000`, CS3 `0x300000`, CS4 `0x380000`; EMIF2: CS2 `0x2000`). FPGA pencerenin ortasında başlıyorsa `fpga_base` kullan.
+- `width` bugün yalnız 16. Kart 32 bit kullanıyorsa **kütüphane eksiği** sorusu aç.
+- Setup/strobe/hold sürelerini YAML'a yazma: `ti_f28388d` modeli bunları yazılımın yazdığı `ASYNC_CSx_CR` register'ından alır. YAML'a yalnız FPGA tarafını yaz (`fpga_wait_cycles`, `addr_shift`).
+- Çalışan örnek: `boards/f28388d_kart.yaml` (varsayımlar K-18..K-21).
 
 #### Adım 6c-SPI
 
@@ -433,7 +439,7 @@ Mimari belgesinde EMIF ve SPI dışında bir köprü tanımlı değil. Bağlant�
 
 **Ne belirlenecek:** CPU'nun FPGA'da gördüğü register'lar (adres, ad, işlev) ve bunların hangi işlevsel bloğa ait olduğu.
 
-**Neden gerekli:** FPGA konteynerinin içine IP blokları takılır. Her bloğun taban adresi ve parametreleri konfigürasyonda verilir. Kütüphanedeki bloklar: `ip_uart`, `ip_gpio`, `ip_fft`, `ip_filter`, `ip_custom`.
+**Neden gerekli:** FPGA konteynerinin içine IP blokları takılır. Her bloğun taban adresi ve parametreleri konfigürasyonda verilir. Kütüphanedeki bloklar: `ip_uart`, `ip_gpio`, `ip_fft`, `ip_filter`, `ip_custom` (mimari belgesindeki adlar). Bugün modeli olanlar: `ip_regbank` (register bankası), `ip_scratch_ram`, `ip_avalon_pio`, `ip_avalon_uart`; güncel liste FPGA bileşeninin manifestindedir (`blocks`).
 
 **Yazılımda nereye bakılır:** FPGA register tanımları (`#define FPGA_UART_DATA 0x0000`), FPGA sürücü fonksiyonları, bu register'lara yazılan değerlerin anlamı (yorumlar, bit alanları).
 
@@ -468,6 +474,8 @@ Mimari belgesinde EMIF ve SPI dışında bir köprü tanımlı değil. Bağlant�
 ```yaml
   - { from: fpga.irq0, to: mcu.xint1 }   # KESIN | main.c:88 XBAR_INPUT4 <- GPIO23
 ```
+
+`ti_f28388d` modelinde XINT henüz yok: bu hattı rapora yaz, YAML'a yorum satırı olarak bırak.
 
 #### Adım 6f — FPGA saati
 
@@ -813,7 +821,7 @@ Bu maddeler mimari belgesinde henüz tanımlı değil. Rehber bunları karara ba
 
 1. **Kaynak ve güven bilgisinin yeri:** Şema bilinmeyen alana izin vermediği için bu rehber yorum (`# ...`) kullanır. Mimari belgesinde kartın yanında bir keşif raporu dosyası tanımlı değil; `boards/<kart_adi>.kesif.md` bir öneridir.
 2. **DMA, CLA, ikinci çekirdek, pin mux, OTP ayarları:** YAML'da nasıl ifade edileceği CPU manifestine bağlıdır; örnek kart dosyasında yoktur.
-3. **EMIF ve SPI dışındaki CPU–FPGA yolları:** köprü tanımı yok.
+3. **EMIF dışındaki CPU–FPGA yolları:** köprü modeli yok. EMIF köprüsü (`via: emif_bridge`, 16 bit) kart simülatöründe çalışıyor; SPI köprüsü henüz yazılmadı.
 4. **FPGA bitstream'inin CPU tarafından yüklenmesi:** modellenip modellenmeyeceği tanımlı değil.
 5. **Kütüphane bloklarının register düzeni:** `ip_uart` gibi blokların register düzeni, kartın FPGA'sındaki düzenle eşleşmeyebilir. Bu eşleşmenin nasıl yapılacağı (sabit düzen mi, yapılandırılabilir düzen mi) tanımlı değil.
 6. **Mimari belgesindeki açık sorular:** seri protokol seviyesi, hex biçimleri, Get Mode dışındaki boot modları, test senaryosu dili.

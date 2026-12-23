@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "dt/soc/f28388d/f28388d_sc.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 #include "dt/common/bus.hpp"
+#include "dt/fpga/bridges/emif16/emif_cycle_tlm.hpp"
 #include "dt/iface/i2c_link.hpp"
 #include "dt/iface/spi_frame.hpp"
 #include "dt/iface/spi_link.hpp"
@@ -49,13 +53,16 @@ std::string short_source(const std::string& s) {
 }  // namespace
 
 F28388D::F28388D(sc_module_name name, const F28388dConfig& cfg, const sc_time& quantum)
-    : sc_module(name), uart0_tx("uart0_tx"), uart0_rx("uart0_rx"), quantum_(quantum) {
+    : sc_module(name), uart0_tx("uart0_tx"), uart0_rx("uart0_rx"), emif1("emif1"), emif2("emif2"), quantum_(quantum) {
   dev_ = std::make_unique<F28388d>(cfg);
   dev_->set_event_sink([this](const dt::obs::Event& e) {
     dt::obs::Level l = dt::obs::Level::Info;
     if (e.type == "insn") l = dt::obs::Level::Trace;
     else if (e.type == "sci_tx" || e.type == "gpio_out" || e.type == "uart_tx" || e.type == "i2c" || e.type == "spi")
       l = dt::obs::Level::Debug;
+    if (auto it = e.data.find("level"); it != e.data.end())   // the EMIF model gives its own level
+      for (auto k : {dt::obs::Level::Error, dt::obs::Level::Warn, dt::obs::Level::Info, dt::obs::Level::Debug, dt::obs::Level::Trace})
+        if (it->second == dt::obs::level_name(k)) l = k;
     pub(e.source).emit(e.time_s, e.type, e.data, l);
   });
   for (int i = 0; i < 4; ++i) sci_rx[i].register_b_transport(this, &F28388D::sci_rx_b_transport, i);
@@ -64,6 +71,15 @@ F28388D::F28388D(sc_module_name name, const F28388dConfig& cfg, const sc_time& q
   dev_->cm().on_uart_tx = [this](const dt::serial::SerialFrame& f) { send(uart0_tx, f); };
   dev_->cpu1().on_i2c = [this](unsigned i, c2000::I2cXfer& x) { i2c_phase(i, x); };
   dev_->cpu1().on_spi = [this](unsigned i, c2000::SpiXfer& x) { spi_char(i, x); };
+  for (unsigned n = 1; n <= 2; ++n) {
+    emif::Emif& e = dev_->cpu1().emif(n);
+    e.trace = [this] { return pub("f28388d_cpu1").enabled(dt::obs::Level::Trace); };
+    for (unsigned cs : {0u, 2u, 3u, 4u}) {
+      if (!e.cs_base(cs)) continue;   // EMIF2 has CS0 and CS2
+      emif_pins_.push_back(std::make_unique<EmifPins>(*this, n, cs));
+      e.attach(cs, emif_pins_.back().get());
+    }
+  }
   for (auto& d : pin_drv_) d = -1;
   dev_->cpu1().on_pin = [this](unsigned pin, bool lv, bool drv) {
     if (pin < kPins && pin_drv_[pin] >= 0) pin_q_.push_back({dev_->cpu1().now_ps(), pin, lv, drv});
@@ -194,6 +210,44 @@ void F28388D::spi_char(unsigned i, c2000::SpiXfer& x) {
   const uint32_t in = nbytes == 2 ? (uint32_t(b[0]) << 8 | b[1]) : b[0];
   const uint16_t mask = x.bits >= 16 ? 0xFFFF : uint16_t((1u << x.bits) - 1);
   x.miso = uint16_t((in >> (nbytes * 8 - x.bits)) & mask);
+}
+
+// One EMIF bus cycle: the controller model (emif::Emif) decoded the chip select and times the
+// cycle; the board answers with data and the EMxWAIT cycles it needs.
+bool F28388D::emif_cycle(unsigned n, unsigned cs, uint32_t off, uint8_t* d, unsigned len, bool write, unsigned& wait) {
+  auto& s = n == 2 ? emif2 : emif1;
+  if (s.size() == 0) return false;
+  const emif::Emif& e = dev_->cpu1().emif(n);
+  dt::fpga::emif::EmifCycleExtension ctl;
+  ctl.emif = n;
+  ctl.cs = cs;
+  ctl.cs_cr = e.cs_cr(cs);
+  ctl.wccr = e.wccr();
+  ctl.emif_clk_hz = e.emif_clk_hz();
+  dt::common::BusAttr attr;
+  tlm::tlm_generic_payload gp;
+  dt::common::make_access(gp, write ? tlm::TLM_WRITE_COMMAND : tlm::TLM_READ_COMMAND, uint64_t(e.cs_base(cs)) * 2 + off, d, len);
+  gp.set_extension(&ctl);
+  gp.set_extension(&attr);
+  const sc_time t0 = offset();
+  sc_time t = t0;
+  s->b_transport(gp, t);
+  gp.clear_extension(&ctl);
+  gp.clear_extension(&attr);
+  uint64_t w = ctl.wait_cycles;
+  if (!ctl.handled && t > t0 && ctl.emif_clk_hz > 0)   // a plain target: its latency holds EMxWAIT
+    w = uint64_t(std::ceil((t - t0).to_seconds() * ctl.emif_clk_hz - 1e-9));
+  wait = unsigned(std::min<uint64_t>(w, 0xFFFFFFFFu));
+  return gp.get_response_status() == tlm::TLM_OK_RESPONSE;
+}
+
+bool F28388D::emif_debug(unsigned n, unsigned cs, uint32_t off, uint8_t* d, unsigned len, bool write) {
+  auto& s = n == 2 ? emif2 : emif1;
+  if (s.size() == 0) return false;
+  tlm::tlm_generic_payload gp;
+  dt::common::make_access(gp, write ? tlm::TLM_WRITE_COMMAND : tlm::TLM_READ_COMMAND,
+                          uint64_t(dev_->cpu1().emif(n).cs_base(cs)) * 2 + off, d, len);
+  return s->transport_dbg(gp) == len;
 }
 
 void F28388D::sci_rx_b_transport(int id, tlm::tlm_generic_payload& gp, sc_time& delay) {

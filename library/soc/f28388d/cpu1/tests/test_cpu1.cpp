@@ -156,7 +156,8 @@ static void test_memory_map() {
   // EMIF windows: nothing connected, open bus once reported
   CHECK_EQ(cpu_read(d, 0x100000, &ok), uint16_t(0xFFFF));
   CHECK(ok);
-  CHECK_EQ(r.count("emif_unconnected"), 1);
+  CHECK_EQ(cpu_read(d, 0x100001, &ok), uint16_t(0xFFFF));
+  CHECK_EQ(r.count("emif_open_bus"), 1);
   // Unmodelled frames keep what is written (MCAN, EtherCAT, CMCONF, ERAD ...)
   CHECK(cpu_write(d, 0x5C600, 0xBEEF));
   CHECK_EQ(cpu_read(d, 0x5C600), uint16_t(0xBEEF));

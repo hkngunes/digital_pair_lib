@@ -57,7 +57,8 @@ kendi zamanını çalışır, sonra SystemC'de o kadar bekler. Portlar: `sci_tx[
 (SCI-A..D, hangi C28x çekirdeği sahipse) ve `uart0_tx` / `uart0_rx` (CM UART0), hepsi
 `SerialFrameExtension` karakter çerçeveleri (TM4C UART ile aynı protokol). Olaylar Hub'a çekirdek
 başına kaynakla gider: `<ad>.cpu1`, `<ad>.cpu2`, `<ad>.cm` (ve `.cpu1_c28x`, `.cpu2_c28x`, `.cm_m4`,
-`.cm_uart0`). Debug: `device().debug_halt(CoreId::Cpu2)` gibi. EMIF portu yok (karar gereği bağlanmaz).
+`.cm_uart0`). Debug: `device().debug_halt(CoreId::Cpu2)` gibi.
+EMIF portları: `emif1` (CPU1 ve CPU2), `emif2` (yalnız CPU1), ayrıntı aşağıda "EMIF1: DSP-FPGA veri yolu".
 M6 portları: `gpio[0..168]` (`dt::common::Net` kart telleri: cihaz pini GPIO çıkışı ya da mux ile
 bir çevre birimi, ör. ePWM, sürüyorsa sürer, yoksa Hi-Z; bağlı her pinin seviyesi giriş olarak okunur;
 çıkış kenarları tele kendi cihaz zamanlarında, girişler cihaza en çok bir quantum geç ulaşır),
@@ -77,6 +78,25 @@ başlar, CPU2 ve CM CPU1 açana kadar resette kalır. `adc_vrefhi_v` parametresi
 (harici referans, ör. AD780). Port dizileri artık adlı (`sc_vector`: `gpio_5` ...), böylece kart
 dosyası `mcu.gpio[5]` diye bağlayabiliyor. İzleme: `monitor/` (üç çekirdeğin ana registerları,
 çekirdek başına `halt` / `continue`). Kart: `boards/f28388d_kart.yaml`.
+
+## EMIF1: DSP-FPGA veri yolu
+
+Yazılımın EMIF penceresine yaptığı her okuma ve yazma gerçek yolu izler:
+
+```
+C28x komutu -> EMIF1 denetleyicisi (../emif) -> mcu.emif1 -> emif_bridge -> fpga.bridge -> FPGA bloğu
+```
+
+- Denetleyici chip select'i çözer, süreyi yazılımın yazdığı `ASYNC_CS2_CR` ve `ASYNC_WCCR` ile
+  hesaplar; CPU erişim bitene kadar bekler (A-E3). FPGA'nın EMxWAIT isteği ve zaman aşımı
+  (INT_RAW.AT) da buradadır. EMIF1CLK = SYSCLK / PERCLKDIVSEL bölücüsü (A-E2).
+- EMIF1'i CPU1 ve CPU2 paylaşır: `EMIF1MSEL`'i tutan yazar, öteki yalnız okuyabilir (EM-8).
+- FPGA henüz yapılandırılmadıysa ya da adreste blok yoksa veri yolu 0xFFFF okunur, CPU hata görmez.
+- Kart dosyası: `{ from: mcu.emif1, to: fpga.bridge, via: emif_bridge, params: { base: 0x100000 } }`.
+  Bellek gibi düz bir hedef için `mcu.emif1` bir `bus_router`'a bağlanır (bayt adresi = kelime x 2).
+- Deneme yazılımı `tests/fw_emif.py` (elle kodlanmış; CPU1 ve CPU2). Kart üstünde:
+  `dt_board_sim boards/f28388d_kart.yaml --flash boards/f28388d_kart/flash_emif --stop-on "EMIF: bitti"`.
+- Yok: EMIF pinlerinin GPIO mux denetimi, DMA/CLA ile erişim, FPGA'dan XINT.
 
 ## Modelde neler var
 

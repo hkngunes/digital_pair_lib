@@ -58,6 +58,7 @@
 | EM-5 | Erişim koruması ihlali | Okuma 0 döner, yazma yapılmaz, olay verilir; cihaz yoksa veri yolu 0xFFFF |
 | EM-6 | Kesme | C2000Ware'de EMIF için PIE hattı yok; `on_irq` yalnız INT_MSK durumunu bildirir |
 | EM-7 | INT_MSK | Yazılan 1'ler maskeli ham bayrakları temizler |
+| EM-8 | EMIF1'i tutmayan CPU | EMIF1MSEL başka CPU'dayken okuma serbest, yazma etkisiz (`emif_access_violation` olayı, `INT_RAW` değişmez). Kaynak: TI E2E 499299 (F28377D için); F28388D TRM'sinde doğrulanmadı |
 
 ## CAN hattı eki (K9)
 TM4C123 CAN klasöründeki `dt::can` hattına CAN FD çerçevesi eklendi (fdf, brs, esi, 64 bayt veri,

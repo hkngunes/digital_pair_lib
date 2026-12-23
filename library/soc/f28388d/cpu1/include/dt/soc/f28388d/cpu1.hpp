@@ -8,7 +8,9 @@
 // SharedC28x; all three cores together: soc/f28388d/device. M6 adds the control units
 // (c2000::ControlUnits: ePWM1-16, ADCA-D, eQEP1-3, CMPSS1-8, X-BARs) and their owner selection
 // (CPUSEL0/2/11/12). M8 adds I2C A-B and SPI A-D (c2000::I2c, c2000::Spi) and their owner
-// selection (CPUSEL7, CPUSEL6).
+// selection (CPUSEL7, CPUSEL6). EMIF1 and EMIF2 (soc/f28388d/emif): registers, EMIFxCONFIG and
+// the chip-select windows; EMIF1 is shared with CPU2 (EMIF1MSEL). The board side of a chip
+// select is an emif::ExtDevice (emif(1).attach(cs, dev)).
 //
 // C28x core + F2838x memory map + boot ROM model + flash folder + PIE, CPU timers 0-2,
 // SCI A-D, watchdog, GPIO, the F2838x clock tree (PLL with IMULT/REFDIV/ODIV), DCC0-2 (the
@@ -40,6 +42,7 @@
 #include "dt/soc/c2000/peripherals.hpp"
 #include "dt/soc/f28388d/clocks.hpp"
 #include "dt/soc/f28388d/dcc.hpp"
+#include "dt/soc/f28388d/emif/emif.hpp"
 #include "dt/soc/f28388d/ipc.hpp"
 #include "dt/soc/f28388d/owned.hpp"
 #include "dt/soc/f28388d/shared_c28x.hpp"
@@ -84,7 +87,7 @@ constexpr uint32_t kIpcCpu = shared_map::kIpcCpu;   // IPC CPU1<->CPU2 registers
 constexpr uint32_t kIpcCm = shared_map::kIpcCm; // IPC CPU1<->CM registers (no PUMPREQUEST)
 constexpr uint32_t kCmConf = 0x05DC00;         // CMCONF: CMRESCTL at +0, PALLOCATE0 at +0x20
 constexpr uint32_t kDcc0 = 0x05E700, kDccStride = 0x40;
-// EMIF chip-select windows: no device on them (plan decision, EMIF/FPGA not connected) [A-E1]
+// EMIF chip-select windows, decoded by the EMIF model (emif_regs.hpp) [A-E1, EM-2]
 constexpr uint32_t kEmif1Cs2 = 0x100000, kEmif1Cs4End = 0x3E0000;
 constexpr uint32_t kEmif1Cs0 = 0x80000000u, kEmif1Cs0End = 0x90000000u;
 constexpr uint32_t kEmif2Cs2 = 0x002000, kEmif2Cs2End = 0x003000;
@@ -152,6 +155,10 @@ class Cpu1 : public c2000::DeviceBase {
   std::function<void(unsigned i2c, c2000::I2cXfer&)> on_i2c;
   std::function<void(unsigned spi, c2000::SpiXfer&)> on_spi;
 
+  // EMIF1 (n = 1) and EMIF2 (n = 2). EMxCLK = SYSCLK / PERCLKDIVSEL.EMIFxCLKDIV [A-E2]; the CPU
+  // waits for every bus cycle [A-E3]. Nothing attached to a chip select: open bus, 0xFFFF.
+  emif::Emif& emif(unsigned n) { return n == 2 ? emif2_ : emif1_; }
+
   // Character sent on SCI A..D (whichever core owns the SCI by CPUSEL5: the pin is the same).
   std::function<void(unsigned sci, const SciFrame&)> on_sci_tx;
   void sci_receive(unsigned sci, const SciFrame& f);
@@ -204,7 +211,11 @@ class Cpu1 : public c2000::DeviceBase {
   uint16_t cpu2resctl_lo_ = 0;
   bool cpu2_held_ = true;
   void set_cpu2_held(bool hold);
-  ExtMem emif_none_;   // no device on the EMIF windows (open bus, reported once)
+  emif::Emif emif1_{emif::Config{1}}, emif2_{emif::Config{2}};
+  emif::EmifConfig emif1_cfg_{emif1_}, emif2_cfg_{emif2_};
+  emif::EmifRegsPort emif_regs_[2] = {{emif1_, emif::Master::Cpu1}, {emif2_, emif::Master::Cpu1}};
+  emif::EmifConfigPort emif_config_[2] = {{emif1_cfg_, emif::Master::Cpu1}, {emif2_cfg_, emif::Master::Cpu1}};
+  void make_emif();
   std::unique_ptr<c2000::ControlUnits> control_;            // M6
   std::vector<std::unique_ptr<OwnedFrame>> control_frames_; // control units as CPU1 sees them (CPUSELx)
 };

@@ -57,6 +57,7 @@ connections:
   - { from: sysctl.sysclk_hz, to: [uart0.sysclk_hz, mcu.clk_hz] }   # bir çıkış, çok giriş
   - { from: "sysctl.uart_clk_en[0]", to: uart0.clk_en }       # dizi portu: ad[i], TIRNAK İÇİNDE
   - { from: [wdt0.irq, wdt1.irq], to: "mcu.irq[18]", via: irq_or }  # çok kaynak tek hat
+  - { from: mcu.emif1, to: fpga.bridge, via: emif_bridge, params: { base: 0x100000 } }  # DSP-FPGA veri yolu (C2000)
   - { from: uart1.tx, to: "gpiob.alt[1]", pmc: 1 }           # pin çoklayıcı (GPIOPCTL kodu)
   - { from: sw1.out, to: "gpiof.pad[4]" }                     # pin teli (net): aynı grubun hepsi tek tel
 ```
@@ -73,7 +74,11 @@ Port adları manifestten gelir; simülatör aynı adı C++ nesne ağacında arar
 | `clock`, `analog` | `sc_signal<double>` | çıkış -> girişler (bir sürücü) |
 | `irq`, `reset`, `signal` | `sc_signal<bool>` (`signal` + `width > 1`: `uint32_t`) | çıkış -> girişler; birden çok kaynak `via: irq_or` |
 | `net` | `dt::common::Net` | bağlantıyla birleşen tüm uçlar tek tel; bool çıkış teli sürebilir, bool giriş teli okuyabilir |
-| `bus` | TLM soket | initiator -> hedef ya da initiator -> `bus_router`; `bus_router` -> hedef `at:` ile |
+| `bus` | TLM soket | initiator -> hedef ya da initiator -> `bus_router`; `bus_router` -> hedef `at:` ile; EMIF -> FPGA `via: emif_bridge` ile |
+
+`via: emif_bridge`: bağlantı başına bir 16 bit EMIF köprüsü (`library/fpga/bridges/emif16`) kurulur.
+`params` anahtarları köprünün manifestinden gelir; `base` chip select penceresinin C28x kelime adresidir.
+FPGA bileşenlerinde `blocks`, `pins`, `images`, `plls` `params`'ın yanına yazılabilir (içine de).
 
 Bağlanmayan isteğe bağlı portlar manifestteki "bağlı değilse" davranışını kullanır.
 Bir girişi iki çıkış süremez; tür uyuşmazlığı, olmayan port, aralık dışı indeks ve çakışan
@@ -111,7 +116,7 @@ bugünkü sonuçlar bundan etkilenmiyor.
 | `src/factories.cpp` | Tip -> model fabrikaları (TM4C123 birimleri, Cortex-M4F, kart parçaları, bağlantılar) |
 | `tools/dt_board_sim.cpp` | Komut satırı programı |
 | `tests/test_sim.cpp` | Hatalı kart dosyaları ve küçük bir kartın çalıştırılması |
-| `tests/test_board_f28388d.cpp` | `boards/f28388d_kart.yaml` (M7): açılış zinciri (hot-swap -> TPS3808 -> XRSn), üç çekirdeğin raporu (SCI-A, RS-485 hattı, CM UART0), pinler, FPGA'nın boş AS flash'ı, reset düğmesi; LTC6993 OUT -> MR bağlanırsa kartın açılmadığı |
+| `tests/test_board_f28388d.cpp` | `boards/f28388d_kart.yaml` (M7): açılış zinciri (hot-swap -> TPS3808 -> XRSn), üç çekirdeğin raporu (SCI-A, RS-485 hattı, CM UART0), pinler, reset düğmesi; LTC6993 OUT -> MR bağlanırsa kartın açılmadığı; I2C/SPI (M8); EMIF1 veri yolu: CPU1 ve CPU2 programları FPGA'nın register ve RAM'ine erişir, FPGA'nın flash'ı boşsa 0xFFFF okunur |
 
 C2000 ve FPGA tipleri (`ti_f28388d`, `intel_cyclone5_5cea7`) kendi CMake projelerinden gelir
 (`add_subdirectory`); birim testleri bu ctest'e katılır. `mt25ql256` `DT_UNITS` içinde.

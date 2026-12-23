@@ -289,17 +289,17 @@ dijital-ikiz/
 ├── library/                   KÜTÜPHANE (birimler ve araçlar)
 │   ├── common/                      ortak arayüzler, şemalar, doğrulayıcılar (validate_board.py)
 │   ├── cpu/cortex_m4f/              Cortex-M4F işlemci çekirdeği
-│   ├── cpu/c28x/                    C28x işlemci çekirdeği (kart simülatörüne henüz bağlı değil)
+│   ├── cpu/c28x/                    C28x işlemci çekirdeği (kart simülatöründe F28388D ile)
 │   ├── soc/tm4c123/                 TM4C123 çipinin çevre birimleri: gpio, uart, timer, adc, pwm,
 │   │                                ssi, i2c, can, usb, qei, udma, watchdog, hibernation, sysctl,
 │   │                                memory, package (bacak tablosu)
 │   ├── soc/c2000_common/            C2000 çiplerinin ortak katmanı (F28379D ve F28388D kullanır; kontrol birimleri M6, I2C/SPI M8)
 │   ├── soc/f28379d/                 F28379D çipi (ayrı çalıştırıcı, kart simülatörüne henüz bağlı değil)
-│   ├── soc/f28388d/                 F28388D: cpu1, cpu2, cm, shared, c28x_dual (CPU1 + CPU2 ve IPC, M3), cpu1_cm (CPU1 + CM, UART0 ve IPC, M4; ayrı çalıştırıcılar), dcan, mcan, emif birim modelleri; karta bağlı değil
+│   ├── soc/f28388d/                 F28388D: cpu1, cpu2, cm, shared, c28x_dual (CPU1 + CPU2 ve IPC, M3), cpu1_cm (CPU1 + CM, UART0 ve IPC, M4; ayrı çalıştırıcılar), device (üçü birlikte; kart dosyasında ti_f28388d), emif (EMIF1 ile FPGA'ya bağlı), dcan ve mcan birim modelleri (karta bağlı değil)
 │   ├── board_parts/                 kart üstü parçalar: led, rgb_led, push_button, reset_button
 │   ├── sensors/                     sensörler: as5048a, quadrature_encoder
 │   ├── interfaces/rs485/            ortak RS-485 alıcı-verici (LTC2855, ADM2682E, ADM2491E; type: rs485_transceiver)
-│   ├── fpga/                        FPGA konteyneri, MAX 10, Cyclone V, EMIF köprüsü (henüz kart dosyasında kullanılmıyor)
+│   ├── fpga/                        FPGA konteyneri, MAX 10, Cyclone V, EMIF köprüsü (boards/f28388d_kart.yaml'da: F28388D -> EMIF1 -> Cyclone V)
 │   ├── sim/                         dt_board_sim (kart dosyasını okuyup çalıştıran program)
 │   └── monitor/                     canlı izleme: emülatör tarafı + dt_monitor.py + web sayfaları
 │
@@ -511,7 +511,9 @@ yazılabilir; diğerleri kendi klasöründe kendi testleri ve (bazılarında) ke
 | Arayüz | `rs485_transceiver` (LTC2855, ADM2682E, ADM2491E tek modelde; parça eşleme kuralı `library/interfaces/rs485/manifest.yaml` başında) | Evet |
 | Yardımcılar | `bus_router`, `can_bus`, `i2c_bus`, `i2c_mem_slave`, `spi_cs_demux`, `quadrature_encoder` | Evet |
 | C2000 | `cpu/c28x`, `soc/c2000_common` (ortak katman), `soc/f28379d`, `soc/f28388d/cpu1`, `soc/f28388d/c28x_dual`, `soc/f28388d/cm`, `soc/f28388d/cpu1_cm` | Hayır: kendi çalıştırıcıları var (`f28379d_run`, `f28388d_cpu1_run`, `f28388d_dual_run`, `f28388d_cm_run`) |
-| FPGA | `fpga/container`, `fpga/devices/max10`, `fpga/devices/cyclone5`, `fpga/bridges/emif16` | Hayır: kendi testleri var |
+| F28388D | `ti_f28388d` (`soc/f28388d/device`: CPU1 + CPU2 + CM) | Evet |
+| FPGA | `intel_cyclone5_5cea7`, `mt25ql256` (yapılandırma flash'ı); EMIF1 veri yolu bağlantıda `via: emif_bridge` ile | Evet |
+| FPGA (diğer) | `fpga/devices/max10` | Hayır: kendi testleri var |
 | Sensör | `sensors/as5048a` | Hayır: kendi testleri var |
 
 Hangi birimlerin bağlı olduğunun listesi `library/sim/CMakeLists.txt` dosyasındaki `DT_UNITS`
@@ -532,7 +534,7 @@ flash klasörü). Ayrıntıda farklar var; ikisi çelişirse kod ve bu kılavuz 
 | Dört arayüz tipi: `bus`, `irq`, `signal`, `analog` | Yedi: bunlara ek olarak `clock` (frekans), `reset` ve `net` (pin teli; birden çok ucun paylaştığı tel) |
 | Gözlem: log, dalga formu, panel | Olay kaydı (`--events`) ve tarayıcıda canlı izleme + debug. Dalga formu yok |
 | İzleme dosyası yok | `boards/<kart>.monitor.yaml` eklendi |
-| FPGA blokları kart dosyasında `blocks:` ile | FPGA modelleri yazıldı ama kart dosyası biçimine henüz eklenmedi |
+| FPGA blokları kart dosyasında `blocks:` ile | Aynı: `blocks:` (`intel_cyclone5_5cea7`), CPU bağlantısı `via: emif_bridge`. SPI köprüsü yok |
 | İlk hedef F28379D | İlk çalışan kart EK-TM4C123GXL; F28379D modeli ayrı duruyor |
 
 ---

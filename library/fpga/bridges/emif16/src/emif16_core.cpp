@@ -112,6 +112,7 @@ AccessResult Core::access(bool write, uint64_t cpu_off, uint8_t* data, unsigned 
     uint64_t wait = cfg_.fpga_wait_cycles;
     if (cfg_.latency_as_wait && c.latency_s > 0.0 && emif_clk_hz > 0.0)
       wait += static_cast<uint64_t>(std::ceil(c.latency_s * emif_clk_hz - 1e-9));
+    r.wait_cycles += wait;
     bool this_timeout = false;
     if (wait > 0) {
       if (cr.ew) {

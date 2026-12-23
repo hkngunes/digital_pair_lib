@@ -35,6 +35,8 @@
 
 namespace dt::soc::f28388d {
 
+namespace emif { class Emif; class EmifConfig; }   // dt/soc/f28388d/emif/emif.hpp
+
 namespace shared_map {
 constexpr uint32_t kGs0 = 0x00D000, kGsSize = 0x1000, kGsCount = 16;
 constexpr uint32_t kCpu1ToCpu2Msg = 0x03A000;
@@ -101,6 +103,10 @@ struct SharedC28x {
   dt::soc::c2000::Peripheral* i2c[2] = {};
   unsigned spi_owner(unsigned i) const { return (cpusel6 >> i) & 1; }
   unsigned i2c_owner(unsigned i) const { return (cpusel7 >> i) & 1; }
+  // ---- EMIF1: both C28x CPUs see its registers, EMIF1CONFIG and the chip-select windows; the
+  // CPU that grabbed it with EMIF1MSEL may write (emif/emif.hpp). The controller lives in Cpu1.
+  emif::Emif* emif1 = nullptr;
+  emif::EmifConfig* emif1_config = nullptr;
   // GPxCSEL of a pin: 0 CPU1, 1 CPU1.CLA1, 2 CPU2, 3 CPU2.CLA1, 4 CM (f2838x gpio.h GPIO_CoreSelect)
   unsigned gpio_core(unsigned pin) const { return gpio ? gpio_csel(*gpio, pin) : 0; }
 

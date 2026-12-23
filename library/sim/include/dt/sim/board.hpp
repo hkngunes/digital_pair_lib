@@ -8,7 +8,8 @@
 //   sc_port<sc_signal_inout_if<T>>  -> driver of a signal (T = bool, uint32_t, double)
 //   sc_port<sc_signal_in_if<T>>     -> reader of that signal
 //   NetPort (dt::common::net_if)    -> all ports of one connected group share one dt::common::Net
-//   TLM initiator / target sockets  -> bound directly, or through a bus_router (at:/size:)
+//   TLM initiator / target sockets  -> bound directly, through a bus_router (at:/size:), or from an
+//                                      EMIF to an FPGA through a bridge (via: emif_bridge, params:)
 #pragma once
 
 #include <systemc>
@@ -23,6 +24,8 @@
 #include <vector>
 
 #include "dt/sim/manifest.hpp"
+
+namespace dt::common { class BusRouter; }
 
 namespace dt::sim {
 
@@ -89,6 +92,7 @@ class Board {
  private:
   void make_component(const YAML::Node& c);
   void connect(const YAML::Node& c, size_t idx);
+  void connect_emif(const YAML::Node& c, const Endpoint& from, const Endpoint& to, const std::string& what);
   void finish_nets();
   sc_core::sc_object* find(const Endpoint& e) const;
   std::string where(size_t idx) const { return "connections[" + std::to_string(idx) + "]"; }
@@ -107,6 +111,7 @@ class Board {
   std::map<sc_core::sc_object*, std::string> net_name_;
   sc_core::sc_object* net_root(sc_core::sc_object* o);
   void net_union(sc_core::sc_object* a, sc_core::sc_object* b);
+  std::map<sc_core::sc_object*, dt::common::BusRouter*> emif_router_;   // initiator -> router its bridges are mapped on
   std::vector<std::string> report_;
 };
 

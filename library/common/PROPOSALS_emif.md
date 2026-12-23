@@ -11,9 +11,13 @@ Böylece B2/B3 ve `BusRouter` değişmeden çalışır. EMIF16 köprüsü varsay
 
 ## P-2 32 bit `signal` portu
 Köprünün `cs_cr` / `wccr` girişleri `sc_signal<uint32_t>` (S1'e uygun). CPU tarafı EMIF
-denetleyicisinin bunları sürmesi önerilir; manifestte `iface: signal, width: 32`.
+denetleyicisinin bunları sürmesi önerilir; manifestte `iface: signal, width: 32`. F28388D modeli bunun yerine `EmifCycleExtension` kullanıyor
+(`emif_cycle_tlm.hpp`): değerler her erişimle gider, sinyal gerekmez.
 
-## P-3 Kart dosyasında `via` ve blok listesi
+## P-3 Kart dosyasında `via` ve blok listesi (UYGULANDI, 2026-12-23)
+`board.schema.json`, `validate_board.py` ve `library/sim` artık `via: emif_bridge` + `params` ve bileşen
+altında `blocks`/`pins`/`images`/`plls` kabul ediyor. Aşağısı ilk öneri.
+
 Mimari belge örneğindeki `via: emif_bridge` ve bileşen altındaki `blocks:` listesi henüz kart
 şemasında yok. Öneri: kart şemasına `connections[].via` (bridge tipi) + `params`, ve
 `kind: fpga` bileşenlerine `blocks[]: {id, type, base, irq, params}` eklenmesi.

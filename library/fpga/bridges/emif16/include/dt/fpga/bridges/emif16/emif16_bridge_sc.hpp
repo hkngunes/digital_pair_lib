@@ -8,8 +8,14 @@
 //   Timing    : delay += EMxCLK cycles of the access / emif_clk (B6, no wait()).
 //   Live EMIF : optional `cs_cr` / `wccr` inputs carry the firmware-written ASYNC_CSx_CR /
 //               ASYNC_WCCR values from the CPU-side EMIF controller model; unbound -> params.
+//               An initiator with its own EMIF controller model sends EmifCycleExtension with
+//               the access instead (emif_cycle_tlm.hpp): live registers and clock per access,
+//               and the controller, not the bridge, times the cycle.
 //   Timeout   : `at_pulse` goes high for one delta when an extended wait times out; the
 //               CPU-side EMIF controller latches it into INT_RAW.AT.
+//   Warnings  : emif_fpga_error, emif_timing_violation and emif_config_mismatch are reported on
+//               the first access of a series (firmware polling an FPGA that is not configured
+//               yet would flood the log); a good access, or a new ASYNC_CSx_CR, arms them again.
 #pragma once
 
 #include <systemc>
@@ -65,6 +71,8 @@ class Emif16Bridge : public sc_core::sc_module {
   double emif_clk_hz_;
   sc_core::sc_event at_clear_ev_;
   bool at_pending_ = false;
+  bool fpga_err_reported_ = false, violation_reported_ = false, mismatch_reported_ = false;
+  uint32_t reported_cr_ = 0;
   dt::obs::Publisher pub_;
 };
 

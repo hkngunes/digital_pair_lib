@@ -12,7 +12,7 @@ description: >
   yazmaları bayt etkinleştirme (DQM) taşır. Setup/strobe/hold, turnaround, uzatılmış bekleme
   (EMxWAIT) ve zaman aşımı (AT) süreleri hesaplanıp TLM gecikmesine eklenir. Asenkron EMIF'te
   hata sinyali olmadığından FPGA'da cevap vermeyen adres varsayılan olarak 0xFFFF okunur.
-part_numbers: [TMS320F28379D, TMS320F28377D, TMS320F28375D, TMS320F28379S, TMS320F28377S]
+part_numbers: [TMS320F28388D, TMS320F28379D, TMS320F28377D, TMS320F28375D, TMS320F28379S, TMS320F28377S]
 model_level: behavioral
 implementation:
   cpp_class: dt::fpga::emif16::Emif16Bridge
@@ -74,8 +74,8 @@ ports:
 events:
   - emif_access            # Trace: her CPU erişimi (ofset, yön, çevrim sayıları)
   - emif_timeout           # Warn: EMxWAIT, MAX_EXT_WAIT'i aştı
-  - emif_timing_violation  # Warn: FPGA bekleme istedi ama EW = 0 (gerçek kartta veri bozuk okunabilir)
-  - emif_fpga_error        # Warn: FPGA tarafı cevap vermedi / hata döndü
+  - emif_timing_violation  # Warn: FPGA bekleme istedi ama EW = 0 (gerçek kartta veri bozuk okunabilir); ASYNC_CSx_CR değişene kadar bir kez
+  - emif_fpga_error        # Warn: FPGA tarafı cevap vermedi / hata döndü; başarılı erişime kadar bir kez
   - emif_config_mismatch   # Warn: ASIZE 16 bit değil
 
 test_hooks:
@@ -96,4 +96,4 @@ example: |
   connections:
     - { from: mcu.emif1, to: fpga.bridge, via: emif_bridge,
         params: { base: 0x100000, width: 16, split_order: low_first, emif_clk_hz: 100000000 } }
-    - { from: fpga.irq0, to: mcu.xint1 }
+    - { from: fpga.irq0, to: mcu.xint1 }      # F28388D modelinde XINT henüz yok

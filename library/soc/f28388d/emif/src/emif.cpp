@@ -29,7 +29,14 @@ Emif::Emif(const Config& cfg) : cfg_(cfg), clk_hz_(cfg.emif_clk_hz), pub_(cfg.in
 }
 
 void Emif::emit(const std::string& type, std::map<std::string, std::string> d, dt::obs::Level l) {
+  if (on_event) { on_event(type, std::move(d), l); return; }
   if (pub_.enabled(l)) pub_.emit(now_s_, type, std::move(d), l);
+}
+
+bool Emif::owns(Master m) const {
+  const bool cpu2_side = m == Master::Cpu2 || m == Master::Dma2;
+  if (cfg_.index == 2) return !cpu2_side;
+  return cpu2_side == (msel_ == MSEL_CPU2_G);
 }
 
 void Emif::reset() {
@@ -160,10 +167,8 @@ bool Emif::allowed(Master m, bool write, bool fetch, uint32_t a) {
   const bool cpu2_side = m == Master::Cpu2 || m == Master::Dma2;
   if (cfg_.index == 2) {
     if (cpu2_side) why = "EMIF2 belongs to CPU1";
-  } else if (msel_ == MSEL_CPU2_G) {
-    if (!cpu2_side) why = "EMIF1 grabbed by CPU2";
-  } else if (cpu2_side) {
-    why = "EMIF1 not grabbed by CPU2 (MSEL)";
+  } else if (write && !owns(m)) {   // the CPU that does not hold EMIF1 may read it, not write it [EM-8]
+    why = cpu2_side ? "EMIF1 not grabbed by CPU2 (MSEL)" : "EMIF1 grabbed by CPU2";
   }
   if (!why) {
     const bool dma = m == Master::Dma1 || m == Master::Dma2;
@@ -191,9 +196,23 @@ bool Emif::cpu_access(uint32_t waddr, uint16_t& v, bool write, Master m, bool fe
   const Ps t = d.cs == 0 ? sdram_cycle(d.off_bytes, b, 2, write) : async_cycle(d.cs, d.off_bytes, b, 2, write);
   if (!write) v = uint16_t(b[0] | (b[1] << 8));
   if (cost) *cost = t;
-  if (pub_.enabled(dt::obs::Level::Trace))
+  if (on_event ? (trace && trace()) : pub_.enabled(dt::obs::Level::Trace))
     emit("emif_access", {{"cs", std::to_string(d.cs)}, {"offset", hex(d.off_bytes)}, {"write", write ? "1" : "0"},
                          {"value", hex(v, 4)}, {"ps", std::to_string(t)}}, dt::obs::Level::Trace);
+  return true;
+}
+
+uint32_t Emif::cs_base(unsigned cs) const {
+  for (const auto& w : windows_) if (w.cs == cs) return w.base;
+  return 0;
+}
+
+bool Emif::debug_access(uint32_t waddr, uint16_t& v, bool write) {
+  const Decoded d = decode(waddr);
+  if (!d.ok) return false;
+  uint8_t b[2] = {uint8_t(v), uint8_t(v >> 8)};
+  const bool ok = dev_[d.cs] && dev_[d.cs]->debug(d.off_bytes, b, 2, write);
+  if (!write) v = ok ? uint16_t(b[0] | (b[1] << 8)) : 0xFFFF;
   return true;
 }
 

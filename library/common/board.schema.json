@@ -26,7 +26,11 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
           "type": { "type": "string", "description": "bir manifest.yaml dosyasının name alanı" },
-          "params": { "type": "object", "description": "anahtarlar manifestin params bölümünden" }
+          "params": { "type": "object", "description": "anahtarlar manifestin params bölümünden" },
+          "blocks": { "type": "array", "description": "FPGA tasarımı: bloklar (manifestinde blocks olan tipler; params.blocks ile aynı)" },
+          "pins": { "type": "array", "description": "FPGA tasarımı: pin atamaları (params.pins ile aynı)" },
+          "images": { "type": "array", "description": "FPGA tasarımı: birden çok imaj (params.images ile aynı)" },
+          "plls": { "type": "array", "description": "FPGA tasarımı: PLL'ler (params.plls ile aynı)" }
         }
       }
     },
@@ -42,7 +46,8 @@
           "at": { "type": "integer", "minimum": 0, "description": "bus_router penceresi: taban adres (from = bus_router id)" },
           "size": { "type": "integer", "minimum": 1, "description": "pencere boyu; yoksa hedef portun window_size değeri" },
           "pmc": { "type": "integer", "minimum": 0, "maximum": 15, "description": "GPIO alt[] girişine bağlanan çevre birimi çıkışının GPIOPCTL kodu" },
-          "via": { "enum": ["irq_or", "IrqOr2"], "description": "birden çok from'u VEYA kapısıyla tek girişe bağlar" },
+          "via": { "enum": ["irq_or", "IrqOr2", "emif_bridge"], "description": "irq_or: birden çok from'u VEYA kapısıyla tek girişe bağlar. emif_bridge: EMIF portunu 16 bit köprüyle FPGA'ya bağlar" },
+          "params": { "type": "object", "description": "yalnız via: emif_bridge ile; anahtarlar emif_bridge manifestinden (base, fpga_base, addr_shift ...)" },
           "name": { "type": "string", "description": "isteğe bağlı açıklama" }
         }
       }

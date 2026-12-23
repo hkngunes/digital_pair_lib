@@ -43,3 +43,5 @@ kapsar. Önceki adımlar: `../cpu1/DOGRULAMA_NOTLARI.md` (M1), `../c28x_dual/DOG
 - Kart simülatörüne bağlanma M7'de yapıldı (`library/sim/src/factories.cpp` `ti_f28388d`,
   `boards/f28388d_kart.yaml`). XRSn'in dışarı sürülmesi (A-XRS1) yok.
 - Öteki CPUSELx birimleri, PCLKCR saat kapıları, DEVCFGLOCK1, CPU2<->CM IPC, CLA, DMA, DCSM.
+- EMIF1/EMIF2 bağlı (varsayımlar: `../DOGRULAMA_NOTLARI.md` EM-1..EM-8, `../cpu1/DOGRULAMA_NOTLARI.md`
+  A-E1..A-E3); pin mux denetimi, DMA/CLA erişimi ve XINT yok.

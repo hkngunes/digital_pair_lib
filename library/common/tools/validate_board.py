@@ -13,6 +13,8 @@ Meaning checks (same rules as library/sim, dt_board_sim):
   - interface types match: clock/analog = number, irq/reset/signal = bool (signal with
     width > 1 = 32-bit vector), net with net or bool, bus with bus
   - an input has at most one driver; via: irq_or for several drivers
+  - via: emif_bridge: bus initiator (EMIF) to bus target (FPGA), params from the emif_bridge
+    manifest, base = start of a chip select, one bridge per chip select
   - bus windows (at/size) do not overlap per router and have a size
   - flash.target names a component
 Prints one line per problem: <file>: <yaml path>: <message>. Exit code 1 if any error.
@@ -80,21 +82,11 @@ def main():
     if errs:
         print("\n".join(errs)); return 1
 
-    mans = load_manifests(lib)
-    comps = {}
-    for i, c in enumerate(board["components"]):
-        path = f"components[{i}]({c['id']})"
-        if c["id"] in comps:
-            err(path, f"duplicate id '{c['id']}'")
-        m = mans.get(c["type"])
-        if not m:
-            err(path + ".type", f"no manifest named '{c['type']}' in {lib} (kütüphane eksiği?)")
-            continue
-        comps[c["id"]] = m
+    def check_params(path, m, given):
         mp = m.get("params") or {}
-        for k, v in (c.get("params") or {}).items():
+        for k, v in given.items():
             if k not in mp:
-                err(f"{path}.params.{k}", f"unknown parameter for '{c['type']}' (known: {', '.join(mp)})")
+                err(f"{path}.params.{k}", f"unknown parameter for '{m['name']}' (known: {', '.join(mp)})")
                 continue
             d = mp[k] or {}
             t = d.get("type")
@@ -114,6 +106,28 @@ def main():
                     err(f"{path}.params.{k}", f"{v} above max {d['max']}")
             if d.get("enum") and v not in d["enum"]:
                 err(f"{path}.params.{k}", f"{v!r} not in {d['enum']}")
+
+    mans = load_manifests(lib)
+    comps = {}
+    for i, c in enumerate(board["components"]):
+        path = f"components[{i}]({c['id']})"
+        if c["id"] in comps:
+            err(path, f"duplicate id '{c['id']}'")
+        m = mans.get(c["type"])
+        if not m:
+            err(path + ".type", f"no manifest named '{c['type']}' in {lib} (kütüphane eksiği?)")
+            continue
+        comps[c["id"]] = m
+        given = dict(c.get("params") or {})
+        for k in ("blocks", "pins", "images", "plls"):   # the FPGA design may stand beside params
+            if k in c:
+                if k not in (m.get("params") or {}):
+                    err(f"{path}.{k}", f"'{c['type']}' has no '{k}'")
+                elif k in given:
+                    err(f"{path}.{k}", "given twice (beside params and inside it)")
+                else:
+                    given[k] = c[k]
+        check_params(path, m, given)
 
     def resolve(path, text):
         mm = END_RE.match(text)
@@ -140,6 +154,7 @@ def main():
 
     driven = {}
     windows = {}
+    bridged = {}
     for i, c in enumerate(board.get("connections") or []):
         path = f"connections[{i}]"
         fr = c["from"] if isinstance(c["from"], list) else [c["from"]]
@@ -162,6 +177,34 @@ def main():
                 if base < b0 + s0 and b0 < base + size:
                     err(path, f"window 0x{base:08X}+0x{size:X} overlaps {who} at 0x{b0:08X}+0x{s0:X}")
             windows[F[0]["comp"]].append((base, size, t["key"]))
+            continue
+        if "params" in c and c.get("via") != "emif_bridge":
+            err(path, "params: only with via: emif_bridge"); continue
+        if c.get("via") == "emif_bridge":
+            br = mans.get("emif_bridge")
+            if not br:
+                err(path, f"no manifest named 'emif_bridge' in {lib}"); continue
+            if len(F) != 1 or len(T) != 1:
+                err(path, "via emif_bridge: exactly one 'from' and one 'to'"); continue
+            for e, end, d in ((F[0], "from", "initiator"), (T[0], "to", "target")):
+                if not e["port"] or (e["p"].get("iface"), e["p"].get("dir")) != ("bus", d):
+                    err(f"{path}.{end}", f"'{e['key']}' is not a bus {d}")
+            p = c.get("params") or {}
+            check_params(path, br, p)
+            # one chip select per connection (emif16_core: EMIF1 CS2-CS4, EMIF2 CS2)
+            cs_at = {1: {2: 0x100000, 3: 0x300000, 4: 0x380000}, 2: {2: 0x2000}}.get(p.get("emif", 1), {})
+            cs = p.get("cs", 2)
+            if "base" in p:
+                found = [k for k, b in cs_at.items() if b == p["base"]]
+                if not found:
+                    err(f"{path}.params.base", f"{p['base']:#x} is not a chip-select window start (" +
+                        ", ".join(f"CS{k} {b:#x}" for k, b in cs_at.items()) + ")"); continue
+                if "cs" in p and found[0] != cs:
+                    err(f"{path}.params", "base and cs disagree"); continue
+                cs = found[0]
+            who = bridged.setdefault((F[0]["key"], cs), path)
+            if who != path:
+                err(path, f"{F[0]['key']} CS{cs} already goes to an FPGA in {who}")
             continue
         if c.get("via"):
             if len(T) != 1:

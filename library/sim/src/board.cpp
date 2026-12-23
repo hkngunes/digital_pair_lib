@@ -10,6 +10,7 @@
 #include "dt/common/irq_merge.hpp"
 #include "dt/common/net.hpp"
 #include "dt/common/signal.hpp"
+#include "dt/fpga/bridges/emif16/emif16_bridge_sc.hpp"
 
 namespace fs = std::filesystem;
 using namespace sc_core;
@@ -170,10 +171,12 @@ void Board::load_node(const YAML::Node& root) {
 
 void Board::make_component(const YAML::Node& c) {
   if (!c["id"] || !c["type"]) throw SimError("component without id or type");
-  static const std::set<std::string> keys = {"id", "type", "params"};
+  // blocks, pins, images, plls: the design of an FPGA, written beside params (the same keys inside
+  // params mean the same); only for a type whose manifest has them.
+  static const std::set<std::string> keys = {"id", "type", "params"}, design = {"blocks", "pins", "images", "plls"};
   const std::string id = c["id"].as<std::string>(), type = c["type"].as<std::string>();
   for (auto kv : c)
-    if (!keys.count(kv.first.as<std::string>()))
+    if (!keys.count(kv.first.as<std::string>()) && !design.count(kv.first.as<std::string>()))
       throw SimError("components." + id + ": unknown key '" + kv.first.as<std::string>() + "'");
   if (by_id_.count(id)) throw SimError("components: duplicate id '" + id + "'");
   const Manifest* m = lib_.find(type);
@@ -186,6 +189,12 @@ void Board::make_component(const YAML::Node& c) {
   comp->type = type;
   comp->manifest = m;
   YAML::Node given = c["params"] ? YAML::Clone(c["params"]) : YAML::Node(YAML::NodeType::Map);
+  for (const std::string& k : design) {
+    if (!c[k]) continue;
+    if (!m->params.count(k)) throw SimError("components." + id + ": type '" + type + "' has no '" + k + "'");
+    if (given[k]) throw SimError("components." + id + ": '" + k + "' is given twice (beside params and inside it)");
+    given[k] = YAML::Clone(c[k]);
+  }
   for (auto& [k, v] : opt_.overrides)
     if (k.rfind(id + ".", 0) == 0) given[k.substr(id.size() + 1)] = YAML::Load(v);
   Params p("components." + id, m, given);
@@ -244,7 +253,7 @@ static std::string sanitize(const std::string& s) {
 }
 
 void Board::connect(const YAML::Node& c, size_t idx) {
-  static const std::set<std::string> keys = {"from", "to", "at", "size", "pmc", "via", "name"};
+  static const std::set<std::string> keys = {"from", "to", "at", "size", "pmc", "via", "params", "name"};
   for (auto kv : c)
     if (!keys.count(kv.first.as<std::string>()))
       throw SimError(where(idx) + ": unknown key '" + kv.first.as<std::string>() + "'");
@@ -283,10 +292,19 @@ void Board::connect(const YAML::Node& c, size_t idx) {
       report_.push_back(os.str());
       return;
     }
+    if (c["params"] && (!c["via"] || c["via"].as<std::string>() != "emif_bridge"))
+      throw SimError("params: only with via: emif_bridge");
+    // ---- EMIF chip select -> FPGA: { from: mcu.emif1, to: fpga.bridge, via: emif_bridge,
+    //      params: { base: 0x100000 } } (params of the emif_bridge manifest)
+    if (c["via"] && c["via"].as<std::string>() == "emif_bridge") {
+      if (from.size() != 1 || to.size() != 1) throw SimError("via emif_bridge: one 'from' and one 'to'");
+      connect_emif(c, from[0], to[0], w);
+      return;
+    }
     // ---- OR gate: { from: [a, b, ...], to: x, via: irq_or }
     if (c["via"]) {
       const std::string via = c["via"].as<std::string>();
-      if (via != "irq_or" && via != "IrqOr2") throw SimError("via: unknown '" + via + "' (known: irq_or)");
+      if (via != "irq_or" && via != "IrqOr2") throw SimError("via: unknown '" + via + "' (known: irq_or, emif_bridge)");
       if (to.size() != 1) throw SimError("via irq_or: one 'to'");
       auto* g = own_module(new dt::common::IrqMerge(sc_gen_unique_name(("or_" + sanitize(to[0].text)).c_str()),
                                                     static_cast<unsigned>(from.size())));
@@ -322,6 +340,9 @@ void Board::connect(const YAML::Node& c, size_t idx) {
         Component* tc = component(t.comp);
         if (tc && tc->type == "bus_router" && t.port.empty()) {
           auto* r = static_cast<dt::common::BusRouter*>(tc->handle);
+          if (emif_router_.count(fo))
+            throw SimError(from[0].text + " already goes through an emif_bridge; write its bus_router connection first");
+          emif_router_[fo] = r;
           bind_init(fo, r->target, w);
           report_.push_back(from[0].text + " -> bus_router " + t.comp);
           continue;
@@ -419,6 +440,44 @@ void Board::connect(const YAML::Node& c, size_t idx) {
   } catch (const SimError& e) {
     throw SimError(w + ": " + e.what());
   }
+}
+
+// One Emif16Bridge per connection (one chip select each). The initiator sees them through a bus
+// router at the chip selects' own addresses: several bridges can hang on one EMIF, and a
+// bus_router the board file already put on it is used as it is.
+void Board::connect_emif(const YAML::Node& c, const Endpoint& from, const Endpoint& to, const std::string& what) {
+  sc_object* fo = find(from);
+  if (kind_of(fo) != Kind::Init) throw SimError(from.text + " is a " + kind_name(kind_of(fo)) + ", expected a bus initiator (an EMIF)");
+  sc_object* t = find(to);
+  auto* tg = dynamic_cast<TgtB*>(t);
+  if (!tg) throw SimError(to.text + " is a " + kind_name(kind_of(t)) + ", not a bus target");
+  const Manifest* m = lib_.find("emif_bridge");
+  if (!m) throw SimError("no manifest for type 'emif_bridge' in " + opt_.library_dir);
+  const YAML::Node given = c["params"] ? c["params"] : YAML::Node(YAML::NodeType::Map);
+  Params check(what + ".params", m, given);          // names (ranges: config_from_params)
+  std::map<std::string, std::string> p;
+  for (auto kv : given) p[kv.first.as<std::string>()] = kv.second.as<std::string>();
+  namespace e16 = dt::fpga::emif16;
+  double hz = 100e6;
+  e16::Config cfg;
+  try {
+    cfg = e16::config_from_params(p, &hz);
+  } catch (const std::invalid_argument& e) {
+    throw SimError(e.what());
+  }
+  const std::string n = sanitize(from.text) + "_cs" + std::to_string(cfg.cs);
+  auto* br = own_module(new e16::Emif16Bridge(sc_gen_unique_name(n.c_str()), cfg, hz));
+  auto*& r = emif_router_[fo];
+  if (!r) {
+    r = own_module(new dt::common::BusRouter(sc_gen_unique_name((sanitize(from.text) + "_bus").c_str())));
+    bind_init(fo, r->target, what);
+  }
+  r->map(br->cpu_window_base(), br->cpu_window_size(), br->cpu, to.text);
+  bind_init(&br->fpga, *tg, what);
+  std::ostringstream os;
+  os << from.text << " CS" << cfg.cs << " (0x" << std::hex << br->cpu_window_base() << " +0x" << br->cpu_window_size()
+     << ") -> emif_bridge -> " << to.text;
+  report_.push_back(os.str());
 }
 
 void Board::finish_nets() {

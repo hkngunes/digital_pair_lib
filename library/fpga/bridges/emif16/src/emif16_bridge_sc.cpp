@@ -2,6 +2,8 @@
 #define SC_INCLUDE_DYNAMIC_PROCESSES
 #include "dt/fpga/bridges/emif16/emif16_bridge_sc.hpp"
 
+#include "dt/fpga/bridges/emif16/emif_cycle_tlm.hpp"
+
 #include <cstdio>
 #include <string>
 
@@ -96,7 +98,8 @@ Status Emif16Bridge::fpga_cycle(FpgaCycle& c) {
   gp.clear_extension(&attr);
   c.latency_s = lat.to_seconds();
   if (gp.get_response_status() != tlm::TLM_OK_RESPONSE) {
-    if (pub_.enabled(dt::obs::Level::Warn)) {
+    if (!fpga_err_reported_ && pub_.enabled(dt::obs::Level::Warn)) {
+      fpga_err_reported_ = true;
       char buf[24];
       std::snprintf(buf, sizeof buf, "0x%08llX", static_cast<unsigned long long>(c.addr));
       pub_.emit(sc_time_stamp().to_seconds(), "emif_fpga_error",
@@ -105,6 +108,7 @@ Status Emif16Bridge::fpga_cycle(FpgaCycle& c) {
     }
     return Status::FpgaError;
   }
+  fpga_err_reported_ = false;
   if (!c.write) c.data = static_cast<uint16_t>(dt::common::load_le(d, 2));
   return Status::Ok;
 }
@@ -115,13 +119,21 @@ void Emif16Bridge::emit_access(bool write, uint64_t off, unsigned len, const Acc
   std::snprintf(buf, sizeof buf, "0x%08llX", static_cast<unsigned long long>(off));
   if (r.timeout && pub_.enabled(Level::Warn))
     pub_.emit(t, "emif_timeout", {{"offset", buf}, {"cmd", write ? "write" : "read"}}, Level::Warn);
-  if (r.timing_violation && pub_.enabled(Level::Warn))
+  if (core_.config().cs_cr != reported_cr_) {   // reconfigured: report again
+    reported_cr_ = core_.config().cs_cr;
+    violation_reported_ = mismatch_reported_ = false;
+  }
+  if (r.timing_violation && !violation_reported_ && pub_.enabled(Level::Warn)) {
+    violation_reported_ = true;
     pub_.emit(t, "emif_timing_violation",
               {{"offset", buf}, {"cmd", write ? "write" : "read"},
                {"reason", "FPGA needs wait states but ASYNC_CSx_CR.EW = 0"}},
               Level::Warn);
-  if (r.width_mismatch && pub_.enabled(Level::Warn))
+  }
+  if (r.width_mismatch && !mismatch_reported_ && pub_.enabled(Level::Warn)) {
+    mismatch_reported_ = true;
     pub_.emit(t, "emif_config_mismatch", {{"reason", "ASYNC_CSx_CR.ASIZE is not 16 bit"}}, Level::Warn);
+  }
   if (pub_.enabled(Level::Trace))
     pub_.emit(t, "emif_access",
               {{"offset", buf}, {"cmd", write ? "write" : "read"}, {"len", std::to_string(len)},
@@ -133,8 +145,15 @@ void Emif16Bridge::emit_access(bool write, uint64_t off, unsigned len, const Acc
 void Emif16Bridge::b_transport(tlm::tlm_generic_payload& gp, sc_time& delay) {
   if (cs_cr.size() > 0) core_.set_cs_cr(cs_cr->read());
   if (wccr.size() > 0) core_.set_wccr(wccr->read());
+  auto* ctl = gp.get_extension<emif::EmifCycleExtension>();   // the initiator's EMIF controller times the cycle
+  if (ctl) {
+    core_.set_cs_cr(ctl->cs_cr);
+    core_.set_wccr(ctl->wccr);
+    ctl->handled = true;
+    ctl->wait_cycles = 0;
+  }
   if (dt::common::read_or(reset, false)) { gp.set_response_status(tlm::TLM_GENERIC_ERROR_RESPONSE); return; }
-  const double hz = emif_clk_hz();
+  const double hz = ctl ? ctl->emif_clk_hz : emif_clk_hz();
   if (hz <= 0.0) {  // EMIF clock stopped
     gp.set_response_status(tlm::TLM_GENERIC_ERROR_RESPONSE);
     return;
@@ -148,9 +167,10 @@ void Emif16Bridge::b_transport(tlm::tlm_generic_payload& gp, sc_time& delay) {
   const AccessResult r = core_.access(write, gp.get_address(), gp.get_data_ptr(), gp.get_data_length(),
                                       gp.get_byte_enable_ptr(), gp.get_byte_enable_length(), hz,
                                       [this](FpgaCycle& c) { return fpga_cycle(c); });
-  delay += dt::common::cycles_to_time(r.emif_cycles, hz);
+  if (ctl) ctl->wait_cycles = r.wait_cycles;
+  else delay += dt::common::cycles_to_time(r.emif_cycles, hz);
   gp.set_response_status(to_tlm(r.status));
-  if (r.timeout && at_pulse.size() > 0) {
+  if (r.timeout && !ctl && at_pulse.size() > 0) {
     at_pending_ = true;
     at_clear_ev_.notify(delay);  // pulse at the end of the access
   }

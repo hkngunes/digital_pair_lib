@@ -56,6 +56,9 @@ ports:
               doc: "i2c[0..1] = I2C-A/B denetleyicisi (M8). Faz başına bir b_transport (START+adres, yazılan bayt, okunan bayt, STOP; dt/iface/i2c_link.hpp). TMP100.i2c ya da i2c_bus.masters buraya. Bağlı değilse kimse yanıt vermez (NACK, okuma 0xFF). Sahibi CPUSEL7'ye göre CPU1 ya da CPU2" }
   spi:      { iface: bus, dir: initiator, protocol: spi_frame, word_bits: 16, bit_order: msb_first, count: 4,
               doc: "spi[0..3] = SPI-A..D denetleyicisi (M8). Karakter başına bir b_transport (SpiFrameExtension + SpiLinkExtension, SP1-SP4); cs_begin/cs_end modülün SPISTE'sini izler. GPIO ile çip seçimi için spi_cs_demux. Bağlı değilse MISO hep 1. Sahibi CPUSEL6'ya göre" }
+  emif1:    { iface: bus, dir: initiator, protocol: tlm_lt, width: 16,
+              doc: "EMIF1 dış veri yolu: CS2 (kelime 0x100000), CS3 (0x300000), CS4 (0x380000), CS0 (0x80000000). CPU1 ve CPU2 erişir, yazma hakkı EMIF1MSEL'de. TLM bayt adresi = kelime adresi x 2; erişim EmifCycleExtension taşır: süreyi EMIF modeli ASYNC_CSx_CR'den hesaplar, CPU o kadar bekler. Kart dosyasında via: emif_bridge ile FPGA'ya ya da bus_router ile belleğe. Bağlı değilse okuma 0xFFFF" }
+  emif2:    { iface: bus, dir: initiator, protocol: tlm_lt, width: 16, doc: "EMIF2: CS2 (kelime 0x2000), CS0 (0x90000000). Yalnız CPU1" }
   ext_reset: { iface: reset, dir: in,
               doc: "XRSn pini, C3 kutbu: true = düşük tutuluyor (TPS3808.rst, reset düğmesi; birden çok kaynak via irq_or). Tutulurken hiçbir çekirdek çalışmaz, zaman akar; bırakılınca CPU1 boot ROM'dan yeniden başlar, CPU2 ve CM CPU1 açana kadar resette (A-XRS1). Bağlı değilse hiç tutulmaz" }
 
@@ -87,13 +90,15 @@ registers:
     - { name: CLKCFG,        offset: 0x05D200, access: rw, source: C2KW, doc: "PLL (IMULT/REFDIV/ODIV), AUXPLL, CMCLKCTL 0x38" }
     - { name: CMRESCTL,      offset: 0x05DC00, access: rw, source: C2KW, doc: "CM reseti, anahtar 0xA5A5, RESETSTS bit 1" }
     - { name: DCC0..2,       offset: 0x05E700, access: rw, source: C2KW, doc: "SysCtl_setClock'un PLL denetimi" }
+    - { name: EMIF1,         offset: 0x047000, access: rw, source: C2KW, doc: "ASYNC_CSx_CR 0x8/0xA/0xC, ASYNC_WCCR 0x2, INT_RAW 0x20; EMIF2 0x047800. EMIF1CONFIG 0x05F4C0 (MSEL 0x4: CPU1/CPU2), EMIF2CONFIG 0x05F4E0" }
     - { name: MEMCFG,        offset: 0x05F400, access: rw, source: C2KW, doc: "GSxMSEL 0x44, xxINIT RAM başlatma" }
 
 events: [power_on, reset, boot, cpu2_reset, cpu2_boot, cm_reset, cm_boot, cm_stopped, gs_owner, periph_owner,
          periph_owner_denied, gpio_csel_denied, ram_write_denied, ipc_write_denied, boot_mode_not_modelled,
          unmodelled_peripheral, eallow_violation, sci_tx, gpio_out, dcc, cpu_exception, cpu_illegal,
          cpu_unsupported, cpu_bus_error, cpu_stopped, power_on_failed, xrs, i2c, spi, i2c_not_modelled,
-         spi_not_modelled]
+         spi_not_modelled, emif_open_bus, emif_access_violation, emif_timeout, emif_wait_ignored,
+         emif_access]
 
 test_hooks:
   - "device().power_on(&report) / run_for(ps) / run_until(pred, ps)   # SystemC'siz cihaz (F28388d)"
@@ -105,8 +110,8 @@ verification:
   sources: "C2000Ware (github.com/TexasInstruments/c2000ware-core-sdk) f2838x: hw_memmap.h, hw_ipc.h, ipc.c, hw_sysctl.h, sysctl.h/.c, hw_gpio.h, gpio.h/.c, hw_memcfg.h, hw_ints.h, device.c/.h, 2838x_FLASH_lnk_cpu1.cmd/_cpu2.cmd/_cm.cmd; driverlib_cm hw_ipc.h, hw_ints.h, hw_uart.h"
   verified: "Register ofsetleri/bitleri, kesme hatları ve boot el sıkışmaları C2000Ware ile; TI'nin derlenmiş SysCtl_setClock, SysCtl_setAuxClock, IPC_sendCommand, IPC_readCommand kodu ve driverlib_cm ipc.c/uart.c/interrupt.c testte değiştirilmeden çalışır. Testler: device 355 kontrol + SystemC testi, M6 30 + SystemC 15 (motor + enkoder), c2000_common kontrol birimleri 72 + TI driverlib epwm/adc/eqep/cmpss/xbar 41, c2000_common I2C/SPI 125 + TI driverlib i2c/spi 35, kart testi i2c_spi 12 (TMP100 + MT25QL256), cpu1 306, c28x_dual 373, cpu1_cm 352, cm 116"
   not_verified: "TRM (SPRUII0) okunamadı: CPUSELx/GPxCSEL'de sahibi olmayanın erişimi, boot ROM ayrıntıları, IPC reset davranışı ve diğer varsayımlar (DOGRULAMA_NOTLARI.md)"
-  not_modelled: "CPU2-CM IPC, CLA, DMA, HRPWM ve kontrol birimlerinin README'de sayılan parçaları, eCAP, SDFM, DAC, CAN, MCAN, Ethernet, EtherCAT, USB, EMIF (bağlanmaz); öteki CPUSELx birimleri ve PCLKCR saat kapıları; Flash API (F021), DCSM"
-  tests: "tests/test_device.cpp (355), tests/test_sc.cpp, tests/test_m6.cpp (30), tests/test_sc_m6.cpp (15); I2C/SPI: ../../c2000_common/tests/test_i2c_spi.cpp, test_i2c_spi_driverlib.cpp; kart: library/sim/tests/test_board_f28388d.cpp (i2c_spi senaryosu, tests/fw_m8.py)"
+  not_modelled: "CPU2-CM IPC, CLA, DMA, HRPWM ve kontrol birimlerinin README'de sayılan parçaları, eCAP, SDFM, DAC, CAN, MCAN, Ethernet, EtherCAT, USB; EMIF pinlerinin GPIO mux denetimi ve EMIF'e DMA/CLA erişimi; XINT; öteki CPUSELx birimleri ve PCLKCR saat kapıları; Flash API (F021), DCSM"
+  tests: "tests/test_device.cpp (355), tests/test_sc.cpp, tests/test_m6.cpp (30), tests/test_sc_m6.cpp (15); I2C/SPI: ../../c2000_common/tests/test_i2c_spi.cpp, test_i2c_spi_driverlib.cpp; kart: library/sim/tests/test_board_f28388d.cpp (i2c_spi senaryosu, tests/fw_m8.py; emif_bus senaryosu, tests/fw_emif.py: CPU1 ve CPU2 EMIF1 üzerinden Cyclone V'e); SystemC'siz EMIF: tests/test_emif_bus.cpp (60)"
 
 example: |
   - id: mcu
@@ -114,4 +119,5 @@ example: |
     params: { flash_dir: flash, xtal_hz: 25000000 }
   # bağlantılar: mcu.sci_tx[0] -> usb_uart.rx_frame, usb_uart.tx_frame -> mcu.sci_rx[0],
   #              mcu.i2c[0] -> tsens.i2c (TMP100), mcu.spi[0] -> spimux.spi_in,
-  #              mcu.uart0_tx -> term_cm.rx_frame
+  #              mcu.uart0_tx -> term_cm.rx_frame,
+  #              { from: mcu.emif1, to: fpga.bridge, via: emif_bridge, params: { base: 0x100000 } }

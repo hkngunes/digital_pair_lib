@@ -36,6 +36,11 @@ add_executable(test_f28388d_m6 tests/test_m6.cpp)
 target_link_libraries(test_f28388d_m6 dt_f28388d_device)
 add_test(NAME f28388d_m6 COMMAND test_f28388d_m6 WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/tests)
 
+# EMIF1 data bus: both C28x cores against a register file on CS2
+add_executable(test_f28388d_emif_bus tests/test_emif_bus.cpp)
+target_link_libraries(test_f28388d_emif_bus dt_f28388d_device)
+add_test(NAME f28388d_emif_bus COMMAND test_f28388d_emif_bus)
+
 if(SYSTEMC_LIBRARY AND SYSTEMC_INCLUDE_DIR AND TARGET dt_common)
   add_library(dt_f28388d_sc src/f28388d_sc.cpp)
   # SerialFrame (character-level UART/SCI protocol): the TM4C UART model's header, as F28379D
@@ -43,6 +48,8 @@ if(SYSTEMC_LIBRARY AND SYSTEMC_INCLUDE_DIR AND TARGET dt_common)
   # i2c_link and spi_link (M8): the TM4C I2C / SSI models' headers (link conventions, header only)
   target_include_directories(dt_f28388d_sc PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../../tm4c123/i2c/include
                              ${CMAKE_CURRENT_LIST_DIR}/../../tm4c123/ssi/include)
+  # emif_cycle_tlm.hpp: what an EMIF cycle carries to the board (header only)
+  target_include_directories(dt_f28388d_sc PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../../../fpga/bridges/emif16/include)
   target_link_libraries(dt_f28388d_sc PUBLIC dt_f28388d_device dt_common)
   add_executable(test_f28388d_sc tests/test_sc.cpp)
   target_link_libraries(test_f28388d_sc dt_f28388d_sc)

@@ -21,11 +21,15 @@ her K-xx satırı kart dosyasında `VARSAYILAN` ya da `CIKARIM` olarak işaretli
 | K-10 | Reset düğmesi | TPS3808 MR'ye | controlCARD'da reset XRSn'e gider; denetleyicili kartlarda genelde MR'ye |
 | K-11 | TLV3011 | REF IN-'ye, IN+ 3.3 V rayın yarısı; çıkış GPIO41 (güç düşüş uyarısı) | Görevi ve bağlantısı bilinmiyor |
 | K-12 | TMP100 | Adres 0x48 (ADD0/ADD1 GND); CPU1'in I2C-A'sına doğrudan bağlı (M8: `mcu.i2c[0] -> temp.i2c`), hatta başka parça yok | Şema yok. controlCARD varsayımı: kart üstü I2C çevre birimleri SDAA/SCLA'da (I2C-A); TMP100 ADD0/ADD1 GND'de. Pin mux modelde denetlenmiyor (I2C/SPI çerçeve seviyesi). Soru 7 açık |
-| K-13 | Cyclone V E | AS x4, MSEL 0x12, MT25QL256 AS flash'ı; flash boş, auto_restart kapalı | FPGA bitstream'i yok; EMIF bağlanmaz (plan) |
+| K-13 | Cyclone V E | AS x4, MSEL 0x12, MT25QL256 AS flash'ı; auto_restart kapalı | Şema yok; flash içeriği için K-21 |
 | K-14 | XO32025 | 25 MHz, FPGA saati | Frekans parça numarasında yok |
 | K-15 | LED'ler | LED1 GPIO31, LED2 GPIO34, düşükte yanar | controlCARD |
 | K-16 | Glue logic | SN74AC08, SN74LVC2T45, 74LCX244, FXL4T245 kartta, bağlantısız | Hangi sinyallerin geçtiği bilinmiyor |
 | K-17 | SCI-A | USB sanal COM portuna (XDS100 FTDI), GPIO28/29 | controlCARD; kartta USB-seri çevirici varsa hangi SCI'a bağlı bilinmiyor |
+| K-18 | DSP-FPGA veri yolu | EMIF1, CS2 (C28x kelime adresi 0x100000), 16 bit asenkron | Hakan EMIF1 dedi (2026-12-23); chip select ve genişlik söylenmedi. CS2 en büyük pencere, 16 bit köprünün desteklediği genişlik |
+| K-19 | FPGA register haritası | Bayt 0x0000: `ip_regbank` (ID 0xC5A7, SCRATCH0-7), bayt 0x1000: 4 KB RAM | FPGA tasarımı elimizde yok; veri yolu bu örnek bloklarla deneniyor |
+| K-20 | Adres hattı ve bekleme | DSP kelime adresi başına bir 16 bit FPGA register'ı (`addr_shift: 1`); FPGA EM1WAIT kullanmıyor (`fpga_wait_cycles: 0`) | 16 bit EMIF'in olağan bağlantısı (EM1BA1 en düşük adres biti); şema yok |
+| K-21 | FPGA bitstream'i | `f28388d_kart/fpga/model_tasarim.bin`: modelin kendi biçimi, imaj 0 | Gerçek bitstream yok, olsa da kapı seviyesinde çalıştırılmaz: davranışı `blocks` anlatır, dosya yalnız açılışı (0.56 s) tetikler |
 
 ## Modelde olmayanlar (kart dosyasında yorum olarak duruyor)
 
@@ -34,6 +38,8 @@ her K-xx satırı kart dosyasında `VARSAYILAN` ya da `CIKARIM` olarak işaretli
   I2C/SPI çerçeve seviyesinde: GPIO pin mux'u bu birimler için denetlenmiyor.
 - C28x için işlemci penceresi aracı (register paneli, bacak tablosu) ve adım/kesme noktası debug yok;
   izleme ekranında üç çekirdeğin ana registerları ve çekirdek başına durdur/sürdür var.
+- EMIF1: DSP'nin EMIF pinlerinin GPIO mux'u denetlenmiyor, DMA/CLA ile EMIF erişimi yok, FPGA'dan
+  DSP'ye kesme (XINT) yok. Köprü 16 bit; kart 32 bit kullanıyorsa köprüye ek gerekir.
 - RS-485 hatlarının karşı düğümü kartta yok; test, hatta ikinci bir düğüm ekleyerek dinliyor.
 
 ## İç LLM için: GUNCELLE işaretleri
@@ -55,3 +61,6 @@ etiketi `KESIN | <kaynak>` yap, işareti sil, buradaki K-xx satırını güncell
 8. XO32025 frekansı ve neyi besliyor (FPGA saati mi)? (K-14)
 9. Glue logic parçalarından hangi sinyaller geçiyor (ör. JTAG tamponu, seviye çevirme hatları)? (K-16)
 10. CM UART0 karttan dışarı çıkıyor mu? (K-05)
+11. FPGA EMIF1'in hangi chip select'inde (CS2/CS3/CS4), veri yolu 16 mı 32 bit, EM1BA1/EM1A0 FPGA'nın hangi adres bitine gidiyor, EM1WAIT bağlı mı? (K-18, K-20)
+12. FPGA'nın register haritası (adres, ad, okuma/yazma, sıfır değeri) ve DSP'ye giden kesme hattı var mı, hangi GPIO? (K-19)
+13. FPGA yapılandırma flash'ında tek tasarım mı var, açılış süresi (AS genişliği ve saati) ne? (K-21)

@@ -39,6 +39,8 @@ class ExtDevice {
   // `wait` = EMxWAIT cycles the device holds the access (honoured with CR.EW).
   virtual bool read(uint32_t off, uint8_t* d, unsigned n, unsigned& wait) = 0;
   virtual bool write(uint32_t off, const uint8_t* d, unsigned n, unsigned& wait) = 0;
+  // Debugger view: no time, no side effects. false = nothing to show (open bus).
+  virtual bool debug(uint32_t /*off*/, uint8_t* /*d*/, unsigned /*n*/, bool /*write*/) { return false; }
 };
 
 class SramDevice : public ExtDevice {
@@ -52,6 +54,13 @@ class SramDevice : public ExtDevice {
   bool write(uint32_t off, const uint8_t* d, unsigned n, unsigned& wait) override {
     for (unsigned k = 0; k < n; ++k) mem_[(off + k) % mem_.size()] = d[k];
     wait = wait_;
+    return true;
+  }
+  bool debug(uint32_t off, uint8_t* d, unsigned n, bool write) override {
+    for (unsigned k = 0; k < n; ++k) {
+      uint8_t& m = mem_[(off + k) % mem_.size()];
+      if (write) m = d[k]; else d[k] = m;
+    }
     return true;
   }
   std::vector<uint8_t>& mem() { return mem_; }
@@ -85,7 +94,11 @@ class Emif : public dt::soc::c2000::Peripheral {
   // DeviceBase ExtMem: true = access completed (also when nothing answered: open bus 0xFFFF).
   bool cpu_access(uint32_t waddr, uint16_t& v, bool write, Master m = Master::Cpu1, bool fetch = false,
                   Ps* cost_ps = nullptr);
+  // Debugger access (no protection, no time, no side effects): reads 0xFFFF when nothing answers.
+  bool debug_access(uint32_t waddr, uint16_t& v, bool write);
   bool in_window(uint32_t waddr) const;
+  // C28x word address of the first window of a chip select (0 = none).
+  uint32_t cs_base(unsigned cs) const;
   const std::vector<Window>& windows() const { return windows_; }
 
   // ---- EMIF16 bridge / board wiring ------------------------------------------------------
@@ -94,6 +107,10 @@ class Emif : public dt::soc::c2000::Peripheral {
   std::function<void(unsigned cs, uint32_t cs_cr, uint32_t wccr)> on_async_config;  // CS_CR / WCCR changed
   void async_timeout_pulse() { raise(INT_AT); }  // bridge `at_pulse` -> INT_RAW.AT
   void wait_rise() { raise(1u << INT_WR_S); }    // rising edge on EMxWAIT -> INT_RAW.WR
+  // Where the events go. Unset: publisher() (dt::obs::Hub, source emif1/emif2). Set: the chip
+  // model reports them with its own source and clock; `trace` then enables emif_access.
+  std::function<void(const std::string& type, std::map<std::string, std::string> d, dt::obs::Level l)> on_event;
+  std::function<bool()> trace;
   std::function<void(bool)> on_irq;              // INT_MSK != 0 (no PIE line in C2000Ware, EM-6)
   void set_emif_clk_hz(double hz) { clk_hz_ = hz; }
   double emif_clk_hz() const { return clk_hz_; }
@@ -101,6 +118,9 @@ class Emif : public dt::soc::c2000::Peripheral {
   // ---- master select / protection (set by EmifConfig) ---------------------------------
   void set_msel(uint32_t m) { msel_ = m & 3; }
   void set_accprot(uint32_t p) { accprot_ = p & 7; }
+  // May this CPU (or its DMA) write EMIF registers and chip-select windows? EMIF1: CPU1 unless
+  // CPU2 grabbed it (EMIF1MSEL); EMIF2: CPU1 [EM-4, EM-8].
+  bool owns(Master m) const;
   uint32_t msel() const { return msel_; }
   uint32_t accprot() const { return accprot_; }
   uint64_t violations() const { return violations_; }
@@ -156,6 +176,40 @@ class EmifConfig : public dt::soc::c2000::Peripheral {
   uint32_t lock_ = 0, commit_ = 0, msel_lo_ = 0;
   bool msel_lo_valid_ = false;
   Master writer_ = Master::Cpu1;
+};
+
+// ---- one CPU's bus frames of an EMIF that both C28x CPUs see (EMIF1) ------------------------
+// Registers: every CPU reads them; writes reach the EMIF only from the CPU that holds it [EM-8].
+class EmifRegsPort : public dt::soc::c2000::Peripheral {
+ public:
+  EmifRegsPort(Emif& e, Master m) : e_(e), m_(m) {}
+  const char* kind() const override { return e_.kind(); }
+  uint16_t read(uint32_t off, const dt::soc::c2000::BusCtx& c) override { return e_.read(off, c); }
+  void write(uint32_t off, uint16_t v, const dt::soc::c2000::BusCtx& c) override {
+    if (c.debug || e_.owns(m_)) e_.write(off, v, c);
+    else if (on_denied) on_denied();
+  }
+  std::function<void()> on_denied;
+ private:
+  Emif& e_;
+  Master m_;
+};
+
+// EMIFxCONFIG: EMIF1MSEL depends on which CPU writes it [EM-4].
+class EmifConfigPort : public dt::soc::c2000::Peripheral {
+ public:
+  EmifConfigPort(EmifConfig& c, Master m) : c_(c), m_(m) {}
+  const char* kind() const override { return c_.kind(); }
+  uint16_t read(uint32_t off, const dt::soc::c2000::BusCtx& c) override { return c_.read(off, c); }
+  void write(uint32_t off, uint16_t v, const dt::soc::c2000::BusCtx& c) override {
+    c_.set_writer(m_);
+    c_.on_protected_write = on_protected_write;
+    c_.write(off, v, c);
+  }
+  std::function<void(const std::string& reg)> on_protected_write;
+ private:
+  EmifConfig& c_;
+  Master m_;
 };
 
 }  // namespace dt::soc::f28388d::emif

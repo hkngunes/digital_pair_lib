@@ -157,6 +157,7 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   };
   set_vector_pie(&pie_);
   make_i2c_spi();   // M8
+  make_emif();
 
   build_map();
   init_rom_otp();
@@ -233,6 +234,27 @@ void Cpu1::make_i2c_spi() {
   }
 }
 
+// EMIF1 / EMIF2: events with this CPU's source and clock, denied accesses, and the shared view
+// of EMIF1 for CPU2. The windows are mapped in build_map().
+void Cpu1::make_emif() {
+  for (unsigned i = 0; i < 2; ++i) {
+    emif::Emif& e = i ? emif2_ : emif1_;
+    const std::string unit = e.kind();
+    e.on_event = [this, unit](const std::string& type, std::map<std::string, std::string> d, dt::obs::Level l) {
+      d["unit"] = unit;
+      d["level"] = dt::obs::level_name(l);
+      emit(type, std::move(d));
+    };
+    emif_regs_[i].on_denied = [this, unit] {
+      if (report_once("owner_denied:" + unit))
+        emit("periph_owner_denied", {{"peripheral", unit}, {"owner", "cpu2"}, {"access", "write"}});
+    };
+    emif_config_[i].on_protected_write = [this](const std::string& r) { protected_write(r); };
+  }
+  sh_->emif1 = &emif1_;
+  sh_->emif1_config = &emif1_cfg_;
+}
+
 Cpu1::~Cpu1() {
   // the shared part may outlive this CPU1: it no longer reaches CPU1's SCI, GPIO and PIE
   for (auto& p : sh_->sci) p = nullptr;
@@ -241,6 +263,8 @@ Cpu1::~Cpu1() {
   sh_->gpio = nullptr;
   sh_->pie_raise[0] = nullptr;
   sh_->control = nullptr;
+  sh_->emif1 = nullptr;
+  sh_->emif1_config = nullptr;
 }
 
 void Cpu1::build_map() {
@@ -291,8 +315,8 @@ void Cpu1::build_map() {
   add_frame(0x7F00, 0x30, &gpio_data_, false);
   add_frame(0x7F80, 0x0C, &gpio_data_read_, false);
   stor(0x40000, 0x1000, "usb");
-  stor(0x47000, 0x800, "emif1_regs");   // registers keep what is written (no EMIF device)
-  stor(0x47800, 0x800, "emif2_regs");
+  add_frame(emif::kEmif1Base, emif::kFrameWords, &emif_regs_[0]);
+  add_frame(emif::kEmif2Base, emif::kFrameWords, &emif_regs_[1]);
   stor(0x48000, 0x2000, "cana");        // incl. message RAM 0x49000
   stor(0x4A000, 0x2000, "canb");
   stor(0x57E00, 0x200, "ethercat_ss");
@@ -317,16 +341,25 @@ void Cpu1::build_map() {
   for (unsigned i = 0; i < 3; ++i) add_frame(map::kDcc0 + map::kDccStride * i, map::kDccStride, dcc_[i].get());
   stor(0x5E800, 0x300, "erad");
   stor(0x5F000, 0x100, "dcsm");
-  memcfg_ = stor(0x5F400, 0x200, "memcfg");   // incl. EMIFxCONFIG, ACCESSPROTECTION, MEMORYERROR, ROM regs
+  memcfg_ = stor(0x5F400, 0xC0, "memcfg");
   memcfg_->always_on = true;
+  add_frame(emif::kEmif1ConfigBase, emif::kConfigWords, &emif_config_[0]);
+  add_frame(emif::kEmif2ConfigBase, emif::kConfigWords, &emif_config_[1]);
+  stor(0x5F500, 0x100, "memcfg_prot")->always_on = true;   // ACCESSPROTECTION, MEMORYERROR, ROM regs
   StorageFrame* fl = stor(0x5F800, 0x300, "flash0ctrl");
   fl->set_reset(0x22, 0x8001);   // FBPRDY: PUMPRDY | BANKRDY [A-FL1]
   stor(0x5FB00, 0x40, "flash0ecc");
-  // EMIF windows: nothing connected (plan decision) -> open bus, "emif_unconnected" once
-  add_ext_window(map::kEmif1Cs2, map::kEmif1Cs4End, &emif_none_, "emif1");
-  add_ext_window(map::kEmif1Cs0, map::kEmif1Cs0End, &emif_none_, "emif1");
-  add_ext_window(map::kEmif2Cs2, map::kEmif2Cs2End, &emif_none_, "emif2");
-  add_ext_window(map::kEmif2Cs0, map::kEmif2Cs0End, &emif_none_, "emif2");
+  // EMIF chip-select windows: through the EMIF controller model to the device on the chip select
+  auto emif_bus = [](emif::Emif& e) -> ExtBus {
+    return [&e](uint32_t a, uint16_t& v, const ExtAccess& x, uint64_t& stall_ps) {
+      if (x.debug) return e.debug_access(a, v, x.write);
+      return e.cpu_access(a, v, x.write, emif::Master::Cpu1, x.fetch, &stall_ps);
+    };
+  };
+  add_ext_bus(map::kEmif1Cs2, map::kEmif1Cs4End, emif_bus(emif1_), "emif1");
+  add_ext_bus(map::kEmif1Cs0, map::kEmif1Cs0End, emif_bus(emif1_), "emif1");
+  add_ext_bus(map::kEmif2Cs2, map::kEmif2Cs2End, emif_bus(emif2_), "emif2");
+  add_ext_bus(map::kEmif2Cs0, map::kEmif2Cs0End, emif_bus(emif2_), "emif2");
 }
 
 void Cpu1::init_rom_otp() {
@@ -494,6 +527,10 @@ void Cpu1::reset_hw() {
   gpio_.set_input(72, cfg_.gpio72);
   gpio_.set_input(84, cfg_.gpio84);
   control_->reset();   // M6: ePWM, ADC, eQEP, CMPSS, X-BARs
+  emif1_.reset();
+  emif2_.reset();
+  emif1_cfg_.reset();
+  emif2_cfg_.reset();
   // Device reset: IPC registers, GS owner selection, CPU2 back into reset [A-R1]
   sh_->reset();
   ipc_view_->reset();
@@ -535,6 +572,9 @@ void Cpu1::update_clocks() {
   // EPWMCLK = SYSCLK / (CLKCFG PERCLKDIVSEL.EPWMCLKDIV: 0 /1, 1 /2); TBCLKSYNC = PCLKCR0 bit 18 [A-CU1]
   const double epwmclk = (clk_.get(0x26) & 3) ? s.sysclk_hz / 2 : s.sysclk_hz;
   control_->set_clocks(s.sysclk_hz, epwmclk, cpusys_.get(0x23) & 0x4);
+  // EMxCLK = SYSCLK / (PERCLKDIVSEL.EMIF1CLKDIV bit 4, EMIF2CLKDIV bit 6: 0 /1, 1 /2) [A-E2]
+  emif1_.set_emif_clk_hz((clk_.get(0x26) & 0x10) ? s.sysclk_hz / 2 : s.sysclk_hz);
+  emif2_.set_emif_clk_hz((clk_.get(0x26) & 0x40) ? s.sysclk_hz / 2 : s.sysclk_hz);
   wd_.set_intosc1_hz(s.intosc1_hz);
   if (ipc_view_) ipc_view_->set_clock_hz(s.sysclk_hz);
   if (on_sysclk) on_sysclk(s.sysclk_hz);

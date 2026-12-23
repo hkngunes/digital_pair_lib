@@ -105,7 +105,18 @@ StorageFrame* DeviceBase::add_storage(uint32_t base, uint32_t size, const char* 
 }
 
 void DeviceBase::add_ext_window(uint32_t lo, uint32_t hi, ExtMem* hook, const char* name) {
-  ext_.push_back(ExtWindow{lo, hi, hook, name});
+  ext_.push_back(ExtWindow{lo, hi, hook, name, nullptr});
+}
+
+void DeviceBase::add_ext_bus(uint32_t lo, uint32_t hi, ExtBus bus, const char* name) {
+  ext_.push_back(ExtWindow{lo, hi, nullptr, name, std::move(bus)});
+}
+
+bool DeviceBase::ext_bus_access(ExtWindow& w, uint32_t a, uint16_t& v, const ExtAccess& x) {
+  uint64_t t = 0;
+  const bool ok = w.bus(a, v, x, t);
+  if (!x.debug) stall_ += t;
+  return ok;
 }
 
 DeviceBase::Frame* DeviceBase::find_frame(uint32_t a) {
@@ -169,6 +180,7 @@ bool DeviceBase::read16(uint32_t a, uint16_t& v, Access acc) {
   if (Frame* f = find_frame(a)) return periph_read(*f, a, v, debug, acc.eallow);
   for (auto& w : ext_) {
     if (a < w.lo || a >= w.hi) continue;
+    if (w.bus) return ext_bus_access(w, a, v, ExtAccess{false, acc.kind == AccessKind::Fetch, debug});
     ExtMem& h = *w.hook;
     if (debug && !h) { v = 0xFFFF; return true; }
     if (h) return h(a, v, false);
@@ -203,6 +215,7 @@ bool DeviceBase::write16(uint32_t a, uint16_t v, Access acc) {
   if (Frame* f = find_frame(a)) return periph_write(*f, a, v, acc.eallow);
   for (auto& w : ext_) {
     if (a < w.lo || a >= w.hi) continue;
+    if (w.bus) return ext_bus_access(w, a, v, ExtAccess{true, false, false});
     if (*w.hook) return (*w.hook)(a, v, true);
     if (reported_.insert(w.name).second) emit("emif_unconnected", {{"emif", w.name}, {"address", hex32(a)}});
     return true;
@@ -249,7 +262,10 @@ void DeviceBase::poke(uint32_t a, uint16_t v) {
   if (Frame* f = find_frame(a)) {
     BusCtx c{true, true};
     f->p->write(a - f->base, v, c);
+    return;
   }
+  for (auto& w : ext_)
+    if (w.bus && a >= w.lo && a < w.hi) { ext_bus_access(w, a, v, ExtAccess{true, false, true}); return; }
 }
 
 // ---------------------------------------------------------------- flash
@@ -425,6 +441,7 @@ bool DeviceBase::power_on(std::string* err) {
 // ---------------------------------------------------------------- reset / boot ROM
 void DeviceBase::reset(const std::string& cause) {
   sync();
+  stall_ = 0;
   reset_hw();
   for (auto& s : storage_) { s->reset(); s->reported = false; }
   pending_reset_ = false;
@@ -506,7 +523,8 @@ uint64_t DeviceBase::run_for(uint64_t ps) {
     frac += cyc * cycle_ps_;
     const uint64_t adv = uint64_t(frac);
     frac -= double(adv);
-    now_ += adv;
+    now_ += adv + stall_;   // the CPU waited for its external bus cycles
+    stall_ = 0;
   }
   sync();
   schedule();

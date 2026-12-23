@@ -70,6 +70,7 @@ struct AccessResult {
   Status status = Status::Ok;
   uint32_t bus_cycles = 0;       // 16-bit cycles issued
   uint64_t emif_cycles = 0;      // EMxCLK cycles taken in total (incl. turnaround/wait)
+  uint64_t wait_cycles = 0;      // EMxWAIT cycles the FPGA asked for (before EW and the timeout)
   bool timeout = false;          // extended wait exceeded MAX_EXT_WAIT (AT)
   bool timing_violation = false; // FPGA needed wait states but EW = 0
   bool fpga_error = false;       // FPGA side answered with an error

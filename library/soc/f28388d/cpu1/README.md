@@ -35,7 +35,7 @@ build/f28388d_cpu1/f28388d_cpu1_run kart/flash/cpu1 -t 2 --events    # olaylar (
 | Pompa semaforu | 0x5CE24 (F28379D'de 0x50024) |
 | GPIO | GPxDAT_R okuma registerları (0x7F80) eklendi |
 | Yeni birimler | MCAN, EtherCAT, CMCONF (CMRESCTL dışı), ERAD, FSI, PMBus, BGCRC: yazılanı saklar, ilk erişimde olay verir |
-| EMIF | Registerlar yalnız yazılanı saklar; EMIF pencerelerine bir şey bağlı değil (planın kararı) |
+| EMIF | EMIF1 ve EMIF2 denetleyicileri (`../emif`): registerlar, EMIFxCONFIG, CS pencereleri; erişim süresi kadar CPU bekler. Aygıt `emif(n).attach(cs, dev)` ile takılır; EMIF1 CPU2 ile ortak |
 
 Ortak olanlar (`library/soc/c2000_common`): C28x veri yolu, flash klasörü ve kalıcı flash, boot ROM
 çatısı, zaman döngüsü, PIE, CPU zamanlayıcıları, SCI-A..D, watchdog, GPIO, yükleyici. Kesme

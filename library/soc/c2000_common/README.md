@@ -8,7 +8,7 @@ CPU1 modeli (`soc/f28388d/cpu1`) bunların üstüne yalnız kendine özgü olan�
 
 | Dosya | İçerik |
 |---|---|
-| `dt/soc/c2000/device_base.hpp` | `DeviceBase`: C28x çekirdeği, CPU veri yolu, çerçeve (frame) tablosu, cihaz başına bellek tablosu (RAM/ROM/OTP blokları, tek flash bankası), flash klasörü (en yeni firmware dosyası), kalıcı flash (`<flash_dir>/.dt_state/`), boot ROM çatısı (mod -> giriş noktası, nesne modu), zaman döngüsü (çevre birimleri CPU zamanına getirilir, IDLE atlanır, bekleyen reset), EMIF gibi dış pencereler. `CommonConfig`, `DeviceInfo`, `FlashSector` |
+| `dt/soc/c2000/device_base.hpp` | `DeviceBase`: C28x çekirdeği, CPU veri yolu, çerçeve (frame) tablosu, cihaz başına bellek tablosu (RAM/ROM/OTP blokları, tek flash bankası), flash klasörü (en yeni firmware dosyası), kalıcı flash (`<flash_dir>/.dt_state/`), boot ROM çatısı (mod -> giriş noktası, nesne modu), zaman döngüsü (çevre birimleri CPU zamanına getirilir, IDLE atlanır, bekleyen reset), EMIF gibi dış pencereler (`add_ext_bus`: erişim süresi kadar CPU bekler). `CommonConfig`, `DeviceInfo`, `FlashSector` |
 | `dt/soc/c2000/periph.hpp` | `Peripheral`, `BusCtx`, `RegBank16` (EALLOW korumalı register bankası), `StorageFrame` (modellenmemiş birim: yazılanı saklar, ilk erişimde olay), `IrqId` |
 | `dt/soc/c2000/peripherals.hpp` | `Pie` (12x16 kesme, vektör tablosu, `PieVectorFrame`), `CpuTimer`, `Sci` (FIFO, kesmeler, baud zamanlaması), `Watchdog` |
 | `dt/soc/c2000/gpio.hpp` | `Gpio` (pin sayısı parametre; F2837xD ve F2838x: 169 pin, A..F portları), `GpioCtrlFrame`, `GpioDataFrame`, `GpioDataReadFrame` (F2838x'in GPxDAT_R okuma registerları, 0x7F80) |

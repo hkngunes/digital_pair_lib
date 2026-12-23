@@ -114,6 +114,11 @@ class DeviceBase : public dt::cpu::c28x::MemoryPort {
 
   // External memory hook (word address). Return false = no device responds (bus error).
   using ExtMem = std::function<bool(uint32_t waddr, uint16_t& v, bool write)>;
+  // External bus with the kind of the access and its time (an EMIF controller model). `stall_ps`:
+  // how long the CPU waits for the bus cycle (added to the device time after the instruction).
+  // A debug access must have no side effects. Return false = bus error.
+  struct ExtAccess { bool write = false, fetch = false, debug = false; };
+  using ExtBus = std::function<bool(uint32_t waddr, uint16_t& v, const ExtAccess& a, uint64_t& stall_ps)>;
   void set_event_sink(dt::obs::EventSink s);
 
   // MemoryPort (CPU side)
@@ -153,6 +158,10 @@ class DeviceBase : public dt::cpu::c28x::MemoryPort {
   void add_frame(uint32_t base, uint32_t size, Peripheral* p, bool notify = true);
   StorageFrame* add_storage(uint32_t base, uint32_t size, const char* name);
   void add_ext_window(uint32_t lo, uint32_t hi, ExtMem* hook, const char* name);
+  void add_ext_bus(uint32_t lo, uint32_t hi, ExtBus bus, const char* name);
+  // Device time at which an external bus cycle of the running instruction starts (earlier
+  // cycles of the same instruction included).
+  uint64_t bus_now_ps() const { return now_ + stall_; }
   void add_timed(Peripheral* p) { timed_.push_back(p); }
   void set_vector_pie(Pie* p) { vector_pie_ = p; }   // ENPIE: CPU vectors come from this PIE
 
@@ -183,7 +192,8 @@ class DeviceBase : public dt::cpu::c28x::MemoryPort {
   double cycle_ps_ = 100000.0;      // CPU clock period (SYSCLK), set by the device
 
  private:
-  struct ExtWindow { uint32_t lo, hi; ExtMem* hook; const char* name; };
+  struct ExtWindow { uint32_t lo, hi; ExtMem* hook; const char* name; ExtBus bus; };
+  bool ext_bus_access(ExtWindow& w, uint32_t a, uint16_t& v, const ExtAccess& x);
   Frame* find_frame(uint32_t a);
   bool in_flash(uint32_t a) const { return a >= info_.flash_base && a < info_.flash_base + info_.flash_size; }
   bool periph_read(Frame& f, uint32_t a, uint16_t& v, bool debug, bool eallow);
@@ -205,6 +215,7 @@ class DeviceBase : public dt::cpu::c28x::MemoryPort {
   Pie* vector_pie_ = nullptr;
   // time
   uint64_t now_ = 0, periph_now_ = 0, next_evt_ = 0;
+  uint64_t stall_ = 0;   // external bus time of the instruction being executed
   bool pending_reset_ = false;
   std::string pending_reset_cause_;
   // image / flash folder

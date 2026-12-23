@@ -1,5 +1,6 @@
 # Hakan'ın F28388D kartı - dijital ikiz kart dosyası (plan adımı M7)
-# Durum: TASLAK, çalışır. M8 (2026-12-21): TMP100 I2C-A'ya bağlandı (K-12). Taban TI TMDSCNCD28388D controlCARD (Hakan: "TI controlCARD'a benzer,
+# Durum: TASLAK, çalışır. M8 (2026-12-21): TMP100 I2C-A'ya bağlandı (K-12). 2026-12-23: FPGA, EMIF1 ile
+# işlemciye bağlandı (Hakan'ın isteği; K-18..K-21). Taban TI TMDSCNCD28388D controlCARD (Hakan: "TI controlCARD'a benzer,
 # kristal 25 MHz"); parçalar Hakan'ın parça listesinden (16 madde, 2026-12-21). Şema elimizde yok:
 # parçalar arası bağlantılar ve MCU pinleri VARSAYILAN; hepsi boards/f28388d_kart.kesif.md içinde
 # (K-xx) ve oradaki soru listesi cevaplanınca düzeltilecek. Yazan: M7 iş parçacığı, 2026-12-21.
@@ -16,10 +17,11 @@
 
 board:
   name: f28388d_kart
-  description: Hakan'ın kartı (TI controlCARD temelli), TMS320F28388D (CPU1 + CPU2 + CM), Cyclone V E FPGA ve yapılandırma flash'ı, sıcaklık sensörü, bekçi köpeği + besleme denetleyicisi, hot-swap, üç RS-485/422 alıcı-verici, referanslı karşılaştırıcı, glue logic, 25 MHz osilatör
+  description: Hakan'ın kartı (TI controlCARD temelli), TMS320F28388D (CPU1 + CPU2 + CM), Cyclone V E FPGA (EMIF1 veri yolu) ve yapılandırma flash'ı, sıcaklık sensörü, bekçi köpeği + besleme denetleyicisi, hot-swap, üç RS-485/422 alıcı-verici, referanslı karşılaştırıcı, glue logic, 25 MHz osilatör
 
 flash:
   dir: f28388d_kart/flash       # içinde cpu1/, cpu2/, cm/ (MAN ti_f28388d flash_dir). Bugün: M5 test programları
+                                # EMIF1 veri yolu denemesi: --flash boards/f28388d_kart/flash_emif
   target: mcu
 
 components:
@@ -81,15 +83,24 @@ components:
 
   # ---- FPGA ve yapılandırma flash'ı (LISTE 2-3, 16) ----------------------------------------------
   - id: fpga
-    type: intel_cyclone5_5cea7   # KESIN | LISTE 2 5CEFA7U19I7N. PLAN: EMIF16/FPGA köprüsü MCU'ya bağlanmaz
+    type: intel_cyclone5_5cea7   # KESIN | LISTE 2 5CEFA7U19I7N
     params:
       part: 5CEFA7U19I7N
       msel: 0x12                 # VARSAYILAN | AS, hızlı POR (K-13)  GUNCELLE(K-13)
       as_width: 4
-      auto_restart: false        # VARSAYILAN | flash boşken hata döngüsüne girmesin; bitstream gelince true (K-13)  GUNCELLE(K-13)
+      auto_restart: false        # VARSAYILAN | flash boşken hata döngüsüne girmesin; gerçek tasarım gelince true (K-13)  GUNCELLE(K-13)
+    # FPGA'nın içi (Verilog/VHDL tasarımı) elimizde yok: DSP'nin EMIF1'den gördüğü register haritası örnek
+    # bloklarla kuruldu. Adresler FPGA bayt adresi; DSP kelime adresi = 0x100000 + bayt adresi / 2 (K-20).
+    blocks:                      # VARSAYILAN | gerçek register haritası bilinmiyor (K-19)  GUNCELLE(K-19, soru 12)
+      - { id: regs, type: ip_regbank, base: 0x0000, params: { id_value: 0xC5A7 } }        # DSP 0x100000: ID, VERSION, CTRL, IRQ_*, WRITE_COUNT; SCRATCH0..7 = 0x100008..F  GUNCELLE(K-19, soru 12)
+      - { id: ram,  type: ip_scratch_ram, base: 0x1000, params: { size_bytes: 4096 } }    # DSP 0x100800..0x100FFF: 2048 kelime  GUNCELLE(K-19, soru 12)
   - id: cfgflash
     type: mt25ql256              # KESIN | LISTE 3 MT25QL256ABA8ESF-0SIT (FPGA AS yapılandırma flash'ı, CIKARIM)
-    params: { timing: typical }  # FPGA bitstream'i gelince: image_file: f28388d_kart/fpga/top.rpd (K-13)
+    params:
+      timing: typical
+      # VARSAYILAN | modelin kendi biçiminde, "imaj 0 çalışsın" diyen dosya (cv5_bitstream make); gerçek
+      # .rpd değil. Açılışta AS x4, 12.5 MHz ile okunması 0.56 s sürer; o ana kadar DSP 0xFFFF okur (K-21)
+      image_file: f28388d_kart/fpga/model_tasarim.bin   # GUNCELLE(K-21, soru 13)
   - id: osc25
     type: oscillator             # KESIN | LISTE 16 XO32025UITA
     params: { freq_hz: 25000000, stability_ppm: 25 }   # VARSAYILAN | frekans parça numarasında yok, 25 MHz (K-14)  GUNCELLE(K-14, soru 8)
@@ -137,7 +148,19 @@ connections:
   # ---- FPGA: saat ve AS yapılandırma flash'ı (K-13, K-14) -------------------------------------------
   - { from: osc25.clk, to: fpga.clk_in }               # VARSAYILAN | XO32025 FPGA saati (K-14)  GUNCELLE(K-14, soru 8)
   - { from: fpga.as_spi, to: cfgflash.spi }
-  # EMIF16 köprüsü yok (PLAN Kararlar). FPGA'nın JTAG'ı ve 74LCX244 tamponu: bağlantılar bilinmiyor (K-16).  GUNCELLE(K-16, soru 9)
+  # FPGA'nın JTAG'ı ve 74LCX244 tamponu: bağlantılar bilinmiyor (K-16).  GUNCELLE(K-16, soru 9)
+
+  # ---- DSP <-> FPGA veri yolu: EMIF1, 16 bit asenkron (K-18, K-20) -----------------------------------
+  # CPU1 ve CPU2 aynı pencereyi görür; yazma hakkı EMIF1MSEL'de. Süreleri yazılımın ASYNC_CS2_CR değeri belirler.
+  - from: mcu.emif1                                    # VARSAYILAN | EMIF1 (EMIF2 değil) (K-18)  GUNCELLE(K-18, soru 11)
+    to: fpga.bridge
+    via: emif_bridge
+    params:
+      base: 0x100000             # VARSAYILAN | CS2 (CS3 0x300000, CS4 0x380000) (K-18)  GUNCELLE(K-18, soru 11)
+      width: 16                  # VARSAYILAN | veri yolu genişliği (K-18)  GUNCELLE(K-18, soru 11)
+      addr_shift: 1              # VARSAYILAN | EM1BA1 = FPGA'nın 16 bit register numarasının en düşük biti (K-20)  GUNCELLE(K-20, soru 11)
+      fpga_wait_cycles: 0        # VARSAYILAN | FPGA EM1WAIT ile bekletmiyor (K-20)  GUNCELLE(K-20, soru 11)
+  # FPGA kesmesi (fpga.irq[0]) işlemciye bağlı değil: hangi GPIO'ya gittiği bilinmiyor (soru 12), modelde XINT de yok.
 
   # ---- LED'ler ------------------------------------------------------------------------------------
   - { from: "mcu.gpio[31]", to: led1.in }              # VARSAYILAN | CC LED1 (K-15)  GUNCELLE(K-15)
