@@ -1,6 +1,7 @@
 # Hakan'ın F28388D kartı - dijital ikiz kart dosyası (plan adımı M7)
 # Durum: TASLAK, çalışır. M8 (2026-12-21): TMP100 I2C-A'ya bağlandı (K-12). 2026-12-23: FPGA, EMIF1 ile
-# işlemciye bağlandı (Hakan'ın isteği; K-18..K-21). Taban TI TMDSCNCD28388D controlCARD (Hakan: "TI controlCARD'a benzer,
+# işlemciye bağlandı (Hakan'ın isteği; K-18..K-21). 2026-12-25: FPGA kesmesi XINT1'e bağlandı (Hakan'ın
+# isteği; K-22..K-24). Taban TI TMDSCNCD28388D controlCARD (Hakan: "TI controlCARD'a benzer,
 # kristal 25 MHz"); parçalar Hakan'ın parça listesinden (16 madde, 2026-12-21). Şema elimizde yok:
 # parçalar arası bağlantılar ve MCU pinleri VARSAYILAN; hepsi boards/f28388d_kart.kesif.md içinde
 # (K-xx) ve oradaki soru listesi cevaplanınca düzeltilecek. Yazan: M7 iş parçacığı, 2026-12-21.
@@ -22,6 +23,7 @@ board:
 flash:
   dir: f28388d_kart/flash       # içinde cpu1/, cpu2/, cm/ (MAN ti_f28388d flash_dir). Bugün: M5 test programları
                                 # EMIF1 veri yolu denemesi: --flash boards/f28388d_kart/flash_emif
+                                # FPGA kesmesi denemesi:    --flash boards/f28388d_kart/flash_kesme
   target: mcu
 
 components:
@@ -92,7 +94,8 @@ components:
     # FPGA'nın içi (Verilog/VHDL tasarımı) elimizde yok: DSP'nin EMIF1'den gördüğü register haritası örnek
     # bloklarla kuruldu. Adresler FPGA bayt adresi; DSP kelime adresi = 0x100000 + bayt adresi / 2 (K-20).
     blocks:                      # VARSAYILAN | gerçek register haritası bilinmiyor (K-19)  GUNCELLE(K-19, soru 12)
-      - { id: regs, type: ip_regbank, base: 0x0000, params: { id_value: 0xC5A7 } }        # DSP 0x100000: ID, VERSION, CTRL, IRQ_*, WRITE_COUNT; SCRATCH0..7 = 0x100008..F  GUNCELLE(K-19, soru 12)
+      - { id: regs, type: ip_regbank, base: 0x0000, irq: 0, params: { id_value: 0xC5A7 } }        # DSP 0x100000: ID, VERSION, CTRL, IRQ_*, WRITE_COUNT; SCRATCH0..7 = 0x100008..F  GUNCELLE(K-19, soru 12)
+        # irq: 0 -> kesme çıkışı fpga.irq[0] = (IRQ_STATUS & IRQ_ENABLE) != 0; STATUS 0x100003 (1 yazınca silinir), ENABLE 0x100004, SET 0x100005  GUNCELLE(K-24, soru 14)
       - { id: ram,  type: ip_scratch_ram, base: 0x1000, params: { size_bytes: 4096 } }    # DSP 0x100800..0x100FFF: 2048 kelime  GUNCELLE(K-19, soru 12)
   - id: cfgflash
     type: mt25ql256              # KESIN | LISTE 3 MT25QL256ABA8ESF-0SIT (FPGA AS yapılandırma flash'ı, CIKARIM)
@@ -160,7 +163,11 @@ connections:
       width: 16                  # VARSAYILAN | veri yolu genişliği (K-18)  GUNCELLE(K-18, soru 11)
       addr_shift: 1              # VARSAYILAN | EM1BA1 = FPGA'nın 16 bit register numarasının en düşük biti (K-20)  GUNCELLE(K-20, soru 11)
       fpga_wait_cycles: 0        # VARSAYILAN | FPGA EM1WAIT ile bekletmiyor (K-20)  GUNCELLE(K-20, soru 11)
-  # FPGA kesmesi (fpga.irq[0]) işlemciye bağlı değil: hangi GPIO'ya gittiği bilinmiyor (soru 12), modelde XINT de yok.
+
+  # ---- FPGA -> DSP kesme hattı (K-22..K-24) ----------------------------------------------------------
+  # Tek tel iki çekirdeğe gider: CPU1 bacağı giriş X-BAR INPUT4'ten XINT1'e seçer, CPU1 ve CPU2 kendi
+  # XINT1CR'sini ve PIE 1.4'ünü açar. Hangi XINT ve hangi kenar bağlantıda değil, yazılımdadır.
+  - { from: "fpga.irq[0]", to: "mcu.gpio[60]" }        # VARSAYILAN | aktif yüksek, tek hat, GPIO60 (K-22, K-23)  GUNCELLE(K-22, soru 14)
 
   # ---- LED'ler ------------------------------------------------------------------------------------
   - { from: "mcu.gpio[31]", to: led1.in }              # VARSAYILAN | CC LED1 (K-15)  GUNCELLE(K-15)

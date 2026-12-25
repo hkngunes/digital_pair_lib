@@ -90,6 +90,9 @@ class DeviceBase : public dt::cpu::c28x::MemoryPort {
   uint64_t now_ps() const { return now_; }
   double now_s() const { return double(now_) / double(kPsPerS); }
   bool stopped() const;   // the CPU does not run: stopped, or halted by the debugger
+  // End the current run_for after the instruction being executed (called from a bus access of that
+  // instruction), e.g. when the board has to react before the next one.
+  void request_break() { break_req_ = true; next_evt_ = 0; }
   // Let time pass to `ps` without running the CPU (e.g. a second CPU held in reset by another
   // one): peripherals advance, the CPU does nothing. No effect when ps <= now.
   void skip_to(uint64_t ps);
@@ -220,6 +223,7 @@ class DeviceBase : public dt::cpu::c28x::MemoryPort {
   // time
   uint64_t now_ = 0, periph_now_ = 0, next_evt_ = 0;
   uint64_t stall_ = 0;   // external bus time of the instruction being executed
+  bool break_req_ = false;   // request_break
   bool pending_reset_ = false;
   std::string pending_reset_cause_;
   // image / flash folder

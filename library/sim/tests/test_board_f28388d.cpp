@@ -17,8 +17,13 @@
 //  5. the same with an FPGA that holds EM1WAIT: a short wait stretches the accesses, one longer
 //     than MAX_EXT_WAIT ends in the EMIF's asynchronous timeout (INT_RAW.AT) and reads 0xFFFF
 //  6. an erased configuration flash: the FPGA stops in the error state, nothing answers on EMIF1
+//  7. FPGA -> DSP interrupt line (kart dosyası K-22..K-24): the programs in flash_kesme (fw_irq.py);
+//     fpga.irq[0] -> GPIO60 -> XINT1 -> the ISR of CPU1 and of CPU2, which read and clear the FPGA's
+//     interrupt status over EMIF1; events raised by the FPGA while both cores sleep, the debugger at
+//     an ISR, the reset button; and the same with the wire on another pin: no ISR
 #include <systemc>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -292,6 +297,100 @@ static void scenario_fpga_erased() {
   CHECK(mcu->device().cpu1().peek(0x100000) == 0xFFFF);
 }
 
+// ---------------------------------------------------------------------------------------------
+static void scenario_fpga_irq() {
+  dt::sim::Board::Options o = options();
+  o.flash_dir = kBoards + "/f28388d_kart/flash_kesme";
+  dt::sim::Board b(o);
+  b.load(kBoards + "/f28388d_kart.yaml");
+  Text sci_a;
+  sci_a.attach(b, "usb_uart");
+  int bad = 0;
+  dt::obs::Hub::instance().add_sink([&](const dt::obs::Event& e) { bad += e.type == "unhandled_interrupt" || e.type == "eallow_violation"; });
+  auto* mcu = static_cast<dt::soc::f28388d::F28388D*>(b.component("mcu")->handle);
+  auto* fpga = static_cast<dt::fpga::cyclone5::Cyclone5Fpga*>(b.component("fpga")->handle);
+  auto* btn = static_cast<dt::board_parts::ResetButton*>(b.component("sw_rst")->handle);
+  auto& d = mcu->device();
+  auto& c1 = d.cpu1();
+  auto& c2 = d.cpu2();
+  using dt::soc::f28388d::CoreId;
+  using State = dt::fpga::cyclone5::Cyclone5Fpga::State;
+  const std::string expect = "KESME: FPGA hazir\r\nKESME: CPU1 ISR calisti\r\nKESME: CPU2 ISR calisti\r\nKESME: bitti\r\n";
+
+  sc_start(sc_time(500, SC_MS));
+  CHECK(fpga->state() == State::Configuring);
+  CHECK(!c1.gpio().level(60));                                // no interrupt from an FPGA without a design
+  while (fpga->state() != State::UserMode && sc_time_stamp() < sc_time(800, SC_MS)) sc_start(sc_time(1, SC_MS));
+  sc_start(sc_time(20, SC_MS));
+  std::printf("%s", sci_a.s.c_str());
+  CHECK(sci_a.s == expect);
+  CHECK(c1.peek(0x8000) == 0xC0DE);
+  CHECK(c1.peek(0x8009) == 10);                               // CPU1 alone, back to back: no edge lost
+  CHECK(c1.peek(0x8003) == 21 && c2.peek(0x8003) == 11);      // ISR counts (fw_irq.py)
+  CHECK(c2.peek(0x3B002) == 1 && c1.peek(0x8008) == 0);       // cleared by CPU2; nothing left
+  CHECK(bad == 0);
+
+  // the FPGA's own events: status bit 2, both cores in IDLE, at times that are no quantum boundary
+  auto* regs = dynamic_cast<dt::fpga::IpRegBank*>(fpga->block("regs"));
+  CHECK(regs != nullptr);
+  if (!regs) return;
+  double worst = 0;
+  for (int i = 0; i < 20; ++i) {
+    sc_start(sc_time(50 + 3.7 * i, SC_US));
+    const unsigned n1 = c1.peek(0x8007), n2 = c2.peek(0x8003);
+    const sc_time t0 = sc_time_stamp();
+    regs->raise(4);
+    while (c1.peek(0x8007) == n1 && sc_time_stamp() - t0 < sc_time(100, SC_US)) sc_start(sc_time(1, SC_US));
+    worst = std::max(worst, (sc_time_stamp() - t0).to_seconds());
+    sc_start(sc_time(20, SC_US));
+    CHECK(c1.peek(0x8007) == n1 + 1 && c2.peek(0x8003) == n2 + 1);
+    CHECK(regs->peek(0x06) == 0 && !c1.gpio().level(60));     // cleared over EMIF1, the line is low again
+  }
+  std::printf("fpga_irq: ISR done at most %.0f us after the event (quantum 10 us), XINT1CTR %u cycles\n",
+              worst * 1e6, c1.peek(0x8005));
+  CHECK(worst <= 21e-6);
+  CHECK(c1.peek(0x8005) < 40);
+
+  // debugger: CPU2 stops at its ISR (fw_irq_cpu2.inc), CPU1 serves the event meanwhile
+  const unsigned m1 = c1.peek(0x8007), m2 = c2.peek(0x8003);
+  c2.cpu().debug_set_breakpoint(0x080039, true);
+  regs->raise(4);
+  sc_start(sc_time(50, SC_US));
+  CHECK(d.debug_halted(CoreId::Cpu2) && c2.cpu().regs().pc == 0x080039);
+  CHECK(c1.peek(0x8007) == m1 + 1 && c2.peek(0x8003) == m2);
+  c2.cpu().debug_set_breakpoint(0x080039, false);
+  d.debug_continue(CoreId::Cpu2);
+  sc_start(sc_time(50, SC_US));
+  CHECK(c2.peek(0x8003) == m2 + 1);
+
+  // reset button: XINT off, then the program sets everything up again (the FPGA keeps its design)
+  btn->click(0.001);
+  sc_start(sc_time(5, SC_MS));
+  CHECK(mcu->in_reset() && (c1.peek(0x7070) & 1) == 0);
+  c1.poke(0x8000, 0);
+  sc_start(sc_time(40, SC_MS));
+  CHECK(sci_a.s == expect + expect);
+  CHECK(c1.peek(0x8003) == 21 && c2.peek(0x8003) == 11);
+}
+
+// The wire cut (or another pin on the real board): the FPGA raises its interrupt, no ISR runs.
+static void scenario_fpga_irq_unwired() {
+  dt::sim::Board::Options o = options();
+  o.flash_dir = kBoards + "/f28388d_kart/flash_kesme";
+  dt::sim::Board b(o);
+  YAML::Node root = board_with("", "");
+  for (auto c : root["connections"])
+    if (c["from"].IsScalar() && c["from"].as<std::string>() == "fpga.irq[0]") c["to"] = "mcu.gpio[61]";
+  b.load_node(root);
+  Text sci_a;
+  sci_a.attach(b, "usb_uart");
+  auto& c1 = static_cast<dt::soc::f28388d::F28388D*>(b.component("mcu")->handle)->device().cpu1();
+  sc_start(sc_time(600, SC_MS));
+  CHECK(sci_a.s == "KESME: FPGA hazir\r\n");
+  CHECK(c1.gpio().level(61) && !c1.gpio().level(60));
+  CHECK(c1.peek(0x8006) == 1 && c1.peek(0x8003) == 0);
+}
+
 // Runs one scenario in a child process and adds its counts (a crash counts as one failure).
 static void run(const char* name, const std::function<void()>& fn) {
   int fd[2];
@@ -333,6 +432,8 @@ int sc_main(int, char**) {
   run("emif_wait", [] { scenario_emif_wait(20); });
   run("emif_timeout", [] { scenario_emif_wait(3000); });
   run("fpga_erased", scenario_fpga_erased);
+  run("fpga_irq", scenario_fpga_irq);
+  run("fpga_irq_unwired", scenario_fpga_irq_unwired);
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

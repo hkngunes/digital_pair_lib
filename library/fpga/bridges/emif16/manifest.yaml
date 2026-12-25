@@ -96,4 +96,4 @@ example: |
   connections:
     - { from: mcu.emif1, to: fpga.bridge, via: emif_bridge,
         params: { base: 0x100000, width: 16, split_order: low_first, emif_clk_hz: 100000000 } }
-    - { from: fpga.irq0, to: mcu.xint1 }      # F28388D modelinde XINT henüz yok
+    - { from: "fpga.irq[0]", to: "mcu.gpio[60]" }   # kesme: DSP'nin bacağına; XINT'i yazılım seçer (ti_f28388d)

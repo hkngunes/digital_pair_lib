@@ -107,6 +107,9 @@ struct SharedC28x {
   // CPU that grabbed it with EMIF1MSEL may write (emif/emif.hpp). The controller lives in Cpu1.
   emif::Emif* emif1 = nullptr;
   emif::EmifConfig* emif1_config = nullptr;
+  // ---- external interrupts: the input X-BAR lives in Cpu1, each C28x CPU has its own XINT1-5
+  // behind it (c2000::Xint). Line k (1-5) changed; set by each core.
+  std::function<void(unsigned k, bool level)> xint_line[2];
   // GPxCSEL of a pin: 0 CPU1, 1 CPU1.CLA1, 2 CPU2, 3 CPU2.CLA1, 4 CM (f2838x gpio.h GPIO_CoreSelect)
   unsigned gpio_core(unsigned pin) const { return gpio ? gpio_csel(*gpio, pin) : 0; }
 

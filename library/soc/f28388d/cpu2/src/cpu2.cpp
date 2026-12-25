@@ -80,6 +80,13 @@ Cpu2::Cpu2(Cpu2Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   // CPU2 watchdog: resets CPU2 only [A-C2W1]
   wd_.on_reset_request = [this] { request_reset("watchdog"); };
   wd_.on_interrupt = [this] { pie_.raise(1, 8); };
+  // XINT1-5: CPU2's own registers, the lines from CPU1's input X-BAR
+  xint_.on_interrupt = [this](unsigned k) {
+    const auto l = c2000::Xint::pie_line(k);
+    emit("xint", {{"xint", std::to_string(k)}});
+    pie_.raise(l.group, l.index);
+  };
+  sh_->xint_line[1] = [this](unsigned k, bool lv) { xint_.set_line(k, lv); };
   auto prot = [this](const std::string& r) { protected_write(r); };
   wd_.on_protected_write = prot;
   pie_.on_protected_write = prot;
@@ -89,11 +96,14 @@ Cpu2::Cpu2(Cpu2Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   init_rom_otp();
   for (auto& t : timer_) add_timed(t.get());
   add_timed(&wd_);
+  add_timed(&xint_);
   set_sysclk_hz(sysclk_hz_);
 }
 
 Cpu2::~Cpu2() {
-  if (sh_) sh_->pie_raise[1] = nullptr;
+  if (!sh_) return;
+  sh_->pie_raise[1] = nullptr;
+  sh_->xint_line[1] = nullptr;
 }
 
 void Cpu2::build_map() {
@@ -154,7 +164,7 @@ void Cpu2::build_map() {
   stor(0x6600, 0x800, "fsi");
   add_frame(0x7000, 0x40, &wd_);
   stor(0x7060, 0x10, "nmi");
-  stor(0x7070, 0x10, "xint");
+  add_frame(c2000::Xint::kBase, c2000::Xint::kFrameWords, &xint_);
   if (sh_->sci[0]) {
     // SCI A-D live in CPU1: CPU2 reaches the ones CPUSEL5 gives it [A-SEL1, A-SEL2]
     for (unsigned i = 0; i < 4; ++i) {
@@ -271,6 +281,7 @@ void Cpu2::set_sysclk_hz(double hz) {
   timer_[1]->set_clock_hz(sysclk_hz_);
   timer_[2]->set_clock_hz(sysclk_hz_);   // TMR2CLKSRCSEL not modelled on CPU2 [A-C2C1]
   ipc_view_->set_clock_hz(sysclk_hz_);
+  xint_.set_sysclk_hz(sysclk_hz_);
   wd_.set_intosc1_hz(10e6);
   schedule();
 }
@@ -279,6 +290,7 @@ void Cpu2::reset_hw() {
   pie_.reset();
   for (auto& t : timer_) t->reset();
   wd_.reset();
+  xint_.reset();
   ipc_view_->reset();
   boot_waiting_ = false;
   set_sysclk_hz(sysclk_hz_);   // the clock tree belongs to CPU1: unchanged by a CPU2 reset

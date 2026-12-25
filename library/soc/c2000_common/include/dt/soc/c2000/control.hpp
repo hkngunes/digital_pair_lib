@@ -73,6 +73,8 @@ class ControlUnits : public Peripheral {
   // Interrupt request: the device sends it to the PIE of the core that owns the unit.
   std::function<void(Unit u, unsigned index, unsigned group, unsigned bit)> on_irq;
   std::function<void(const std::string&)> on_protected_write;
+  // Input X-BAR INPUTn (1..16) changed: the pin's level or the selected pin (external interrupts).
+  std::function<void(unsigned n, bool level)> on_input_xbar;
 
   Epwm& epwm(unsigned n) { return *epwm_.at(n - 1); }      // 1-based
   Adc& adc(unsigned x) { return *adc_.at(x); }             // 0..3 = A..D

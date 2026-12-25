@@ -101,6 +101,7 @@ class F28388D : public sc_core::sc_module {
   void drive_all_pins();
   void drive_edges();                   // pin_q_ onto the wires, each edge at its time
   void debug_stop(CoreId c, uint64_t t_ps);
+  void settle(uint64_t t_ps);           // the board up to the device time t_ps, all deltas done
   struct PinEdge { uint64_t t_ps; unsigned pin; bool level; bool driven; };
   void sci_rx_b_transport(int id, tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);
   void uart0_rx_b_transport(tlm::tlm_generic_payload& gp, sc_core::sc_time& delay);

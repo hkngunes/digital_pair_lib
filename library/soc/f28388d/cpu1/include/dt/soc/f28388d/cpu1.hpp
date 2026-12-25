@@ -39,6 +39,7 @@
 #include "dt/soc/c2000/gpio.hpp"
 #include "dt/soc/c2000/i2c.hpp"
 #include "dt/soc/c2000/spi.hpp"
+#include "dt/soc/c2000/xint.hpp"
 #include "dt/soc/c2000/peripherals.hpp"
 #include "dt/soc/f28388d/clocks.hpp"
 #include "dt/soc/f28388d/dcc.hpp"
@@ -146,6 +147,10 @@ class Cpu1 : public c2000::DeviceBase {
   // ePWM output); driven = false: the pin is released (input or Hi-Z).
   std::function<void(unsigned pin, bool level, bool driven)> on_pin;
 
+  // External interrupts XINT1-5 of CPU1 (0x7070): input X-BAR INPUT4, 5, 6, 13, 14 -> PIE 1.4, 1.5,
+  // 12.1-12.3. CPU2 has its own copy behind the same X-BAR.
+  c2000::Xint& xint() { return xint_; }
+
   // I2C A-B and SPI A-D (M8). CPU2 reaches the modules that DEVCFG CPUSEL7 / CPUSEL6 give it;
   // their interrupts go to the owner's PIE (I2CA 8.1/8.2, I2CB 8.3/8.4, SPIA 6.1/6.2, SPIB 6.3/6.4,
   // SPIC 6.9/6.10, SPID 6.11/6.12; f2838x hw_ints.h). The bus outside: on_i2c (one call per phase,
@@ -188,6 +193,7 @@ class Cpu1 : public c2000::DeviceBase {
   std::unique_ptr<Sci> sci_[4];
   std::unique_ptr<Dcc> dcc_[3];
   Watchdog wd_;
+  c2000::Xint xint_;
   Gpio gpio_;
   c2000::GpioCtrlFrame gpio_ctrl_{gpio_};
   CselGpioDataFrame gpio_data_{gpio_, 0};   // writes reach the pins GPxCSEL gives CPU1 (M5)
@@ -197,6 +203,7 @@ class Cpu1 : public c2000::DeviceBase {
   std::unique_ptr<OwnedFrame> i2c_frame_[2];  // as CPU1 sees them (CPUSEL7)
   std::unique_ptr<OwnedFrame> spi_frame_[4];  // (CPUSEL6)
   void make_i2c_spi();
+  void make_xint();
   c2000::GpioDataReadFrame gpio_data_read_{gpio_};
   StorageFrame* memcfg_ = nullptr;
   StorageFrame* devcfg_ = nullptr;

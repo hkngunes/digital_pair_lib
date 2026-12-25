@@ -15,7 +15,7 @@ endif()
 
 add_library(dt_c2000_common src/peripherals.cpp src/gpio.cpp src/loader.cpp src/device_base.cpp
             src/epwm.cpp src/adc.cpp src/eqep.cpp src/cmpss.cpp src/control.cpp
-            src/i2c.cpp src/spi.cpp)
+            src/i2c.cpp src/spi.cpp src/xint.cpp)
 target_include_directories(dt_c2000_common PUBLIC include)
 target_link_libraries(dt_c2000_common PUBLIC dt_c28x_core)
 target_compile_options(dt_c2000_common PRIVATE -Wall -Wextra -Wno-unused-parameter)
@@ -33,6 +33,11 @@ add_test(NAME c2000_common COMMAND test_c2000_common)
 add_executable(test_c2000_control tests/test_control.cpp)
 target_link_libraries(test_c2000_control dt_c2000_common)
 add_test(NAME c2000_control COMMAND test_c2000_control)
+
+# External interrupts XINT1-5 behind the input X-BAR
+add_executable(test_c2000_xint tests/test_xint.cpp)
+target_link_libraries(test_c2000_xint dt_c2000_common)
+add_test(NAME c2000_xint COMMAND test_c2000_xint)
 
 # I2C and SPI modules (plan step M8)
 add_executable(test_c2000_i2c_spi tests/test_i2c_spi.cpp)

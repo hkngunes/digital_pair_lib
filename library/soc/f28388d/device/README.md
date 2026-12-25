@@ -96,7 +96,27 @@ C28x komutu -> EMIF1 denetleyicisi (../emif) -> mcu.emif1 -> emif_bridge -> fpga
   Bellek gibi düz bir hedef için `mcu.emif1` bir `bus_router`'a bağlanır (bayt adresi = kelime x 2).
 - Deneme yazılımı `tests/fw_emif.py` (elle kodlanmış; CPU1 ve CPU2). Kart üstünde:
   `dt_board_sim boards/f28388d_kart.yaml --flash boards/f28388d_kart/flash_emif --stop-on "EMIF: bitti"`.
-- Yok: EMIF pinlerinin GPIO mux denetimi, DMA/CLA ile erişim, FPGA'dan XINT.
+- Yok: EMIF pinlerinin GPIO mux denetimi, DMA/CLA ile erişim.
+
+## FPGA'dan DSP'ye kesme (XINT)
+
+```
+FPGA bloğu -> fpga.irq[0] -> kart teli -> mcu.gpio[60] -> giriş X-BAR INPUT4 -> XINT1 (CPU1 ve CPU2) -> PIE 1.4 -> ISR
+```
+
+- XINT1-5 (`c2000_common` `Xint`, 0x7070) her C28x çekirdeğinde ayrıdır; bacağı ikisi için de CPU1'in giriş
+  X-BAR'ı seçer (INPUT4, 5, 6, 13, 14 -> XINT1-5). PIE hatları 1.4, 1.5, 12.1, 12.2, 12.3. Olay: `xint`.
+- Kesmeyi **kenar** ister: kesme açılırken hat zaten etkinse ISR çalışmaz (gerçek çipteki gibi). Kenar
+  yazılımdadır (`GPIO_setInterruptType`), kart dosyasında değil. Herhangi bir GPIO'ya gelen her tel aynı yolu
+  kullanır (düğme, sensör uyarısı); CPU'nun kendi sürdüğü bacak da kesme üretir.
+- Zaman: ISR FPGA'daki isteği EMIF'ten siler silmez hat düşer; bunun için bir EMIF erişimi kartta bir şeyi
+  değiştirdiyse sarmalayıcı kartı çekirdeğin anına getirir, sonra çekirdek sıradaki komuta geçer
+  (`request_sync` / `on_sync`, A-XI5). FPGA'nın kendiliğinden ürettiği kesme en çok bir quantum (10 µs) geç görülür.
+- Kart dosyası: `{ from: "fpga.irq[0]", to: "mcu.gpio[60]" }` ve blokta `irq: 0`.
+- Deneme yazılımı `tests/fw_irq.py` (elle kodlanmış; CPU1 ve CPU2). Kart üstünde:
+  `dt_board_sim boards/f28388d_kart.yaml --flash boards/f28388d_kart/flash_kesme --stop-on "KESME: bitti"`.
+- Yok: bacağın giriş nitelemesi (GPxQSEL) ve ters çevirmesi (GPxINV), XINT ile düşük güç kipinden uyanma ayarı, CLA/DMA
+  tetiği olarak XINT, CM'e GPIO kesmesi.
 
 ## Modelde neler var
 

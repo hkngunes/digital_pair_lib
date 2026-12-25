@@ -58,6 +58,7 @@ connections:
   - { from: "sysctl.uart_clk_en[0]", to: uart0.clk_en }       # dizi portu: ad[i], TIRNAK İÇİNDE
   - { from: [wdt0.irq, wdt1.irq], to: "mcu.irq[18]", via: irq_or }  # çok kaynak tek hat
   - { from: mcu.emif1, to: fpga.bridge, via: emif_bridge, params: { base: 0x100000 } }  # DSP-FPGA veri yolu (C2000)
+  - { from: "fpga.irq[0]", to: "mcu.gpio[60]" }              # FPGA kesmesi DSP'nin bacağına (XINT'i yazılım seçer)
   - { from: uart1.tx, to: "gpiob.alt[1]", pmc: 1 }           # pin çoklayıcı (GPIOPCTL kodu)
   - { from: sw1.out, to: "gpiof.pad[4]" }                     # pin teli (net): aynı grubun hepsi tek tel
 ```
@@ -116,7 +117,7 @@ bugünkü sonuçlar bundan etkilenmiyor.
 | `src/factories.cpp` | Tip -> model fabrikaları (TM4C123 birimleri, Cortex-M4F, kart parçaları, bağlantılar) |
 | `tools/dt_board_sim.cpp` | Komut satırı programı |
 | `tests/test_sim.cpp` | Hatalı kart dosyaları ve küçük bir kartın çalıştırılması |
-| `tests/test_board_f28388d.cpp` | `boards/f28388d_kart.yaml` (M7): açılış zinciri (hot-swap -> TPS3808 -> XRSn), üç çekirdeğin raporu (SCI-A, RS-485 hattı, CM UART0), pinler, reset düğmesi; LTC6993 OUT -> MR bağlanırsa kartın açılmadığı; I2C/SPI (M8); EMIF1 veri yolu: CPU1 ve CPU2 programları FPGA'nın register ve RAM'ine erişir, FPGA'nın flash'ı boşsa 0xFFFF okunur, FPGA bekletirse erişim uzar ya da zaman aşımına uğrar |
+| `tests/test_board_f28388d.cpp` | `boards/f28388d_kart.yaml` (M7): açılış zinciri (hot-swap -> TPS3808 -> XRSn), üç çekirdeğin raporu (SCI-A, RS-485 hattı, CM UART0), pinler, reset düğmesi; LTC6993 OUT -> MR bağlanırsa kartın açılmadığı; I2C/SPI (M8); EMIF1 veri yolu: CPU1 ve CPU2 programları FPGA'nın register ve RAM'ine erişir, FPGA'nın flash'ı boşsa 0xFFFF okunur, FPGA bekletirse erişim uzar ya da zaman aşımına uğrar; FPGA kesmesi: `fpga.irq[0]` -> GPIO60 -> XINT1, CPU1 ve CPU2'nin ISR'ı, ISR'da kesme noktası, reset düğmesi, tel yanlış bacaktaysa ISR'ın çalışmadığı |
 
 C2000 ve FPGA tipleri (`ti_f28388d`, `intel_cyclone5_5cea7`) kendi CMake projelerinden gelir
 (`add_subdirectory`); birim testleri bu ctest'e katılır. `mt25ql256` `DT_UNITS` içinde.

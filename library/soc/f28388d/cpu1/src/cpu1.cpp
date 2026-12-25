@@ -158,6 +158,7 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
   set_vector_pie(&pie_);
   make_i2c_spi();   // M8
   make_emif();
+  make_xint();
 
   build_map();
   init_rom_otp();
@@ -172,6 +173,23 @@ Cpu1::Cpu1(Cpu1Config cfg) : c2000::DeviceBase(cfg, make_info()), cfg_(std::move
     add_timed(p);
   for (auto& m : i2c_) add_timed(m.get());
   for (auto& m : spi_) add_timed(m.get());
+  add_timed(&xint_);
+}
+
+// XINT1-5: the input X-BAR (CPU1's) feeds the external interrupts of both C28x CPUs.
+void Cpu1::make_xint() {
+  xint_.on_interrupt = [this](unsigned k) {
+    const auto l = c2000::Xint::pie_line(k);
+    emit("xint", {{"xint", std::to_string(k)}});
+    pie_.raise(l.group, l.index);
+  };
+  sh_->xint_line[0] = [this](unsigned k, bool lv) { xint_.set_line(k, lv); };
+  control_->on_input_xbar = [this](unsigned n, bool lv) {
+    const unsigned k = c2000::Xint::from_xbar_input(n);
+    if (!k) return;
+    for (auto& line : sh_->xint_line)
+      if (line) line(k, lv);
+  };
 }
 
 // I2C A-B and SPI A-D (M8): the modules live here, CPUSEL7 / CPUSEL6 give them to CPU2 (frames
@@ -262,6 +280,7 @@ Cpu1::~Cpu1() {
   for (auto& p : sh_->spi) p = nullptr;
   sh_->gpio = nullptr;
   sh_->pie_raise[0] = nullptr;
+  sh_->xint_line[0] = nullptr;
   sh_->control = nullptr;
   sh_->emif1 = nullptr;
   sh_->emif1_config = nullptr;
@@ -301,7 +320,7 @@ void Cpu1::build_map() {
   stor(0x6600, 0x800, "fsi");
   add_frame(0x7000, 0x40, &wd_);
   stor(0x7060, 0x10, "nmi");
-  stor(0x7070, 0x10, "xint");
+  add_frame(c2000::Xint::kBase, c2000::Xint::kFrameWords, &xint_);
   for (unsigned i = 0; i < 4; ++i) add_frame(0x7200 + 0x10 * i, 0x10, sci_frame_[i].get());
   for (unsigned i = 0; i < 2; ++i) add_frame(0x7300 + 0x40 * i, 0x40, i2c_frame_[i].get());   // I2CA-B (M8)
   stor(0x7920, 0x20, "xbar");
@@ -523,6 +542,7 @@ void Cpu1::reset_hw() {
   for (auto& m : spi_) m->reset();
   for (auto& d : dcc_) d->reset();
   wd_.reset();
+  xint_.reset();
   gpio_.reset();
   gpio_.set_input(72, cfg_.gpio72);
   gpio_.set_input(84, cfg_.gpio84);
@@ -569,6 +589,7 @@ void Cpu1::update_clocks() {
   for (auto& sc : sci_) sc->set_lspclk_hz(s.lspclk_hz);
   for (auto& m : spi_) m->set_lspclk_hz(s.lspclk_hz);   // SPI from LSPCLK, I2C from SYSCLK (M8)
   for (auto& m : i2c_) m->set_sysclk_hz(s.sysclk_hz);
+  xint_.set_sysclk_hz(s.sysclk_hz);
   // EPWMCLK = SYSCLK / (CLKCFG PERCLKDIVSEL.EPWMCLKDIV: 0 /1, 1 /2); TBCLKSYNC = PCLKCR0 bit 18 [A-CU1]
   const double epwmclk = (clk_.get(0x26) & 3) ? s.sysclk_hz / 2 : s.sysclk_hz;
   control_->set_clocks(s.sysclk_hz, epwmclk, cpusys_.get(0x23) & 0x4);

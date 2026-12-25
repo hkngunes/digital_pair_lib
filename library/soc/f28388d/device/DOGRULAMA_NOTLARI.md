@@ -38,10 +38,13 @@ kapsar. Önceki adımlar: `../cpu1/DOGRULAMA_NOTLARI.md` (M1), `../c28x_dual/DOG
 | A-DBG1 | Debug durdurma | Duran çekirdek bir sonraki komuttan önce durur, öteki çekirdekler çalışır; duran çekirdeğin çevre birimleri (timer, watchdog, SCI) için zaman geçer, emülasyon askıya alma (FREE/SOFT) modellenmedi. `on_debug_halt` / `debug_hold_hook` bekletirse (izleme ekranı) bütün kart o anda durur; gerçek çipte öteki çekirdekler çalışırdı | TRM |
 | A-XRS1 | XRSn tutma (M7, `ext_reset`) | Tutulurken CPU1 resette ve hiçbir çekirdek çalışmaz, cihaz saatleri SystemC zamanıyla birlikte atlar (çevre birimleri sayılmaz, olay yok); bırakılınca CPU1 yeniden reset alır ve boot ROM'dan başlar. Giriş quantum sınırında (varsayılan 10 µs) görülür. XRSn açılışta tutuluyorsa CPU1 resetten önce komut yürütmez (0 anında birkaç delta beklenir). XRSn'in iki yönlü açık akaçlı çıkışı (watchdog resetinin dışarı sürülmesi) modellenmedi | TRM XRSn tanımı |
 | A-DBG2 | Devam | C28x çekirdeği IDLE'deyken durdurulduysa devamda ya da adımda IDLE'den çıkar; CM'in WFI'ı sürer (cortex_m4f debug). ESTOP0/1 debug sırasında kesme noktası sayılır, devam onun arkasından sürer. Durdurma ve kesme noktaları üç çekirdekte de resetten sonra sürer: çekirdek ilk komutunda durur | |
+| A-XI5 | EMIF erişimi ile kesme hattının sırası | Bir EMIF erişimi kartta bir şeyi değiştirdiyse (ör. FPGA kesme çıkışı) SystemC zamanı çekirdeğin anına getirilir ve teller oturur, çekirdek sıradaki komutu ondan sonra yürütür; böylece ISR'nin silmesi ile hemen ardından gelen yeni istek iki ayrı kenar olur. Bu eşitleme kapatılınca `fw_irq.py` ilk ardışık kesmede takılıyor (denendi). FPGA'nın kendi olayları en çok bir quantum, öteki C28x çekirdeği en çok bir dilim (A-T3) farkla görür; bir dilim içindeki birden çok kenar öteki çekirdekte tek kesme olur (PIEIFR tek bit) | Model kararı |
+
+A-XI1..A-XI4 (XINT birimi): `../../c2000_common/DOGRULAMA_NOTLARI.md`.
 
 ## Bilerek eksik
 - Kart simülatörüne bağlanma M7'de yapıldı (`library/sim/src/factories.cpp` `ti_f28388d`,
   `boards/f28388d_kart.yaml`). XRSn'in dışarı sürülmesi (A-XRS1) yok.
 - Öteki CPUSELx birimleri, PCLKCR saat kapıları, DEVCFGLOCK1, CPU2<->CM IPC, CLA, DMA, DCSM.
 - EMIF1/EMIF2 bağlı (varsayımlar: `../DOGRULAMA_NOTLARI.md` EM-1..EM-8, `../cpu1/DOGRULAMA_NOTLARI.md`
-  A-E1..A-E3); pin mux denetimi, DMA/CLA erişimi ve XINT yok.
+  A-E1..A-E3); pin mux denetimi ve DMA/CLA erişimi yok.

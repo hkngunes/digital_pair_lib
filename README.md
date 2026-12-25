@@ -162,6 +162,8 @@ K-12); F28388D'nin I2C ve SPI modelleri `library/soc/c2000_common` içinde.
 build/sim/dt_board_sim boards/f28388d_kart.yaml --time 0.1 --stop-on "CPU1: M5 bitti"
 # DSP-FPGA veri yolu (EMIF1): CPU1 ve CPU2 programları Cyclone V'in register'larını ve RAM'ini dener
 build/sim/dt_board_sim boards/f28388d_kart.yaml --flash boards/f28388d_kart/flash_emif --time 1 --stop-on "EMIF: bitti"
+# FPGA'dan DSP'ye kesme: fpga.irq[0] -> GPIO60 -> XINT1, ISR hem CPU1'de hem CPU2'de
+build/sim/dt_board_sim boards/f28388d_kart.yaml --flash boards/f28388d_kart/flash_kesme --time 1 --stop-on "KESME: bitti"
 python3 library/monitor/gui/dt_monitor.py boards/f28388d_kart.yaml --no-browser   # izleme
 ```
 

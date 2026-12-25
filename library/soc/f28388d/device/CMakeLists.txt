@@ -40,6 +40,10 @@ add_test(NAME f28388d_m6 COMMAND test_f28388d_m6 WORKING_DIRECTORY ${CMAKE_CURRE
 add_executable(test_f28388d_emif_bus tests/test_emif_bus.cpp)
 target_link_libraries(test_f28388d_emif_bus dt_f28388d_device)
 add_test(NAME f28388d_emif_bus COMMAND test_f28388d_emif_bus)
+# FPGA -> DSP interrupt line: GPIO -> input X-BAR -> XINT1-5 -> PIE of both C28x cores
+add_executable(test_f28388d_irq tests/test_irq.cpp)
+target_link_libraries(test_f28388d_irq dt_f28388d_device)
+add_test(NAME f28388d_irq COMMAND test_f28388d_irq)
 
 if(SYSTEMC_LIBRARY AND SYSTEMC_INCLUDE_DIR AND TARGET dt_common)
   add_library(dt_f28388d_sc src/f28388d_sc.cpp)

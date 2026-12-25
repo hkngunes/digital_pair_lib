@@ -49,7 +49,7 @@ ports:
   uart0_tx: { iface: bus, dir: initiator, protocol: uart_frame, doc: "CM UART0 TX karakter çerçeveleri" }
   uart0_rx: { iface: bus, dir: target, protocol: uart_frame, doc: "CM UART0 RX karakter çerçeveleri" }
   gpio:     { iface: signal, dir: inout, protocol: net, count: 169,
-              doc: "gpio[0..168] kart telleri (dt::common::Net). GPIO çıkışı ya da mux ile çevre birimi (ePWM) sürer, değilse Hi-Z; tel seviyesi giriş olarak okunur (eQEP, input X-BAR, GPIO). Giriş en çok bir quantum geç ulaşır" }
+              doc: "gpio[0..168] kart telleri (dt::common::Net). GPIO çıkışı ya da mux ile çevre birimi (ePWM) sürer, değilse Hi-Z; tel seviyesi giriş olarak okunur (eQEP, input X-BAR, GPIO, XINT). Dışarıdan gelen kesme de buraya: fpga.irq[0] -> mcu.gpio[n]. Giriş en çok bir quantum geç ulaşır" }
   adcin:    { iface: analog, dir: in, protocol: analog_v, count: 64, doc: "adcin[16 x adc + kanal], volt; ADCA..D" }
   cmpin:    { iface: analog, dir: in, protocol: analog_v, count: 8, doc: "cmpin[n] = CMPSS(n+1) pozitif girişi (HP ve LP), volt" }
   i2c:      { iface: bus, dir: initiator, protocol: i2c_link, count: 2,
@@ -70,7 +70,8 @@ registers:
     - { name: EQEP1..3,      offset: 0x005100, access: rw, source: C2KW, doc: "+0x40/eQEP; CPUSEL2; PIE 5.n" }
     - { name: CMPSS1..8,     offset: 0x005C80, access: rw, source: C2KW, doc: "+0x20/CMPSS; CPUSEL12" }
     - { name: ADCA..D,       offset: 0x007400, access: rw, source: C2KW, doc: "+0x80/ADC; CPUSEL11; ADCINT1 -> PIE 1.1/1.2/1.3/1.6" }
-    - { name: INPUTXBAR,     offset: 0x007900, access: rw, source: C2KW, doc: "Yalnız CPU1; INPUT1-3 -> TZ1-3" }
+    - { name: INPUTXBAR,     offset: 0x007900, access: rw, source: C2KW, doc: "Yalnız CPU1; INPUT1-3 -> TZ1-3; INPUT4, 5, 6, 13, 14 -> iki çekirdeğin XINT1-5'i" }
+    - { name: XINT,          offset: 0x007070, access: rw, source: C2KW, doc: "Her C28x çekirdeğinde ayrı. XINT1-5CR (+0..4: ENABLE, POLARITY), XINT1-3CTR (+8..A); PIE 1.4, 1.5, 12.1-12.3 (A-XI1..A-XI5)" }
     - { name: EPWMXBAR,      offset: 0x007A00, access: rw, source: C2KW, doc: "Yalnız CPU1; TRIP4,5,7..12" }
     - { name: CPUTIMER0..2,  offset: 0x000C00, access: rw, source: C2KW, doc: "Her C28x çekirdeğinde ayrı. Timer0 -> PIE 1.7, Timer1 -> INT13, Timer2 -> INT14" }
     - { name: PIECTRL,       offset: 0x000CE0, access: rw, source: C2KW, doc: "Her C28x çekirdeğinde ayrı PIE" }
@@ -98,7 +99,7 @@ events: [power_on, reset, boot, cpu2_reset, cpu2_boot, cm_reset, cm_boot, cm_sto
          unmodelled_peripheral, eallow_violation, sci_tx, gpio_out, dcc, cpu_exception, cpu_illegal,
          cpu_unsupported, cpu_bus_error, cpu_stopped, power_on_failed, xrs, i2c, spi, i2c_not_modelled,
          spi_not_modelled, emif_open_bus, emif_access_violation, emif_timeout, emif_wait_ignored,
-         emif_access]
+         emif_access, xint]
 
 test_hooks:
   - "device().power_on(&report) / run_for(ps) / run_until(pred, ps)   # SystemC'siz cihaz (F28388d)"
@@ -112,8 +113,8 @@ verification:
   sources: "C2000Ware (github.com/TexasInstruments/c2000ware-core-sdk) f2838x: hw_memmap.h, hw_ipc.h, ipc.c, hw_sysctl.h, sysctl.h/.c, hw_gpio.h, gpio.h/.c, hw_memcfg.h, hw_ints.h, device.c/.h, 2838x_FLASH_lnk_cpu1.cmd/_cpu2.cmd/_cm.cmd; driverlib_cm hw_ipc.h, hw_ints.h, hw_uart.h"
   verified: "Register ofsetleri/bitleri, kesme hatları ve boot el sıkışmaları C2000Ware ile; TI'nin derlenmiş SysCtl_setClock, SysCtl_setAuxClock, IPC_sendCommand, IPC_readCommand kodu ve driverlib_cm ipc.c/uart.c/interrupt.c testte değiştirilmeden çalışır. Testler: device 355 kontrol + SystemC testi, M6 30 + SystemC 15 (motor + enkoder), c2000_common kontrol birimleri 72 + TI driverlib epwm/adc/eqep/cmpss/xbar 41, c2000_common I2C/SPI 125 + TI driverlib i2c/spi 35, kart testi i2c_spi 12 (TMP100 + MT25QL256), cpu1 306, c28x_dual 373, cpu1_cm 352, cm 116"
   not_verified: "TRM (SPRUII0) okunamadı: CPUSELx/GPxCSEL'de sahibi olmayanın erişimi, boot ROM ayrıntıları, IPC reset davranışı ve diğer varsayımlar (DOGRULAMA_NOTLARI.md)"
-  not_modelled: "CPU2-CM IPC, CLA, DMA, HRPWM ve kontrol birimlerinin README'de sayılan parçaları, eCAP, SDFM, DAC, CAN, MCAN, Ethernet, EtherCAT, USB; EMIF pinlerinin GPIO mux denetimi ve EMIF'e DMA/CLA erişimi; XINT; öteki CPUSELx birimleri ve PCLKCR saat kapıları; Flash API (F021), DCSM"
-  tests: "tests/test_device.cpp (355), tests/test_sc.cpp, tests/test_m6.cpp (30), tests/test_sc_m6.cpp (15); I2C/SPI: ../../c2000_common/tests/test_i2c_spi.cpp, test_i2c_spi_driverlib.cpp; kart: library/sim/tests/test_board_f28388d.cpp (i2c_spi senaryosu, tests/fw_m8.py; emif_bus senaryosu, tests/fw_emif.py: CPU1 ve CPU2 EMIF1 üzerinden Cyclone V'e); SystemC'siz EMIF: tests/test_emif_bus.cpp (60)"
+  not_modelled: "CPU2-CM IPC, CLA, DMA, HRPWM ve kontrol birimlerinin README'de sayılan parçaları, eCAP, SDFM, DAC, CAN, MCAN, Ethernet, EtherCAT, USB; EMIF pinlerinin GPIO mux denetimi ve EMIF'e DMA/CLA erişimi; giriş nitelemesi (GPxQSEL) ve GPxINV; öteki CPUSELx birimleri ve PCLKCR saat kapıları; Flash API (F021), DCSM"
+  tests: "tests/test_device.cpp (355), tests/test_sc.cpp, tests/test_m6.cpp (30), tests/test_sc_m6.cpp (15); I2C/SPI: ../../c2000_common/tests/test_i2c_spi.cpp, test_i2c_spi_driverlib.cpp; kart: library/sim/tests/test_board_f28388d.cpp (i2c_spi senaryosu, tests/fw_m8.py; emif_bus senaryosu, tests/fw_emif.py: CPU1 ve CPU2 EMIF1 üzerinden Cyclone V'e); SystemC'siz EMIF: tests/test_emif_bus.cpp (60); FPGA kesmesi: tests/test_irq.cpp (82), kart testinde fpga_irq (57) ve fpga_irq_unwired (3), tests/fw_irq.py"
 
 example: |
   - id: mcu

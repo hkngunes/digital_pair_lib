@@ -81,6 +81,7 @@ F28388D::F28388D(sc_module_name name, const F28388dConfig& cfg, const sc_time& q
       e.attach(cs, emif_pins_.back().get());
     }
   }
+  dev_->on_sync = [this](uint64_t t) { settle(t); };
   dev_->on_debug_halt = [this](CoreId c, uint64_t t) { debug_stop(c, t); };
   for (auto& d : pin_drv_) d = -1;
   dev_->cpu1().on_pin = [this](unsigned pin, bool lv, bool drv) {
@@ -234,6 +235,9 @@ bool F28388D::emif_cycle(unsigned n, unsigned cs, uint32_t off, uint8_t* d, unsi
   const sc_time t0 = offset();
   sc_time t = t0;
   s->b_transport(gp, t);
+  // The cycle changed something outside (e.g. the FPGA's interrupt line): the board reacts before
+  // the core's next instruction, so that no edge is lost or seen late [A-XI5].
+  if (sc_pending_activity_at_current_time()) dev_->request_sync();
   gp.clear_extension(&ctl);
   gp.clear_extension(&attr);
   uint64_t w = ctl.wait_cycles;
@@ -301,6 +305,14 @@ void F28388D::drive_edges() {
     if (t > sc_time_stamp()) wait(t - sc_time_stamp());
     gpio[e.pin]->drive(pin_drv_[e.pin], e.driven ? (e.level ? Drive::High : Drive::Low) : Drive::HiZ);
   }
+}
+
+// Between two instructions of a core (in the device's run_for, on this thread).
+void F28388D::settle(uint64_t t_ps) {
+  drive_edges();
+  const sc_time t(double(t_ps), SC_PS);
+  if (t > sc_time_stamp()) wait(t - sc_time_stamp());
+  for (int i = 0; i < 64 && sc_pending_activity_at_current_time(); ++i) wait(SC_ZERO_TIME);
 }
 
 // A core halted (in the device's run_for, on this thread): the board catches up to that moment,

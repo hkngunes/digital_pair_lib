@@ -30,6 +30,9 @@ her K-xx satırı kart dosyasında `VARSAYILAN` ya da `CIKARIM` olarak işaretli
 | K-19 | FPGA register haritası | Bayt 0x0000: `ip_regbank` (ID 0xC5A7, SCRATCH0-7), bayt 0x1000: 4 KB RAM | FPGA tasarımı elimizde yok; veri yolu bu örnek bloklarla deneniyor |
 | K-20 | Adres hattı ve bekleme | DSP kelime adresi başına bir 16 bit FPGA register'ı (`addr_shift: 1`); FPGA EM1WAIT kullanmıyor (`fpga_wait_cycles: 0`) | 16 bit EMIF'in olağan bağlantısı (EM1BA1 en düşük adres biti); şema yok |
 | K-21 | FPGA bitstream'i | `f28388d_kart/fpga/model_tasarim.bin`: modelin kendi biçimi, imaj 0 | Gerçek bitstream yok, olsa da kapı seviyesinde çalıştırılmaz: davranışı `blocks` anlatır, dosya yalnız açılışı (0.56 s) tetikler |
+| K-22 | FPGA kesmesinin bacağı | Tek hat, `fpga.irq[0] -> GPIO60` | Şemada/depoda/parça listesinde bilgi yok. XINT her GPIO'dan alınabilir (giriş X-BAR). GPIO60, EMIF1'in 16 bitlik olağan bacaklarının (veri GPIO69-85, denetim/adres GPIO31-52, BA GPIO92-94) ve bu kart dosyasının kullandığı bacakların dışında |
+| K-23 | Hangi XINT, hangi kenar | XINT1 (INPUT4, PIE 1.4), yükselen kenar; CPU1 ve CPU2 aynı hattı alır | Kart dosyasında değil, deneme yazılımında (`flash_kesme`) seçili; gerçek yazılım başka XINT ya da kenar seçerse model onu izler. TI örneklerinde ilk seçilen XINT1 |
+| K-24 | FPGA tarafı | Aktif yüksek seviye: `IRQ_STATUS & IRQ_ENABLE` sıfır değilken 1; DSP biti silince iner | Örnek register bankasının (`ip_regbank`) davranışı. FPGA açılana kadar hat 0; gerçek FPGA'da bacak o sırada yüksek empedanstır, seviyeyi varsa direnç belirler |
 
 ## Modelde olmayanlar (kart dosyasında yorum olarak duruyor)
 
@@ -37,8 +40,7 @@ her K-xx satırı kart dosyasında `VARSAYILAN` ya da `CIKARIM` olarak işaretli
   bağlı değil; MT25QL256 FPGA'nın yapılandırma flash'ı olarak kalıyor (MCU'ya bağlıysa söyleyin).
   I2C/SPI çerçeve seviyesinde: GPIO pin mux'u bu birimler için denetlenmiyor.
 - İşlemci penceresinde bacak tablosu yok; üç çekirdeğin registerları ve Debug (adım, kesme noktası) var.
-- EMIF1: DSP'nin EMIF pinlerinin GPIO mux'u denetlenmiyor, DMA/CLA ile EMIF erişimi yok, FPGA'dan
-  DSP'ye kesme (XINT) yok. Köprü 16 bit; kart 32 bit kullanıyorsa köprüye ek gerekir.
+- EMIF1: DSP'nin EMIF pinlerinin GPIO mux'u denetlenmiyor, DMA/CLA ile EMIF erişimi yok. Köprü 16 bit; kart 32 bit kullanıyorsa köprüye ek gerekir.
 - RS-485 hatlarının karşı düğümü kartta yok; test, hatta ikinci bir düğüm ekleyerek dinliyor.
 
 ## İç LLM için: GUNCELLE işaretleri
@@ -61,5 +63,12 @@ etiketi `KESIN | <kaynak>` yap, işareti sil, buradaki K-xx satırını güncell
 9. Glue logic parçalarından hangi sinyaller geçiyor (ör. JTAG tamponu, seviye çevirme hatları)? (K-16)
 10. CM UART0 karttan dışarı çıkıyor mu? (K-05)
 11. FPGA EMIF1'in hangi chip select'inde (CS2/CS3/CS4), veri yolu 16 mı 32 bit, EM1BA1/EM1A0 FPGA'nın hangi adres bitine gidiyor, EM1WAIT bağlı mı? (K-18, K-20)
-12. FPGA'nın register haritası (adres, ad, okuma/yazma, sıfır değeri) ve DSP'ye giden kesme hattı var mı, hangi GPIO? (K-19)
+    Not (2026-12-25, F28388D veri sayfası Tablo 6-1): EM1WEn tabloda yalnız GPIO31'de; EM1CS2n GPIO34 (ya da 18, 28),
+    EM1A2 GPIO40 (ya da 37), EM1A3 GPIO41 (ya da 38). Bugünkü LED1/LED2 (GPIO31/34, K-15), bekçi köpeği tetiği
+    (GPIO40, K-09) ve güç düşüş uyarısı (GPIO41, K-11) varsayımları bu bacaklarla çakışıyor: EMIF1 gerçekten
+    kullanılıyorsa LED1 GPIO31'de olamaz. Model pin mux'u denetlemediği için deneme yine de çalışır.
+12. FPGA'nın register haritası (adres, ad, okuma/yazma, sıfır değeri)? (K-19)
 13. FPGA yapılandırma flash'ında tek tasarım mı var, açılış süresi (AS genişliği ve saati) ne? (K-21)
+14. FPGA'dan DSP'ye kaç kesme hattı var, hangi GPIO'lara gidiyor; aktif yüksek mi düşük mü, seviye mi
+    darbe mi (darbeyse kaç ns)? Kesmeyi CPU1 mi, CPU2 mi, ikisi mi alıyor ve FPGA'da hangi register siliyor?
+    Yazılımda `GPIO_setInterruptPin`, `XBAR_setInputPin`, `GPIO_setInterruptType` satırları yeter. (K-22, K-23, K-24)

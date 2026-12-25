@@ -125,6 +125,23 @@ bool F28388d::report_halt(CoreId id, uint64_t count, uint64_t t_ps) {
   return true;
 }
 
+namespace {
+c2000::DeviceBase* c28x_of(c2000::DeviceBase& d) { return &d; }
+c2000::DeviceBase* c28x_of(Cm&) { return nullptr; }   // no EMIF on the CM side
+}  // namespace
+
+template <class Unit>
+void F28388d::run_unit(Unit& u, uint64_t t) {
+  running_ = c28x_of(u);
+  u.run_for(t - u.now_ps());
+  while (sync_req_) {   // the board first, then the rest of the slice
+    sync_req_ = false;
+    if (on_sync) on_sync(u.now_ps());
+    if (u.now_ps() < t) u.run_for(t - u.now_ps());
+  }
+  running_ = nullptr;
+}
+
 // The core halted: report it, and when it was resumed meanwhile go on up to t.
 #if defined(__GNUC__)
 #define DT_COLD __attribute__((noinline, cold))
@@ -135,14 +152,20 @@ template <class Unit, class Core>
 DT_COLD void F28388d::after_halt(Unit& u, Core& k, CoreId id, uint64_t t) {
   while (k.debug_halted() && report_halt(id, k.debug_halt_count(), u.now_ps())) {
     if (k.debug_halted() || u.now_ps() >= t) return;
-    u.run_for(t - u.now_ps());
+    run_unit(u, t);
   }
 }
 
 template <class Unit, class Core>
 void F28388d::run_core(Unit& u, Core& k, CoreId id, uint64_t t) {
-  u.run_for(t - u.now_ps());
+  run_unit(u, t);
   if (k.debug_halted()) after_halt(u, k, id, t);
+}
+
+void F28388d::request_sync() {
+  if (!running_) return;
+  sync_req_ = true;
+  running_->request_break();
 }
 
 uint64_t F28388d::run_for(uint64_t ps) {

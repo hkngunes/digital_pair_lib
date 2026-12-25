@@ -66,13 +66,28 @@ okunamadı. Aşağıdakiler bu yüzden varsayım; kart ya da TRM gelince önce b
 | A-CMP3 | Karşılaştırıcı ve filtre | Pozitif > negatif = 1, sonra COMPxINV; histerezis yok; dijital filtre gecikmesiz (async = sync = filtre); mandal karşılaştırıcı 1 iken kurulur | TRM |
 | A-CMP4 | DAC yükleme | SWLOADSEL=0: DACxVALS hemen DACxVALA'ya; 1: EPWMSYNCPER'de | TRM |
 | A-CMP5 | EPWMSYNCPER | ePWM'in CTR=PRD anı (HRPCTL.PWMSYNCSEL=0) ya da CTR=0 (1); CMPSS'te kaynak COMPDACCTL.RAMPSOURCE | TRM |
-| A-XB1 | Giriş X-BAR | INPUT1-3 -> TZ1-3 (düşük aktif) ve TRIPIN1-3, INPUT6 -> TRIPIN6; diğer girişler yalnız saklanır (XINT, ADC dış tetik, eCAP yok) | TRM X-BAR şeması |
+| A-XB1 | Giriş X-BAR | INPUT1-3 -> TZ1-3 (düşük aktif) ve TRIPIN1-3, INPUT6 -> TRIPIN6; INPUT4, 5, 6, 13, 14 -> XINT1-5 (`on_input_xbar`; bugün F28388D bağlıyor); ADC dış tetik ve eCAP yok | TRM X-BAR şeması |
 | A-XB2 | ePWM X-BAR | MUX0-15: çift mux 0 = CMPSSn CTRIPH, 1 = CTRIPH veya CTRIPL; tek mux 0 = CTRIPL, 1 = INPUTXBARn; diğer seçimler ve MUX16-31 0 | xbar.h XBAR_EPWM_MUXxx (kodlama doğrulandı), TRM |
 | A-XB3 | F2837xD sync zinciri | SYNCSELECT reset hali: 1->2->3, 1->4->5->6, 4->7->8->9, 7->10->11->12; SYNCSELECT registerı yalnız saklanır | TRM |
 | A-XB4 | Pin mux | Mux değeri GPxMUX + 4 x GPxGMUX; ePWM çıkışı mux seçiliyken GPxDIR'den bağımsız sürer, Hi-Z trip'te pin bırakılır. Giriş nitelemesi (GPxQSEL), ters çevirme (GPxINV) ve çekirdek seçimi (GPxCSEL) bu sinyallere uygulanmaz | TRM GPIO bölümü |
 | A-CU1 | ePWM saati | EPWMCLK = SYSCLK / (PERCLKDIVSEL.EPWMCLKDIV 0 -> 1, diğer -> 2); TBCLKSYNC = PCLKCR0 bit 18; PCLKCR2/4/13/14 saat kapıları uygulanmaz | TRM saat bölümü |
 | A-CU2 | CPU2 sahipliği (F28388D) | CPUSEL0/2/11/12'ye göre CPU2 birimin registerlarına erişir ve kesmesini alır; birim CPU1'in zaman çizgisinde çalışır, CPU2 en çok bir buluşma aralığı (sync_s) farkla görür. CPU2 timer TINT'leri (ADC tetik 29-31) de bu farkla gelir | TRM |
 | A-CU3 | CPU timer TINT | ADC tetiği TINT darbesiyle, TCR.TIE'den bağımsız | TRM |
+
+## Dış kesmeler, XINT1-5 (2026-12-25)
+
+Kaynak: C2000Ware driverlib API kılavuzu f2838x GPIO bölümü (`GPIO_IntType` 0x00 / 0x04 / 0x0C, XINT1-5, sayacın
+SYSCLK ile saydığı), TMS320F2837xS veri sayfası Tablo 5-4 (giriş X-BAR hedefleri; F2838x için aynı kabul edildi).
+TRM (SPRUII0) XINT ve giriş X-BAR bölümlerine bu ortamdan ulaşılamadı.
+
+| No | Konu | Model | Kontrol |
+|---|---|---|---|
+| A-XI1 | Registerlar | XINT1-5CR 0x7070-0x7074 (ENABLE bit 0, POLARITY 3:2), XINT1-3CTR 0x7078-0x707A; EALLOW istemez (driverlib de açmaz); XINT4 ve XINT5'in sayacı yok | hw_xint.h, gpio.h (bu ortamda dosya yok, bilgiden yazıldı), TRM 3.16.22 |
+| A-XI2 | POLARITY = 2 | Düşen kenar (0 gibi) | TRM |
+| A-XI3 | Sayaç | 16 bit, SYSCLK; seçilen kenarda 0, kesme kapalıyken durur, yazılamaz | TRM |
+| A-XI4 | Kenarın kaynağı | Kenar giriş X-BAR çıkışında aranır: INPUTnSELECT'i yüksek bir bacağa çevirmek de (kesme açıksa) kenardır. Giriş nitelemesi (GPxQSEL) ve GPxINV uygulanmaz, darbe ne kadar kısa olursa olsun görülür | TRM, veri sayfası XINT zamanlaması |
+
+PIE hatları: XINT1 1.4, XINT2 1.5, XINT3 12.1, XINT4 12.2, XINT5 12.3 (hw_ints.h).
 
 ## I2C ve SPI (M8, 2026-12-21)
 

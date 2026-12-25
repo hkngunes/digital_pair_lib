@@ -472,10 +472,13 @@ Mimari belgesinde EMIF ve SPI dışında bir köprü tanımlı değil. Bağlant�
 **YAML'a ne yazılır:**
 
 ```yaml
-  - { from: fpga.irq0, to: mcu.xint1 }   # KESIN | main.c:88 XBAR_INPUT4 <- GPIO23
+  - { from: "fpga.irq[0]", to: "mcu.gpio[23]" }   # KESIN | main.c:88 GPIO_setInterruptPin(23, GPIO_INT_XINT1)
 ```
 
-`ti_f28388d` modelinde XINT henüz yok: bu hattı rapora yaz, YAML'a yorum satırı olarak bırak.
+Hattı DSP'nin **bacağına** bağla (`mcu.gpio[n]`), XINT'e değil: `ti_f28388d` modelinde bacağı XINT1-5'e giriş X-BAR,
+kenarı `XINTnCR` seçer; ikisini de yazılım kurar. FPGA bloğunda `irq: 0` olmalı (`blocks` listesinde, bloğun kesme
+çıkışı `fpga.irq[0]`'a gider). Hangi XINT, hangi kenar ve hangi çekirdek bilgisini keşif raporuna yaz. Çalışan örnek:
+`boards/f28388d_kart.yaml` (K-22..K-24). `ti_f28379d`'de XINT modeli henüz yok.
 
 #### Adım 6f — FPGA saati
 

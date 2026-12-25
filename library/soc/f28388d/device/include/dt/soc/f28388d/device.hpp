@@ -93,6 +93,13 @@ class F28388d {
   // slice (sync_ps) away. A core resumed inside the call goes on in the same slice.
   std::function<void(CoreId, uint64_t t_ps)> on_debug_halt;
 
+  // The board reacts to a bus access of a C28x core before that core's next instruction: called in
+  // an access (the SystemC wrapper, when an EMIF cycle changed something on the board, such as an
+  // interrupt line), request_sync ends the core's run after the instruction and on_sync follows
+  // with the core's time in ps; then the core goes on in the same slice [A-XI5].
+  void request_sync();
+  std::function<void(uint64_t t_ps)> on_sync;
+
   // Events of the three cores: f28388d_cpu1 / f28388d_cpu1_c28x, f28388d_cpu2 /
   // f28388d_cpu2_c28x, f28388d_cm / f28388d_cm_m4 / f28388d_cm_uart0.
   void set_event_sink(dt::obs::EventSink s);
@@ -110,6 +117,9 @@ class F28388d {
   bool cpu2_running_ = false;
   // debugger: halts already reported through on_debug_halt, per core
   uint64_t halts_seen_[3] = {};
+  c2000::DeviceBase* running_ = nullptr;   // the C28x core in run_core
+  bool sync_req_ = false;
+  template <class Unit> void run_unit(Unit& u, uint64_t t);
   template <class Unit, class Core> void run_core(Unit& u, Core& k, CoreId id, uint64_t t);
   template <class Unit, class Core> void after_halt(Unit& u, Core& k, CoreId id, uint64_t t);
   bool report_halt(CoreId id, uint64_t count, uint64_t t_ps);

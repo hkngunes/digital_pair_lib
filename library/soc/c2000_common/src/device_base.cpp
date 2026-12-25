@@ -489,6 +489,7 @@ void DeviceBase::schedule() {
   uint64_t m = ~uint64_t(0);
   for (Peripheral* p : timed_) m = std::min(m, p->ps_to_event());
   next_evt_ = m == ~uint64_t(0) ? ~uint64_t(0) : periph_now_ + m;
+  if (break_req_) next_evt_ = 0;   // the run loop looks at once
 }
 
 void DeviceBase::skip_to(uint64_t ps) {
@@ -522,7 +523,11 @@ uint64_t DeviceBase::run_loop(uint64_t ps) {
   double frac = 0.0;
   while (now_ < end) {
     if (pending_reset_) { reset(pending_reset_cause_); continue; }
-    if (now_ >= next_evt_) { sync(); schedule(); }
+    if (now_ >= next_evt_) {
+      if (break_req_) break;
+      sync();
+      schedule();
+    }
     if (kDebug ? stopped() : cpu_stopped()) break;
     auto& c = *cpu_;
     if (c.idle() && !(c.regs().ifr & c.regs().ier) && !c.interrupt_pending()) {
@@ -541,6 +546,7 @@ uint64_t DeviceBase::run_loop(uint64_t ps) {
     now_ += adv + stall_;   // the CPU waited for its external bus cycles
     stall_ = 0;
   }
+  break_req_ = false;
   sync();
   schedule();
   if (cpu_->stop_reason() == StopReason::BusError && reported_.insert("buserror").second)

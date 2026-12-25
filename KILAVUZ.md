@@ -294,9 +294,9 @@ dijital-ikiz/
 │   ├── soc/tm4c123/                 TM4C123 çipinin çevre birimleri: gpio, uart, timer, adc, pwm,
 │   │                                ssi, i2c, can, usb, qei, udma, watchdog, hibernation, sysctl,
 │   │                                memory, package (bacak tablosu)
-│   ├── soc/c2000_common/            C2000 çiplerinin ortak katmanı (F28379D ve F28388D kullanır; kontrol birimleri M6, I2C/SPI M8)
+│   ├── soc/c2000_common/            C2000 çiplerinin ortak katmanı (F28379D ve F28388D kullanır; kontrol birimleri M6, I2C/SPI M8, dış kesmeler XINT)
 │   ├── soc/f28379d/                 F28379D çipi (ayrı çalıştırıcı, kart simülatörüne henüz bağlı değil)
-│   ├── soc/f28388d/                 F28388D: cpu1, cpu2, cm, shared, c28x_dual (CPU1 + CPU2 ve IPC, M3), cpu1_cm (CPU1 + CM, UART0 ve IPC, M4; ayrı çalıştırıcılar), device (üçü birlikte; kart dosyasında ti_f28388d), emif (EMIF1 ile FPGA'ya bağlı), dcan ve mcan birim modelleri (karta bağlı değil)
+│   ├── soc/f28388d/                 F28388D: cpu1, cpu2, cm, shared, c28x_dual (CPU1 + CPU2 ve IPC, M3), cpu1_cm (CPU1 + CM, UART0 ve IPC, M4; ayrı çalıştırıcılar), device (üçü birlikte; kart dosyasında ti_f28388d), emif (EMIF1 ile FPGA'ya bağlı; FPGA kesmesi GPIO60 -> XINT1), dcan ve mcan birim modelleri (karta bağlı değil)
 │   ├── board_parts/                 kart üstü parçalar: led, rgb_led, push_button, reset_button
 │   ├── sensors/                     sensörler: as5048a, quadrature_encoder
 │   ├── interfaces/rs485/            ortak RS-485 alıcı-verici (LTC2855, ADM2682E, ADM2491E; type: rs485_transceiver)
@@ -513,7 +513,7 @@ yazılabilir; diğerleri kendi klasöründe kendi testleri ve (bazılarında) ke
 | Yardımcılar | `bus_router`, `can_bus`, `i2c_bus`, `i2c_mem_slave`, `spi_cs_demux`, `quadrature_encoder` | Evet |
 | C2000 | `cpu/c28x`, `soc/c2000_common` (ortak katman), `soc/f28379d`, `soc/f28388d/cpu1`, `soc/f28388d/c28x_dual`, `soc/f28388d/cm`, `soc/f28388d/cpu1_cm` | Hayır: kendi çalıştırıcıları var (`f28379d_run`, `f28388d_cpu1_run`, `f28388d_dual_run`, `f28388d_cm_run`) |
 | F28388D | `ti_f28388d` (`soc/f28388d/device`: CPU1 + CPU2 + CM) | Evet |
-| FPGA | `intel_cyclone5_5cea7`, `mt25ql256` (yapılandırma flash'ı); EMIF1 veri yolu bağlantıda `via: emif_bridge` ile | Evet |
+| FPGA | `intel_cyclone5_5cea7`, `mt25ql256` (yapılandırma flash'ı); EMIF1 veri yolu bağlantıda `via: emif_bridge` ile, kesme `fpga.irq[n]` -> `mcu.gpio[n]` | Evet |
 | FPGA (diğer) | `fpga/devices/max10` | Hayır: kendi testleri var |
 | Sensör | `sensors/as5048a` | Hayır: kendi testleri var |
 

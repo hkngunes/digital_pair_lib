@@ -163,8 +163,7 @@ void ControlUnits::reset() {
   for (auto& c : cmpss_) c->reset();
   ixbar_->reset();
   exbar_->reset();
-  trip_.fill(false);
-  inx_.fill(false);
+  trip_.fill(false);   // the INPUTn levels are the pins' (update_trips)
   std::fill(pin_out_.begin(), pin_out_.end(), int16_t(-1));
   remap_pins();
   update_trips();
@@ -233,7 +232,12 @@ bool ControlUnits::trip_out(unsigned k) const { return k < trip_.size() && trip_
 bool ControlUnits::input_xbar(unsigned n) const { return n < inx_.size() && inx_[n]; }
 
 void ControlUnits::update_trips() {
-  for (unsigned n = 1; n <= 16; ++n) inx_[n] = gpio_.level(ixbar_->r[n - 1]);
+  for (unsigned n = 1; n <= 16; ++n) {
+    const bool lv = gpio_.level(ixbar_->r[n - 1]);
+    const bool changed = inx_[n] != lv;
+    inx_[n] = lv;
+    if (changed && on_input_xbar) on_input_xbar(n, lv);
+  }
   const auto& r = exbar_->r;
   for (unsigned i = 0; i < 8; ++i) {
     const uint32_t lo = r[4 * i] | (uint32_t(r[4 * i + 1]) << 16);

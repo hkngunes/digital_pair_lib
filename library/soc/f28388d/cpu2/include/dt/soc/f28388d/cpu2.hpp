@@ -43,6 +43,7 @@
 
 #include "dt/soc/c2000/device_base.hpp"
 #include "dt/soc/c2000/peripherals.hpp"
+#include "dt/soc/c2000/xint.hpp"
 #include "dt/soc/f28388d/emif/emif.hpp"
 #include "dt/soc/f28388d/ipc.hpp"
 #include "dt/soc/f28388d/owned.hpp"
@@ -66,6 +67,7 @@ class Cpu2 : public c2000::DeviceBase {
   c2000::CpuTimer& timer(unsigned i) { return *timer_[i]; }
   c2000::Watchdog& watchdog() { return wd_; }
   Ipc28View& ipc() { return *ipc_view_; }
+  c2000::Xint& xint() { return xint_; }   // CPU2's own XINT1-5 behind CPU1's input X-BAR
   SharedC28x& shared() { return *sh_; }
   const Cpu2Config& config() const { return cfg_; }
 
@@ -102,6 +104,7 @@ class Cpu2 : public c2000::DeviceBase {
   c2000::PieVectorFrame pie_vectors_{pie_};
   std::unique_ptr<c2000::CpuTimer> timer_[3];
   c2000::Watchdog wd_;
+  c2000::Xint xint_;
   c2000::StorageFrame* memcfg_ = nullptr;
   std::unique_ptr<OwnedFrame> sci_frame_[4];          // SCI A-D through CPUSEL5 (M5)
   std::unique_ptr<OwnedFrame> i2c_frame_[2];          // I2C A-B through CPUSEL7 (M8)

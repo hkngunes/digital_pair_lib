@@ -40,7 +40,7 @@ Yalnız çekirdek SystemC olmadan da derlenir (`dt_fpga_emif16_core`).
 ```yaml
 connections:
   - { from: mcu.emif1, to: fpga.bridge, via: emif_bridge, params: { base: 0x100000, width: 16 } }
-  - { from: fpga.irq0, to: mcu.xint1 }
+  - { from: "fpga.irq[0]", to: "mcu.gpio[60]" }   # kesme: DSP bacağına, XINT'i yazılım seçer
 ```
 Bu biçimi kart simülatörü (`library/sim`) uygular: bağlantı başına bir `Emif16Bridge` kurar ve
 `mcu.emif1`'i bir `BusRouter` ile CS penceresine eşler. Aynı EMIF'e farklı CS'lerle birden çok köprü
