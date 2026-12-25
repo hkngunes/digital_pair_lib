@@ -104,7 +104,7 @@ TEST(address_nack_with_stop) {
   r.cmd(0x7);
   CHECK_EQ(r.seen.size(), 2u);                // Start, (data skipped), Stop
   CHECK(r.seen[1].kind == OpKind::Stop);
-  CHECK_EQ(r.mcs(), MCS_ERROR | MCS_ADRACK | MCS_IDLE);
+  CHECK_EQ(r.mcs(), MCS_ERROR | MCS_ADRACK | MCS_DATACK | MCS_IDLE);   // 0x2E on the board [I-13]
 }
 
 TEST(burst_send_error_then_stop) {

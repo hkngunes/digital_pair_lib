@@ -104,7 +104,15 @@ const char* Core::reg_name(uint32_t off) const {
     unsigned c;
     if (block_offset(off, kBlocks[b].base, c)) return block_names().n[b][c].c_str();
   }
+  if (is_pp_gap(off)) return "PP_absent";
   return "";
+}
+
+// PP words 0x300..0x35C of modules this part does not have read 0 on the board, no bus fault (A-17).
+// peek() returns 0 for them through its final default.
+bool Core::is_pp_gap(uint32_t off) const {
+  unsigned c;
+  return off >= reg::PP_BASE && off <= reg::PP_BASE + 0x5C && !(off & 3u) && !block_offset(off, reg::PP_BASE, c);
 }
 
 bool Core::is_mapped(uint32_t off) const { return reg_name(off)[0] != '\0'; }
@@ -114,6 +122,8 @@ std::vector<uint32_t> Core::mapped_offsets() const {
   for (const auto& f : kFixed) v.push_back(f.off);
   for (const auto& b : kBlocks)
     for (const auto& c : kClasses) v.push_back(b.base + c.offset);
+  for (uint32_t off = reg::PP_BASE; off <= reg::PP_BASE + 0x5C; off += 4)
+    if (is_pp_gap(off)) v.push_back(off);
   std::sort(v.begin(), v.end());
   return v;
 }
@@ -229,7 +239,7 @@ void Core::write(uint32_t off, uint32_t v, double now_s) {
     case reg::MISC: ris_ &= ~(v & INT_MASK); break;   // write 1 to clear [DS]
     case reg::RESC: resc_ = v & RESC_MASK; break;     // TivaWare clears with &= ~cause
     case reg::RCC: rcc_ = (rcc_ & ~RCC_WMASK) | (v & RCC_WMASK); break;
-    case reg::GPIOHBCTL: gpiohbctl_ = v & 0x3Fu; ++gen_; break;
+    case reg::GPIOHBCTL: gpiohbctl_ = (cfg_.gpiohbctl_reset & ~0x3Fu) | (v & 0x3Fu); ++gen_; break;  // (A-16)
     case reg::RCC2: rcc2_ = (rcc2_ & ~RCC2_WMASK) | (v & RCC2_WMASK); break;
     case reg::MOSCCTL: moscctl_ = v & (MOSCCTL_CVAL | MOSCCTL_MOSCIM | MOSCCTL_NOXTAL); break;
     case reg::RCGC0: legacy_write(rcgc_, LEG(kLegacy0), rcgc0x_, kLegacyExtraRcgc0, v); break;

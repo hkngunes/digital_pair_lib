@@ -35,26 +35,26 @@ params:
                       doc: "RCGCx biti 1 yapıldıktan sonra PRx biti 1 olana kadar sistem saati çevrimi" }
   max_sysclk_hz:    { type: number, unit: Hz, default: 80000000, source: DS,
                       doc: "Bunun üstü config_warning olayı verir (saat sınırlanmaz)" }
-  did0:             { type: integer, default: 0x10050102, source: A-7, doc: "CLASS=0x05 (TM4C123) TW ile doğru; revizyon alanları kartınızdan okunmalı" }
+  did0:             { type: integer, default: 0x18050102, source: "KART 2026-12-25, A-7", doc: "CLASS=0x05 (TM4C123), MAJOR.MINOR = 1.2; başka revizyonda bir kartta farklı olabilir" }
   did1:             { type: integer, default: 0x10A1606E, source: A-7, doc: "PRTNO=0xA1 (TM4C123GH6PM) TW ile doğru; diğer alanlar 64 pin LQFP, endüstriyel, RoHS, FQ" }
   dc0:              { type: integer, default: 0x007F007F, source: A-7, doc: "256 KB flash, 32 KB SRAM" }
   dc1:              { type: integer, default: 0x13332FFF, source: A-7,
                       doc: "MINSYSDIV=2: TivaWare SysCtlClockGet() 80 MHz'de 66666666 döner. Kartınızdan okuyun" }
-  dc2:              { type: integer, default: 0, source: A-7, doc: "DC2..DC9, NVMSTAT: eski uyumluluk register'ları; kartınızdan okuyup girin" }
-  dc3:              { type: integer, default: 0, source: A-7 }
-  dc4:              { type: integer, default: 0, source: A-7 }
-  dc5:              { type: integer, default: 0, source: A-7 }
+  dc2:              { type: integer, default: 0x030FF337, source: "KART 2026-12-25" }
+  dc3:              { type: integer, default: 0xBFFF8FFF, source: "KART 2026-12-25" }
+  dc4:              { type: integer, default: 0x0004F03F, source: "KART 2026-12-25" }
+  dc5:              { type: integer, default: 0, source: A-7, doc: "DC5..DC9, NVMSTAT kartta okunmadı" }
   dc6:              { type: integer, default: 0, source: A-7 }
   dc7:              { type: integer, default: 0, source: A-7 }
   dc8:              { type: integer, default: 0, source: A-7 }
   dc9:              { type: integer, default: 0, source: A-7 }
   nvmstat:          { type: integer, default: 0, source: A-7 }
-  sysprop:          { type: integer, default: 1, source: SVD, doc: "bit0 FPU var" }
+  sysprop:          { type: integer, default: 0x1D31, source: "KART 2026-12-25", doc: "bit0 FPU var (SVD)" }
   piosc_default_trim: { type: integer, default: 0x40, min: 0, max: 127, source: A-9 }
   rcc_reset:        { type: integer, default: 0x078E3AD1, source: A-1, doc: "RCC reset değeri (PIOSC, PLL kapalı, BYPASS)" }
   rcc2_reset:       { type: integer, default: 0x07C06810, source: A-1 }
   dslpclkcfg_reset: { type: integer, default: 0x07800000, source: A-1 }
-  gpiohbctl_reset:  { type: integer, default: 0, source: A-1 }
+  gpiohbctl_reset:  { type: integer, default: 0x7E00, source: "KART 2026-12-25, A-16", doc: "bit 5:0 port seçimi; üst bitler salt okunur sayılır" }
   resc_after_por:   { type: integer, default: 2, source: A-1, doc: "Güç verildiğinde RESC (POR). LaunchPad'de EXT de set olabilir; kartta okuyun" }
   reset_hold_s:     { type: number, unit: s, default: 0.000001, min: 0, source: MODEL,
                       doc: "İç resetlerde (SYSRESETREQ, watchdog, MOSC hatası) sys_reset çıkışının yüksek kalma süresi" }
@@ -148,7 +148,7 @@ registers:
     - { name: NVMSTAT, offset: 0x1A0, access: ro, source: SVD }
     - { name: LDOSPCTL, offset: 0x1B4, access: rw, source: TW }
     - { name: LDODPCTL, offset: 0x1BC, access: rw, source: TW }
-    - { name: PPxxx, offset: 0x300, access: ro, source: SVD, doc: "Var olan modüller: WD 2, TIMER 6, GPIO 6, DMA 1, HIB 1, UART 8, SSI 4, I2C 4, USB 1, CAN 2, ADC 2, ACMP 1, PWM 2, QEI 2, EEPROM 1, WTIMER 6" }
+    - { name: PPxxx, offset: 0x300, access: ro, source: SVD, doc: "Var olan modüller: WD 2, TIMER 6, GPIO 6, DMA 1, HIB 1, UART 8, SSI 4, I2C 4, USB 1, CAN 2, ADC 2, ACMP 1, PWM 2, QEI 2, EEPROM 1, WTIMER 6. 0x300..0x35C arasındaki boşluklar 0 okunur (A-17)" }
     - { name: SRxxx, offset: 0x500, access: rw, source: SVD }
     - { name: RCGCxxx, offset: 0x600, access: rw, source: SVD }
     - { name: SCGCxxx, offset: 0x700, access: rw, source: SVD }

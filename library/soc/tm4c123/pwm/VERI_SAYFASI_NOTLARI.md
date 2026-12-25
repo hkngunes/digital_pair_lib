@@ -30,7 +30,7 @@ M1PWM3 PA7/PE5, M1PWM4 PF0, M1PWM5 PF1, M1PWM6 PF2, M1PWM7 PF3, M1FAULT0 PF4 (ko
 | P-7 | FLTSRC=0 (eski mod) yalnız Fault0'ı kullanır; FLTSEN bu modda da geçerlidir. Her üreteç Fault0'ı görür. |
 | P-8 | INVERT etkinleştirme kapısından sonra uygulanır (kapalı + ters = yüksek). FAULTVAL ters çevrilmez ve önceliklidir. |
 | P-9 | PWMSTATUS ve PWMINTEN/RIS INTFAULTn bitleri üreteç başınadır (hw_pwm.h'ta 4 bit; tm4c123gh6pm.h yalnız 0..1'i listeliyor). |
-| P-10 | PWMPP = 0x314 (4 üreteç, 1 arıza pini, ESYNC, EFAULT). |
+| P-10 | PWMPP = 0x314 (4 üreteç, 1 arıza pini, ESYNC, EFAULT). **Kartta doğrulandı (2026-12-25)** (PWM1). |
 | P-11 | Üreteç kesme hattı için hem PWMnINTEN hem PWMINTEN.INTPWMn gerekir (TivaWare ikisini de kurar). |
 | P-12 | PWMnRIS bitleri INTEN'den bağımsız kurulur. |
 | P-13 | Etkinleştirmede sayaç mevcut değerinden (resetten sonra 0) başlar; ilk olay bir saat sonra. Çıkışlar düşük başlar. |

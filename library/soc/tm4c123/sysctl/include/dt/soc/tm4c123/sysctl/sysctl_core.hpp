@@ -40,20 +40,22 @@ struct Config {
   unsigned pr_delay_cycles = 3;   // system clocks from RCGCx set to PRx = 1
   // Limits
   double max_sysclk_hz = 80e6;    // data sheet maximum; higher -> "config_warning" event
-  // Identification / capability registers (A-7: read them from your board and override)
-  uint32_t did0 = 0x10050102;
+  // Identification / capability registers. DID0, DID1, DC0..DC4 and SYSPROP as read from a real
+  // EK-TM4C123GXL on 2026-12-25 (A-7); DC5..DC9 and NVMSTAT were not read.
+  uint32_t did0 = 0x18050102;
   uint32_t did1 = 0x10A1606E;
   uint32_t dc0 = 0x007F007F;
   uint32_t dc1 = 0x13332FFF;
-  uint32_t dc2 = 0, dc3 = 0, dc4 = 0, dc5 = 0, dc6 = 0, dc7 = 0, dc8 = 0, dc9 = 0;
+  uint32_t dc2 = 0x030FF337, dc3 = 0xBFFF8FFF, dc4 = 0x0004F03F;
+  uint32_t dc5 = 0, dc6 = 0, dc7 = 0, dc8 = 0, dc9 = 0;
   uint32_t nvmstat = 0;
-  uint32_t sysprop = 0x00000001;  // FPU present [SVD]
+  uint32_t sysprop = 0x00001D31;  // bit 0: FPU present [SVD]; other bits from the board
   uint32_t piosc_default_trim = 0x40;  // PIOSCSTAT.DT (A-9)
   // Reset values of the clock registers (A-1)
   uint32_t rcc_reset = 0x078E3AD1;
   uint32_t rcc2_reset = 0x07C06810;
   uint32_t dslpclkcfg_reset = 0x07800000;
-  uint32_t gpiohbctl_reset = 0x00000000;
+  uint32_t gpiohbctl_reset = 0x00007E00;  // bits 5:0 select the ports, the rest is read-only (A-16)
   uint32_t resc_after_por = bits::RESC_POR;
 };
 
@@ -151,6 +153,7 @@ class Core {
   void legacy_write(uint32_t (&block)[kNumClasses], const LegacyBit* tbl, size_t n, uint32_t& extra,
                     uint32_t extra_mask, uint32_t v);
   static uint32_t present_mask(Periph p) { return (1u << cls(p).count) - 1u; }
+  bool is_pp_gap(uint32_t off) const;
   bool block_offset(uint32_t off, uint32_t base, unsigned& cls_idx) const;
 
   // state machine

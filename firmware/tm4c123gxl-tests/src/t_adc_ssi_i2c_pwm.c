@@ -352,16 +352,31 @@ static void c_qei_regs(void)
     QE(QEI0, QE_MAXPOS) = 999;
     QE(QEI0, QE_POS) = 123;
     uint32_t pos = QE(QEI0, QE_POS), maxp = QE(QEI0, QE_MAXPOS);
-    /* velocity timer: LOAD counts down in TIME when VELEN and ENABLE are set */
+    /* velocity timer: TIME counts up from 0 to LOAD while VELEN and ENABLE are set (board, 2026-12-25) */
     QE(QEI0, QE_LOAD) = g_sysclk_hz / 1000u;
     QE(QEI0, QE_CTL) = (1u << 5) | 1u; /* VELEN | ENABLE */
     uint32_t t1 = QE(QEI0, QE_TIME);
+    uint32_t p0 = QE(QEI0, QE_POS);
     delay_us(50);
     uint32_t t2 = QE(QEI0, QE_TIME);
-    uint32_t pos_after = QE(QEI0, QE_POS);
+    uint32_t p1 = QE(QEI0, QE_POS);
+    uint32_t stat = QE(QEI0, QE_STAT), ris = QE(QEI0, QE_RIS), count = QE(QEI0, QE_COUNT);
+    delay_us(50);
+    uint32_t p2 = QE(QEI0, QE_POS);
+    /* The PhA/PhB/IDX inputs are not routed to pins. On the board (2026-12-25, version 1.0) the
+     * position did not stay at 123 after ENABLE, and that version did not print it. What happens at
+     * ENABLE is therefore GOLD (board vs emulator). The PASS condition is that the position holds
+     * still once it is written again with the module running. */
+    QE(QEI0, QE_POS) = 123;
+    delay_us(50);
+    uint32_t p3 = QE(QEI0, QE_POS);
     t_gold("pos_readback", pos);
-    t_check(pos == 123 && maxp == 999 && t1 != t2 && pos_after == 123, "pos=%u max=%u time %u->%u", pos, maxp,
-            t1, t2);
+    t_gold("pos_enable", p1);
+    t_gold("stat_enable", stat);
+    t_gold("ris_enable", ris);
+    t_val("pos_after_enable", "%u, 50 us %u, 100 us %u, rewritten %u count=%u", p0, p1, p2, p3, count);
+    t_check(pos == 123 && maxp == 999 && t2 > t1 && p3 == 123,
+            "pos=%u max=%u time %u->%u pos_enable=%u,%u,%u pos_rewritten=%u", pos, maxp, t1, t2, p0, p1, p2, p3);
     /* ENABLE can only be cleared by reset: reset the module */
     SC(0x500 + 4 * P_QEI) |= 1u;
     delay_us(1);

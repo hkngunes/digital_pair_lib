@@ -210,7 +210,7 @@ void Sysctl::refresh_outputs() {
   write_if_bound(sys_reset, hold_active_ || pin_held());
   write_if_bound(usbpll_hz, c.usbpll_locked ? 60e6 : 0.0);
   write_if_bound(adc_clk_hz, c.pll_locked && c.pll_vco_hz > 0.0 ? c.pll_vco_hz / 25.0 : c.sysclk_hz);
-  write_if_bound(gpiohbctl, core_.gpiohbctl());
+  write_if_bound(gpiohbctl, core_.gpiohbctl() & 0x3Fu);  // port select bits only (A-16)
   for (unsigned cl = 0; cl < kNumClasses; ++cl) {
     for (unsigned i = 0; i < kClasses[cl].count; ++i) {
       const PeriphState s = core_.periph(static_cast<Periph>(cl), i);

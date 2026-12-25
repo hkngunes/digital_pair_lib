@@ -74,7 +74,7 @@ registers:
     - { name: UARTPP,        offset: 0xFC0, reset: 0x3,   access: ro,  source: "SVD, MEM", doc: "NB 1 (9 bit), SC 0 (akıllı kart)" }
     - { name: UARTCC,        offset: 0xFC8, reset: 0,     access: rw,  source: "SVD, MEM", doc: "CS 3:0: 0x0 sistem saati, 0x5 PIOSC" }
     - { name: UARTPeriphID4..7, offset: 0xFD0, reset: 0,  access: ro,  source: MEM, doc: "0xFD0..0xFDC hepsi 0" }
-    - { name: UARTPeriphID0..3, offset: 0xFE0, access: ro, source: MEM, doc: "0x60, 0x00, 0x18, 0x01" }
+    - { name: UARTPeriphID0..3, offset: 0xFE0, access: ro, source: "KART 2026-12-25", doc: "0x11, 0x00, 0x18, 0x01" }
     - { name: UARTPCellID0..3,  offset: 0xFF0, access: ro, source: MEM, doc: "0x0D, 0xF0, 0x05, 0xB1" }
 
 test_hooks:

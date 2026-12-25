@@ -270,6 +270,7 @@ enum { P_WD = 0, P_TIMER = 1, P_GPIO = 2, P_DMA = 3, P_HIB = 5, P_UART = 6,
 #define QE_TIME   0x014
 #define QE_COUNT  0x018
 #define QE_SPEED  0x01C
+#define QE_RIS    0x024
 
 /* ---------------- Optional units ---------------- */
 #define CAN0 0x40040000u

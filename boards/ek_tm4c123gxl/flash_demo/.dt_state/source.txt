@@ -1,1 +1,1 @@
-tm4c123gxl_demo.elf size=23116 fnv1a64=aa473ebc1ef672cc
+tm4c123gxl_demo.elf size=22444 fnv1a64=5b8abb8f179954c3

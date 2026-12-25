@@ -85,7 +85,7 @@ python3 tools/compare_logs.py kart.log emu.log --vals        # ölçülen değer
 
 | Satır | Anlamı | Kart ile emülatör aynı olmalı mı |
 |---|---|---|
-| `BEGIN tm4c123gxl-tests version=1.0 variant=core` | Program başladı | |
+| `BEGIN tm4c123gxl-tests version=1.1 variant=core` | Program başladı | |
 | `SUITE <birim>` | Yeni test grubu | |
 | `TEST <birim>.<test> PASS\|FAIL\|SKIP [ayrıntı]` | Testin kendi kararı | Evet |
 | `GOLD <birim>.<anahtar> 0x<değer>` | Belirlenimci sonuç (hesap, bayrak, register davranışı) | Evet, bit bit |
@@ -126,7 +126,7 @@ başına FAIL vermez; davranışı veri sayfasından doğrulanamayan noktalar b�
 | sysctl | periph_ready_reset | RCGC → PR gecikmesi, SRTIMER ile çevre birimi reseti (TAILR reset değerine döner) |
 | mem | sram_march, bitband_sram, bitband_periph | 8 KB SRAM desen testi, bayt/yarım sözcük şeritleri; SRAM ve çevre birimi bit-band takma adları |
 | mem | flash_erase_program | 0x3FC00 bloğunu siler, sözcük yazar, 32 sözcük tampon yazma (FMC2); süreler VAL; silmeden ikinci yazma GOLD |
-| mem | flash_direct_store | Flash'a düz STR: kartta yok mu sayılıyor, bus fault mu (yalnız GOLD) |
+| mem | flash_direct_store | Flash'a düz STR (yalnız GOLD). Kart yok sayıyor, bus fault vermiyor |
 | mem | flash_persist | 0x3F800 bloğuna her açılışta bir sözcük ekler; sayaç VAL. Reset ve yeniden yüklemede artmalı |
 | mem | eeprom_init, eeprom_rw, eeprom_persist | EESIZE = 0x00200200; blok 2'ye 16 sözcük yaz/oku; blok 1'de açılış sayacı (yeniden programlamada silinmez) |
 | mem | rom_table | 0x01000010 okunabiliyor mu (değer VAL: kartta TivaWare ROM, emülatörde tuzak tablosu) |
@@ -141,12 +141,13 @@ başına FAIL vermez; davranışı veri sayfasından doğrulanamayan noktalar b�
 | timer | reset_values | Timer0 ve WTimer0 reset değerleri (REG) |
 | timer | timer0_periodic_irq, timer1_16bit_prescaler | 1 kHz periyodik kesme, 50 ms'de 50 kesme; 16 bit + ön bölücü |
 | timer | timer1_vs_systick, wtimer0_64bit, timer0_oneshot | 32 bit ve 64 bit sayaç SysTick ile aynı hızda (±%1/2); tek atımlık mod bir kez biter |
+| timer | wtimer0_write_order | 64 bit üst kelimeyi bilerek ters sırada (TAILR'den sonra) yazar. PASS: üst kelime 0 kalır (kart, 2026-12-25). TBILR ara okumaları ve RIS GOLD |
 | timer | watchdog0_irq | Watchdog 0, 10 ms kesme (resetsiz), LOCK |
 | adc | init, temp_sensor, seq0_two_steps, ain0_pe3 | İç sıcaklık sensörü 64x ortalama, 5..85 °C (değer VAL); 2 adımlı dizi FIFO'su; AIN0 (PE3) ham değer VAL |
 | ssi | ssi0_spi_8bit_loopback, ssi0_spi_mode3_12bit, ssi1_ti_16bit_loopback | İç geri döngü (LBM) ile SPI mod 0 ve mod 3, TI çerçeve |
 | i2c | i2c0_loopback, i2c0_address_nack | I2C0 iç geri döngü: master 4 bayt yazar, slave'den 1 bayt okur; cevapsız adres → ADRACK hatası |
 | pwm | pwm1_gen2_pf1 | M1PWM5 (PF1, kırmızı LED kısık), 1 kHz, sayaç sıfır kesmesi 50 ms'de 50 |
-| qei | qei0_registers, qei1_jumper_quadrature | POS/MAXPOS, hız zamanlayıcısı; kablo varsa PE1/PE2'den 100 kenar → POS = ±100 |
+| qei | qei0_registers, qei1_jumper_quadrature | POS/MAXPOS yaz/oku, hız zamanlayıcısı yukarı sayar, birim çalışırken yazılan POS yerinde kalır. ENABLE'dan sonraki POS, STAT, RIS GOLD; kablo varsa PE1/PE2'den 100 kenar → POS = ±100 |
 | interactive | sw1_press, sw2_press | `PROMPT` satırından sonra 4 s içinde düğme |
 | reset (RESET_TESTS=1) | sw_then_watchdog | Açılışta SYSRESETREQ → RESC.SW, sonra watchdog reseti → RESC.WDT0. Program her resette baştan başlar, log üç BEGIN bölümü içerir |
 | udma (full) | sw_channel_mem2mem | Yazılım kanalı 30 ile 64 sözcük kopya |
@@ -174,9 +175,10 @@ Emülatörde aynı testleri açmak için kart dosyasında bu pinleri birbirine b
 
 ## Doğrulanmamış noktalar
 
-- Bu yazılım henüz gerçek kartta çalıştırılmadı. Dijital ikizde (`dt_board_sim`,
-  `boards/ek_tm4c123gxl.yaml`, 2026-12-18) bütün sürümler geçiyor: ana 67 PASS / 0 FAIL / 2 SKIP,
-  tam 72/0/2, `RESET_TESTS=1` 68/0/2, PE1-PC5 ve PE2-PC6 kablolu 69/0/0. Loglar:
+- Sürüm 1.0 (ana) 2026-12-25'te gerçek kartta koştu: 65 PASS / 2 FAIL / 2 SKIP
+  (`boards/ek_tm4c123gxl/logs/kart_core_2026-12-25_v1.0.log`). Sürüm 1.1 henüz kartta koşmadı; tam ve
+  `RESET_TESTS=1` sürümleri de. Dijital ikizde (`dt_board_sim`) sürüm 1.1: ana 68 PASS / 0 FAIL / 2 SKIP,
+  tam 73/0/2, `RESET_TESTS=1` 69/0/2, PE1-PC5 ve PE2-PC6 kablolu 70/0/0. Loglar:
   `boards/ek_tm4c123gxl/logs/`. Çekirdek ve FPU testleri QEMU'da (Cortex-M4F) 15/15 geçmişti.
 - Altın değerler (`include/golden_expected.h`) QEMU'dan alındı. Kartta farklı çıkarsa doğru olan
   karttır; `make golden` yerine değerleri karttan alıp dosyayı güncelleyin.
@@ -195,6 +197,17 @@ Emülatörde aynı testleri açmak için kart dosyasında bu pinleri birbirine b
 - `udma.sw_channel_mem2mem`: GCC -O2 kontrol yapısının üç yazmasını DMASWREQ yazmasından sonraya
   taşıyordu; µDMA boş yapı okuyordu. Yapı artık `volatile` ve tetikten önce `dsb` var.
 - `out/` bu düzeltmelerle yeniden derlendi (arm-none-eabi-gcc 13.2.1).
+
+## Sürüm 1.1 (2026-12-25, gerçek kartın ilk kaydından sonra)
+
+- `timer.wtimer0_64bit`: test 64 bit değeri ters sırada yazıyordu (önce TAILR, sonra TBILR); kartta üst
+  kelime 0 okundu. Artık TivaWare sırasıyla önce TBILR yazılıyor. Ters sıra ayrı test oldu:
+  `timer.wtimer0_write_order`.
+- `qei.qei0_registers`: kartta konum ENABLE'dan sonra 123'te kalmadı, ama test yeni değeri yazdırmıyordu.
+  Artık değer yazdırılıyor ve GOLD: ikizden farklı çıkarsa karşılaştırmada görünür. PASS ölçütü, birim
+  çalışırken yeniden yazılan konumun yerinde kalması.
+- Sürüm 1.0'ın ELF'i düzeltilen ikizde koşturulunca bütün GOLD ve REG satırları kartla aynı
+  (GOLDCRC 0xA31D680D); tek fark `qei.qei0_registers`.
 
 ## Yeni test eklemek
 

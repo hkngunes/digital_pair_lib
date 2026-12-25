@@ -18,9 +18,9 @@ Bu ortamdan TI veri sayfası PDF'ine (SPMS376E, bölüm 14 "UART", s. 893-950) e
 | Taban adresler | UART0 0x4000C000, 1 0x4000D000, 2 0x4000E000, 3 0x4000F000, 4 0x40010000, 5 0x40011000, 6 0x40012000, 7 0x40013000 | SVD |
 | NVIC IRQ | UART0 5, UART1 6, UART2 33, UART3 59, UART4 60, UART5 61, UART6 62, UART7 63 | SVD |
 | Ofsetler | DR 0x000, RSR/ECR 0x004, FR 0x018, ILPR 0x020, IBRD 0x024, FBRD 0x028, LCRH 0x02C, CTL 0x030, IFLS 0x034, IM 0x038, RIS 0x03C, MIS 0x040, ICR 0x044, DMACTL 0x048, 9BITADDR 0x0A4, 9BITAMASK 0x0A8, PP 0xFC0, CC 0xFC8 | SVD |
-| ID registerları | PeriphID4..7 (0xFD0..) = 0; PeriphID0..3 (0xFE0..) = 0x60, 0x00, 0x18, 0x01; PCellID0..3 (0xFF0..) = 0x0D, 0xF0, 0x05, 0xB1 | MEM (SVD'de yok) |
+| ID registerları | PeriphID4..7 (0xFD0..) = 0; PeriphID0..3 (0xFE0..) = 0x11, 0x00, 0x18, 0x01; PCellID0..3 (0xFF0..) = 0x0D, 0xF0, 0x05, 0xB1. PeriphID0..3 ve PCellID **Kartta doğrulandı (2026-12-25)** (ilk sürüm PeriphID0 = 0x60). F28388D CM'nin UART'ı aynı kodu kullanıyor; onda bu değere bakılmadı | kart |
 | Bit alanları | DR: OE 11, BE 10, PE 9, FE 8, DATA 7:0. FR: TXFE 7, RXFF 6, TXFF 5, RXFE 4, BUSY 3, CTS 0. LCRH: SPS 7, WLEN 6:5, FEN 4, STP2 3, EPS 2, PEN 1, BRK 0. CTL: CTSEN 15, RTSEN 14, RTS 11, RXE 9, TXE 8, LBE 7, HSE 5, EOT 4, SMART 3, SIRLP 2, SIREN 1, UARTEN 0. Kesme: 9BIT 12, OE 10, BE 9, PE 8, FE 7, RT 6, TX 5, RX 4, CTS 1. DMACTL: DMAERR 2, TXDMAE 1, RXDMAE 0. 9BITADDR: 9BITEN 15, ADDR 7:0 | SVD |
-| Reset değerleri | CTL 0x300 (TXE, RXE), IFLS 0x12 | TRM + MEM |
+| Reset değerleri | CTL 0x300 (TXE, RXE), IFLS 0x12. IFLS **Kartta doğrulandı (2026-12-25)** | TRM + MEM |
 | | FR 0x90, 9BITAMASK 0xFF, PP 0x3 (9 bit ve akıllı kart desteği), diğerleri 0 | MEM |
 | FIFO | TX 16x8, RX 16x12 (veri + 4 hata biti). FEN=0 iken 1 karakterlik tutucu | MEM |
 | Baud | BRD = UARTSysClk / (ClkDiv x Baud), ClkDiv = 16 (HSE=1 ise 8), BRD = IBRD + FBRD/64. IBRD/FBRD ancak LCRH yazılınca etkin olur | MEM |
@@ -38,7 +38,7 @@ Bu ortamdan TI veri sayfası PDF'ine (SPMS376E, bölüm 14 "UART", s. 893-950) e
 | Stop biti | Alıcı yalnız ilk stop bitini denetler | MEM |
 | 9 bit mod | 9BITEN=1: parite yerindeki bit adres niteleyicisi; alıcı parite denetimi yapmaz. Adres, (alınan AND MASK) = (ADDR AND MASK) ise eşleşir; eşleşmeyen adresten sonraki veri atılır. Eşleşmede 9BITRIS | MEM |
 | Akış kontrolü | U1RTS/U1CTS pinleri yalnız UART1'de. CTSEN=1 iken CTS kalkıksa gönderim bekler; FR.CTS = CTS etkin | MEM |
-| Saat kapısı | RCGCUART biti 0 iken registera erişim bus fault | MEM |
+| Saat kapısı | RCGCUART biti 0 iken registera erişim bus fault. **Kartta doğrulandı (2026-12-25)** (UART2, CFSR 0x8200) | MEM, kart |
 
 ## Varsayımlar (U: UART, V: sanal COM portu)
 
@@ -46,7 +46,7 @@ Bu ortamdan TI veri sayfası PDF'ine (SPMS376E, bölüm 14 "UART", s. 893-950) e
 |---|---|---|
 | U-1 | RX kesmesi FIFO seviyesi aşıldıktan sonra gelen her karakterde yeniden set edilir (yalnız geçişte değil). ICR ile temizlenip veri bırakılırsa bir sonraki karakter kesmeyi yeniden üretir | PL011 böyle; yazılımın kesme kaçırıp takılmasını önler. Gerçek çip yalnız geçişte set ediyorsa bu model daha "affedici" olur |
 | U-2 | IBRD = 0 geçersiz bölücüdür: hiçbir şey gönderilmez/alınmaz, `invalid_baud` uyarısı | PL011 belgesinde böyle; TM4C için doğrulanmadı |
-| U-3 | Break alındığında FIFO'ya veri 0 ile BE ve FE birlikte yazılır | PL011 davranışı (Linux sürücüsü BE varken FE'yi yok sayar) |
+| U-3 | Break alındığında FIFO'ya veri 0 ile BE ve FE birlikte yazılır | **Kartta doğrulandı (2026-12-25)**: break sonrası DR = 0xD00 (OE, BE, FE) test yazılımının dizisinde model ile aynı |
 | U-4 | Alıcı yalnız ilk stop bitini örnekler | MEM ile aynı, PDF'te doğrulanmalı |
 | U-5 | Overrun'dan sonra FIFO'ya yazılan ilk karakterin OE biti 1'dir | PL011'e dayanır, doğrulanmadı |
 | U-6 | Boş RX FIFO'dan DR okuması 0 döner, RSR değişmez | Belirsiz (veri sayfası "tanımsız" diyebilir) |

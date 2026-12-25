@@ -21,10 +21,10 @@
 |---|---|---|---|
 | A-1 | Bellek haritası | flash 0x0–0x3FFFF, ROM 0x01000000, SRAM 0x20000000–0x20007FFF, bit-band 0x22000000 / 0x42000000 | DS? Tablo 2-4 |
 | A-2 | Flash okuma bekleme | 0 gecikme (40 MHz üstü prefetch/bekleme durumları yok) | DS? 8.2.3 |
-| A-3 | Flash dizisine doğrudan yazma | COMMAND_ERROR (CPU'da bus fault) + olay | DS? |
+| A-3 | Flash dizisine doğrudan yazma | yok sayılır: bus fault yok, içerik değişmez, `flash_direct_write_ignored` uyarı olayı | **Kartta doğrulandı (2026-12-25)** (ilk sürüm bus fault veriyordu) |
 | A-4 | COMT | FMA=0..7: FMPRE0/FMPPE0..FMPRE3/FMPPE3 (çift=PRE, tek=PPE), o anki register değeri; FMA=0x80000000+n: USER_REGn ← FMD; FMA=0x75100000: BOOTCFG ← FMD, NW temizlenir. Kalıcı bitler yalnız 1→0. Yeni KEY bir sonraki resette geçerli | DS? 8.2.3 |
 | A-5 | MERASE + koruma | korumalı (FMPPE=0) bloklar atlanır, ARIS kurulur | DS? |
-| A-6 | Flash süreleri | sözcük 30 µs, 1 KB silme 12 ms, toplu silme 16 ms, COMT 30 µs; tampon yazma = sözcük süresi × sözcük sayısı (parametre) | DS? Tablo 24-27 |
+| A-6 | Flash süreleri | sözcük 30 µs, 1 KB silme 12 ms, toplu silme 16 ms, COMT 30 µs; tampon yazma = sözcük süresi × sözcük sayısı (parametre) | DS? Tablo 24-27. Kart ölçümü 2026-12-25: sözcük 66 µs, zaten silinmiş 1 KB blok 69 µs; tek ölçüm, model değiştirilmedi |
 | A-7 | EEDBGME anahtarı | 0xE37B (TivaWare `EEPROM_MASS_ERASE_KEY`) | DS? 8.5 |
 | A-8 | FMPRE | varsayılan yalnız olay; `enforce_read_protect` ile veri okuması slave hatası | DS? Tablo 8-1 |
 | A-9 | EEPROM kesmesi | EEINT.INT=1 iken işlem bitince FCRIS.ERIS kilitlenir, FCMISC ile temizlenir; flash kesmesiyle ortak hat | DS? |
@@ -32,10 +32,10 @@
 | A-11 | FMPRE/FMPPE yazma | yalnız bit temizler (1 yapılamaz), COMT olmadan reset ile geri gelir | DS? |
 | A-12 | ROMSWMAP | 0 okunur | DS? |
 | A-13 | Salt okunur register'a yazma | yok sayılır (hata değil) | DS? |
-| A-14 | EERDWRINC | ofset 15'ten 0'a sarar, blok artmaz | DS? 8.2.4 |
+| A-14 | EERDWRINC | ofset 15'ten 0'a sarar, blok artmaz | Ofset sarması **Kartta doğrulandı (2026-12-25)**; bloğun artmadığına bakılmadı |
 | A-15 | WORKING iken EEPROM yazma | yazma düşer, EEDONE.WRBUSY kurulur | DS? |
 | A-16 | EEPROM parola | EEPASS0..2 her sözcük bir kez, kilit açıkken yazılır; EEUNLOCK'a sırayla yazılınca açılır; 0xFFFFFFFF yeniden kilitler (TivaWare EEPROMBlockLock); blok 0 parolası tümünü kilitler; reddedilen okuma 0 döner; EEPASS okuması 1 = parola var | DS? 8.2.4 |
-| A-17 | EEPROM süreleri | sözcük yazma 50 µs, toplu silme 10 ms | DS? Tablo 24-28 |
+| A-17 | EEPROM süreleri | sözcük yazma 50 µs, toplu silme 10 ms | DS? Tablo 24-28. Kart ölçümü 2026-12-25: sözcük 131 µs; model değiştirilmedi |
 | A-18 | Geçersiz EEBLOCK (≥32) | yok sayılır + olay | DS? |
 | A-19 | Tuzak ROM vektörü | SP=0x20008000, reset = ROM boot taslağı (BKPT) | MODEL |
 | A-20 | ROM_VERSION | trap modunda 0 | — |

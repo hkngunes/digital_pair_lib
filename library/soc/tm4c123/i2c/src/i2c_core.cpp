@@ -316,7 +316,7 @@ void Core::master_op_done(const BusResult& r_in, Ps now) {
       emit(now, "start", {{"address", hex(op.addr)}, {"rw", op.read ? "r" : "w"}, {"ack", r.ack ? "1" : "0"},
                           {"repeated", op.repeated ? "1" : "0"}}, Level::Debug);
       if (!r.ack) {
-        status_err_ |= MCS_ADRACK | MCS_ERROR;
+        status_err_ |= MCS_ADRACK | MCS_DATACK | MCS_ERROR;  // the board sets DATACK as well [I-13]
         job_skip_data_ = true;
         mstate_ = MState::Err;
         emit(now, "address_nack", {{"address", hex(op.addr)}}, Level::Info);

@@ -179,9 +179,10 @@ uint32_t Core::peek(uint32_t off) const {
     case MAXPOS: return maxpos_;
     case LOAD: return load_;
     case TIME: {
-      if (!vel_on() || hz_ <= 0) return load_;
+      // Counts up from 0 to LOAD (board log 2026-12-25: 1 -> 4064 in 50 us at 80 MHz) [Q-13]
+      if (!vel_on() || hz_ <= 0) return 0;
       const uint64_t e = static_cast<uint64_t>(std::floor(static_cast<double>(last_ - vel_start_) * 1e-12 * hz_ + 1e-9));
-      return e >= load_ ? 0 : static_cast<uint32_t>(load_ - e);
+      return e >= load_ ? load_ : static_cast<uint32_t>(e);
     }
     case COUNT: return count_;
     case SPEED: return speed_;

@@ -66,7 +66,7 @@ TEST(reset_values) {
   CHECK_EQ(h.rd(RIS), 0u);
   CHECK_EQ(h.rd(BIT9AMASK), 0xFFu);
   CHECK_EQ(h.rd(PP), 0x3u);
-  CHECK_EQ(h.rd(PERIPHID0), 0x60u);
+  CHECK_EQ(h.rd(PERIPHID0), 0x11u);   // board log 2026-12-25
   CHECK_EQ(h.rd(PCELLID3), 0xB1u);
   CHECK(h.c.has_register(CC));
   CHECK(!h.c.has_register(0x050));

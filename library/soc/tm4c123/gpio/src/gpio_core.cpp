@@ -88,14 +88,14 @@ Port::Port(const PortConfig& cfg, std::string source) : cfg_(cfg), pins_(cfg.pin
 void Port::reset(double t_s) {
   data_ = dir_ = is_ = ibe_ = iev_ = im_ = ris_ = 0;
   dr4r_ = dr8r_ = odr_ = slr_ = amsel_ = adcctl_ = dmactl_ = 0;
-  dr2r_ = pins_;                                   // DR2R resets to 0xFF [G-2]
+  dr2r_ = 0xFF;                                    // all 8 bits exist on every port [G-13]
   afsel_ = cfg_.afsel_reset & pins_;
   den_ = cfg_.den_reset & pins_;
   pur_ = cfg_.pur_reset & pins_;
   pdr_ = cfg_.pdr_reset & pins_;
   pctl_ = cfg_.pctl_reset;
   locked_ = true;
-  cr_ = pins_ & ~cfg_.commit_locked;
+  cr_ = 0xFF & ~cfg_.commit_locked;                // [G-13]
   for (unsigned p = 0; p < 8; ++p) {
     pad_[p] = PadState::Floating;
     drive_[p] = PadDrive::HiZ;
@@ -208,6 +208,7 @@ BusResult Port::write(uint32_t offset, uint32_t value, uint32_t mask, double t_s
   if (r != BusResult::Ok) return r;
   const uint8_t v = static_cast<uint8_t>(value);
   const uint8_t m = static_cast<uint8_t>(mask) & pins_;  // byte lane 0 holds the pin bits
+  const uint8_t m8 = static_cast<uint8_t>(mask);         // registers with all 8 bits on every port [G-13]
   if (pub_.enabled(Level::Trace))
     pub_.emit(t_s, "register_write", {{"offset", hex(offset)}, {"value", hex(value)}, {"mask", hex(mask)}}, Level::Trace);
 
@@ -216,6 +217,7 @@ BusResult Port::write(uint32_t offset, uint32_t value, uint32_t mask, double t_s
     data_ = (data_ & ~sel) | (v & sel);
   } else {
     auto plain = [&](uint8_t& reg8) { reg8 = (reg8 & ~m) | (v & m); };
+    auto plain8 = [&](uint8_t& reg8) { reg8 = (reg8 & ~m8) | (v & m8); };
     switch (offset) {
       case reg::DIR: plain(dir_); break;
       case reg::IS: plain(is_); break;
@@ -225,9 +227,9 @@ BusResult Port::write(uint32_t offset, uint32_t value, uint32_t mask, double t_s
       case reg::RIS: case reg::MIS: break;  // read-only
       case reg::ICR: ris_ &= ~(v & m & ~is_); break;  // W1C; level interrupts follow the pin [G-12]
       case reg::AFSEL: write_committed("GPIOAFSEL", afsel_, v, m, t_s); break;
-      case reg::DR2R: plain(dr2r_); dr4r_ &= ~(v & m); dr8r_ &= ~(v & m); break;  // [G-2]
-      case reg::DR4R: plain(dr4r_); dr2r_ &= ~(v & m); dr8r_ &= ~(v & m); break;
-      case reg::DR8R: plain(dr8r_); dr2r_ &= ~(v & m); dr4r_ &= ~(v & m); break;
+      case reg::DR2R: plain8(dr2r_); dr4r_ &= ~(v & m8); dr8r_ &= ~(v & m8); break;  // [G-2]
+      case reg::DR4R: plain8(dr4r_); dr2r_ &= ~(v & m8); dr8r_ &= ~(v & m8); break;
+      case reg::DR8R: plain8(dr8r_); dr2r_ &= ~(v & m8); dr4r_ &= ~(v & m8); break;
       case reg::ODR: plain(odr_); break;
       case reg::PUR: write_committed("GPIOPUR", pur_, v, m, t_s); pdr_ &= ~(v & m & cr_); break;  // [G-2]
       case reg::PDR: write_committed("GPIOPDR", pdr_, v, m, t_s); pur_ &= ~(v & m & cr_); break;
@@ -243,7 +245,7 @@ BusResult Port::write(uint32_t offset, uint32_t value, uint32_t mask, double t_s
         if (locked_) {
           emit(t_s, "cr_write_ignored", {{"value", hex(value)}, {"hint", "GPIOLOCK is locked"}}, Level::Warn);
         } else {
-          plain(cr_);
+          plain8(cr_);
         }
         break;
       case reg::AMSEL: plain(amsel_); break;

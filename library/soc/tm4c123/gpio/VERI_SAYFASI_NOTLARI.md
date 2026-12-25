@@ -16,8 +16,8 @@ Bu ortamdan TI veri sayfası PDF'ine erişilemedi (ti.com, keil.com, mouser.com 
 
 | No | Varsayım | Neden / risk |
 |---|---|---|
-| G-1 | Tablo 10-1 sıfırlama değerleri: PC[3:0] AFSEL=DEN=PUR=1, PCTL=1; PA[1:0] PCTL=1, PA[5:2] PCTL=2, PB[3:2] PCTL=3 ama AFSEL=0; diğer her şey 0 | Hafızadan. Yanlışsa yalnız sıfırlamadan sonra okunan değerler farklı olur; manifestten değiştirilebilir |
-| G-2 | DR2R sıfırlama 0xFF. DRxR'den birine 1 yazmak diğer ikisindeki biti temizler; PUR'a 1 yazmak PDR bitini, PDR'ye 1 yazmak PUR bitini temizler | Hafızadan (veri sayfası açıklamalarıyla tutarlı) |
+| G-1 | Tablo 10-1 sıfırlama değerleri: PC[3:0] AFSEL=DEN=PUR=1, PCTL=1; PA[1:0] PCTL=1, PA[5:2] PCTL=2, PB[3:2] PCTL=3 ama AFSEL=0; diğer her şey 0 | **Kartta doğrulandı (2026-12-25)**: A..F portlarının DIR, AFSEL, DEN, PUR, PDR, ODR, DR2R, PCTL, LOCK, CR, AMSEL, SLR değerleri |
+| G-2 | DR2R sıfırlama 0xFF. DRxR'den birine 1 yazmak diğer ikisindeki biti temizler; PUR'a 1 yazmak PDR bitini, PDR'ye 1 yazmak PUR bitini temizler | DR2R 0xFF ve PUR/PDR'nin birbirini silmesi **Kartta doğrulandı (2026-12-25)**. DRxR'lerin birbirini silmesi bakılmadı (veri sayfası açıklamalarıyla tutarlı) |
 | G-3 | Alternatif fonksiyon pini yalnız AFSEL=1, DEN=1 ve PCTL kodu eşleşirken sürer; çıkışın açık-akaçlı (ODR) olması da uygulanır | Model kararı |
 | G-4 | DEN=0 iken pin ne dijital giriş ne çıkış olarak çalışır (giriş 0 okunur, pin sürülmez). Çıkış pininde GPIODATA okuması pin değil, veri registerını döndürür | Veri sayfasındaki "digital input or output" ifadesine dayanır, doğrulanmadı |
 | G-5 | RCGCGPIO biti 0 iken erişim slave hatası (TLM_GENERIC_ERROR -> bus fault) | Yaygın bilinen davranış; PRGPIO gecikmesi modellenmedi |
@@ -28,6 +28,7 @@ Bu ortamdan TI veri sayfası PDF'ine erişilemedi (ti.com, keil.com, mouser.com 
 | G-10 | Ayrılmış ofsetler varsayılan olarak 0 okunur, yazma yok sayılır (uyarı olayı); reserved_access_faults ile bus fault | Değişmemiş binary'leri bozmamak için |
 | G-11 | PeriphID/PCellID: 00 00 00 00 61 00 18 01 0D F0 05 B1 | Hafızadan |
 | G-12 | Seviye kesmesinde RIS pini izler, ICR etkisizdir; IS/IBE/IEV değişimi kendi başına kenar üretmez. Kenar algılama DEN sonrası girişten yapılır | Veri sayfası seviye kesmesinin kaynak bırakınca temizlendiğini söyler; config değişimindeki sahte kesme (veri sayfası uyarısı) modellenmedi |
+| G-13 | DR2R/DR4R/DR8R ve CR her portta 8 bit tutar; port E ve F'de olmayan pinlerin bitleri de vardır | **Kartta doğrulandı (2026-12-25)**: PE DR2R 0xFF, CR 0xFF; PF DR2R 0xFF, CR 0xFE, kilit açılıp PF0 işlenince 0xFF. DR4R/DR8R'nin üst bitleri aynı sayıldı |
 | B-1 | Floating veya çakışan tel LED'i söndürür (DTC114E'nin baz-emetör direnci tabanı kapalı tutar) | S-5 parçasından çıkarım |
 | B-2 | SW1/SW2 basılınca pini toprağa çeker, kartta harici pull-up yok; GPIOPUR gerekir | Kılavuz metni bunu açık söylemiyor; S-1 ve TivaWare örnekleri pull-up açıyor |
 | B-3 | Sıçrama: hedef duruma geç, bounce_edges kez rastgele aralıklarla değiştir, hedefte kal | Model kararı, tohumlu ve tekrarlanabilir |

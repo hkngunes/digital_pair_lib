@@ -51,6 +51,7 @@ void Core::reset(Ps now) {
   cfgr_ = ctl_ = imr_ = ris_ = 0;
   rtc_pd_ = 0;
   staged_reg_ = -1;
+  hold_ilr_ = hold_match_ = 0;
   update_irq();
   update_ccp(0);
   update_ccp(1);
@@ -562,7 +563,7 @@ uint32_t Core::peek(uint32_t off) const {
     case reg::TBPS: return h_[1].ps_latch;
     case reg::TAPV: return split ? fmt_ps(0, geo(0), h_[0].v, h_[0].sub) : 0;
     case reg::TBPV: return split ? fmt_ps(1, geo(1), h_[1].v, h_[1].sub) : 0;
-    case reg::PP: return wide() ? 1 : 0;
+    case reg::PP: return 0;  // the wide blocks read 0 too [T-15]
     default: return 0;
   }
 }
@@ -572,14 +573,12 @@ void Core::write(uint32_t off, uint32_t v, Ps now) {
   emit("register_write", {{"offset", hex(off)}, {"value", hex(v)}}, dt::obs::Level::Trace);
   const bool split = cfgr_ == CFG_SPLIT;
   const bool wide_concat = wide() && !split;
-  // 64-bit interlock: upper word staged until the matching lower word [T-10]
+  // 64-bit interlock: an upper word not followed by its lower word has no effect [T-10]
   if (staged_reg_ >= 0) {
     const bool pair = (staged_reg_ == int(reg::TBILR) && off == reg::TAILR) ||
                       (staged_reg_ == int(reg::TBMATCHR) && off == reg::TAMATCHR);
     if (!pair) {
       emit("write_update_error", {{"staged", hex(staged_reg_)}, {"offset", hex(off)}}, dt::obs::Level::Warn);
-      if (staged_reg_ == int(reg::TBILR)) h_[1].ilr = staged_val_;
-      else h_[1].match = h_[1].match_eff = staged_val_;
       staged_reg_ = -1;
       raise(INT_WUE);
     }
@@ -641,27 +640,27 @@ void Core::write(uint32_t off, uint32_t v, Ps now) {
       update_irq();
       break;
     case reg::TAILR:
-      if (wide_concat && staged_reg_ == int(reg::TBILR)) { h_[1].ilr = staged_val_; staged_reg_ = -1; }
+      if (wide_concat) { h_[1].ilr = hold_ilr_; staged_reg_ = -1; }  // takes the holding register as it is [T-10]
       h_[0].ilr = v & lim;
       if (!split && !wide()) h_[1].ilr = v >> 16;  // upper half of a 32-bit value = TBILR
       after_ilr(0);
       break;
     case reg::TBILR:
-      if (wide_concat) { staged_reg_ = int(reg::TBILR); staged_val_ = v; break; }
+      if (wide_concat) { staged_reg_ = int(reg::TBILR); hold_ilr_ = v; break; }
       if (!split && !wide()) { h_[0].ilr = (h_[0].ilr & 0xFFFF) | (v << 16); h_[1].ilr = v & 0xFFFF; after_ilr(0); break; }
       h_[1].ilr = v & lim;
       after_ilr(1);
       break;
     case reg::TAMATCHR:
-      if (wide_concat && staged_reg_ == int(reg::TBMATCHR)) {
-        h_[1].match = staged_val_; staged_reg_ = -1;
+      if (wide_concat) {
+        h_[1].match = hold_match_; staged_reg_ = -1;
         if (!(h_[0].mr & MR_MRSU) || !h_[0].en) h_[1].match_eff = h_[1].match;
       }
       h_[0].match = v & lim;
       set_match(0);
       break;
     case reg::TBMATCHR:
-      if (wide_concat) { staged_reg_ = int(reg::TBMATCHR); staged_val_ = v; break; }
+      if (wide_concat) { staged_reg_ = int(reg::TBMATCHR); hold_match_ = v; break; }
       if (!split && !wide()) { h_[0].match = (h_[0].match & 0xFFFF) | (v << 16); set_match(0); break; }
       h_[1].match = v & lim;
       set_match(1);

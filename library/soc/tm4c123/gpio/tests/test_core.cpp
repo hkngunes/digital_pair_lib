@@ -38,8 +38,8 @@ constexpr uint32_t DATA_ALL = 0x3FC;
 TEST(reset_values_port_f) {
   Bench b('F');
   CHECK_EQ(b.rd(reg::LOCK), 1u);
-  CHECK_EQ(b.rd(reg::CR), 0x1Eu);     // PF0 locked
-  CHECK_EQ(b.rd(reg::DR2R), 0x1Fu);
+  CHECK_EQ(b.rd(reg::CR), 0xFEu);     // PF0 locked; board log 2026-12-25 [G-13]
+  CHECK_EQ(b.rd(reg::DR2R), 0xFFu);
   CHECK_EQ(b.rd(reg::DEN), 0u);
   CHECK_EQ(b.rd(reg::PCTL), 0u);
   CHECK_EQ(b.rd(0xFE0), 0x61u);       // PeriphID0
@@ -64,7 +64,8 @@ TEST(other_ports_reset) {
   CHECK_EQ(a.rd(reg::CR), 0xFFu);
   CHECK_EQ(a.rd(reg::PCTL), 0x00222211u);
   CHECK_EQ(d.rd(reg::CR), 0x7Fu);
-  CHECK_EQ(e.rd(reg::DR2R), 0x3Fu);
+  CHECK_EQ(e.rd(reg::DR2R), 0xFFu);   // [G-13]
+  CHECK_EQ(e.rd(reg::CR), 0xFFu);
   bool threw = false;
   try { PortConfig::tm4c123('G'); } catch (const std::invalid_argument&) { threw = true; }
   CHECK(threw);
@@ -151,7 +152,7 @@ TEST(lock_and_commit_pf0) {
   CHECK(b.count("commit_blocked") == 2);
   // CR write while locked is ignored
   b.wr(reg::CR, 0x1F);
-  CHECK_EQ(b.rd(reg::CR), 0x1Eu);
+  CHECK_EQ(b.rd(reg::CR), 0xFEu);   // [G-13]
   // Unlock, commit PF0, configure
   b.wr(reg::LOCK, reg::LOCK_KEY);
   CHECK_EQ(b.rd(reg::LOCK), 0u);

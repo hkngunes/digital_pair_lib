@@ -11,7 +11,8 @@ rehberle ilgili gözlemler ayrı dosyada: `kart-kesif-rehberi-geribildirim.md`.
 | Kart | `ek_tm4c123gxl` (TI EK-TM4C123GXL LaunchPad, TM4C123GH6PM) |
 | Durum | **HAZIR**: ENGELLEYİCİ soru yok |
 | Doğrulama | `validate_board.py`: OK (56 bileşen, 414 bağlantı). `dt_board_sim` ile çalışıyor |
-| Test yazılımı | ana 67 PASS / 0 FAIL / 2 SKIP; tam 72/0/2; reset 68/0/2; kablolu 69/0/0 (bkz. bölüm 8) |
+| Test yazılımı 1.1 (ikizde) | ana 68 PASS / 0 FAIL / 2 SKIP; tam 73/0/2; reset 69/0/2; kablolu 70/0/0 (bkz. bölüm 8) |
+| Gerçek kart | sürüm 1.0, 2026-12-25: 65/2/2 (bkz. bölüm 9) |
 | Açık soru | ENGELLEYİCİ 0, ÖNEMLİ 5, AYRINTI 8 |
 
 ## 2. Kaynak envanteri (adım 0)
@@ -110,6 +111,7 @@ VARSAYILAN (ROM içeriği yok, S-05). `icdi.mode: test` simülatörün kendi aya
 ## 7. Açık sorular
 
 ### S-01 · ÖNEMLİ · Onay: kimlik ve reset değerleri
+- **2026-12-25: KAPANDI** (DC5..DC9 dışında). Kartın kaydı alındı, model varsayılanları karta göre düzeltildi (`logs/kart_core_2026-12-25_v1.0.log`).
 - **Adım:** 2, 3
 - **Ne arıyorum:** DID0/DID1/DC0-DC9, RCC/RCC2 reset değerleri, GPIO reset tablosu gerçek kartta ne okuyor.
 - **Neden gerekli:** Modeller bu değerleri veri sayfası yerine hafızadan aldı; yazılım kimlik okursa fark görür.
@@ -136,9 +138,11 @@ VARSAYILAN (ROM içeriği yok, S-05). `icdi.mode: test` simülatörün kendi aya
 - **Durum:** GPIO manifestinde `reset` portu yok; yazılım veya watchdog resetinden sonra GPIO register'ları ikizde korunur, gerçek çipte reset değerine döner. Reset testi yine de geçiyor (GPIO'yu baştan kuruyor).
 
 ### S-03 · AYRINTI · Onay: SysTick referans saati
+- 2026-12-25: kartta STCALIB = 40000 okundu, 4 MHz'te tam 10 ms. Varsayımı destekliyor; saat doğrudan ölçülmedi.
 - PIOSC/4 = 4 MHz varsayıldı (MAN cortex_m4f A-1). Test yazılımı SysTick'i sistem saatiyle kullanıyor; etkisiz.
 
 ### S-02 · AYRINTI · PP register boşlukları
+- **2026-12-25: KAPANDI.** Kart bu adreslerde 0 okuyor, bus fault yok; sysctl modeli düzeltildi (A-17).
 - Sistem kontrolde 0x34C, 0x350, 0x354 ikizde bus fault veriyor (`boot.ids` GOLD). Kart logu söyler.
 
 ### S-06 · AYRINTI · VBAT
@@ -159,17 +163,39 @@ VARSAYILAN (ROM içeriği yok, S-05). `icdi.mode: test` simülatörün kendi aya
 ### S-13 · AYRINTI · ADC analog girişleri
 - `adc*.ain[]` bağlı değil (0 V). Gerçek kartta PE3 boşta. Test yazılımı yalnız değeri yazıyor (VAL).
 
-## 8. Test yazılımı sonuçları (dt_board_sim, 2026-12-18)
+## 8. Test yazılımı sonuçları (dt_board_sim; sürüm 1.1, 2026-12-25)
 
 | Sürüm | Log | Sonuç | Simülasyon / duvar saati |
 |---|---|---|---|
-| ana (`tm4c123gxl_tests.elf`) | `ek_tm4c123gxl/logs/emu_core.log` | 67 PASS, 0 FAIL, 2 SKIP (kablo yok) | 3.4 s / ~6 s |
-| tam (`_full.elf`: uDMA, HIB, CAN, USB) | `logs/emu_full.log` | 72 / 0 / 2 | 3.5 s / ~6 s |
-| `RESET_TESTS=1` | `logs/emu_reset.log` | 68 / 0 / 2; SW reseti RESC=0x10, watchdog reseti RESC=0x08 | 3.5 s / ~7 s |
-| ana + PE1-PC5, PE2-PC6 kabloları | `logs/emu_jumpers.log` | 69 / 0 / 0; QEI1 POS=100 | 3.4 s / ~6 s |
+| ana (`tm4c123gxl_tests.elf`) | `ek_tm4c123gxl/logs/emu_core.log` | 68 PASS, 0 FAIL, 2 SKIP (kablo yok) | 3.4 s / ~6 s |
+| tam (`_full.elf`: uDMA, HIB, CAN, USB) | `logs/emu_full.log` | 73 / 0 / 2 | 3.5 s / ~6 s |
+| `RESET_TESTS=1` | `logs/emu_reset.log` | 69 / 0 / 2; SW reseti RESC=0x10, watchdog reseti RESC=0x08 | 3.5 s / ~7 s |
+| ana + PE1-PC5, PE2-PC6 kabloları | `logs/emu_jumpers.log` | 70 / 0 / 0; QEI1 POS=100 | 3.4 s / ~6 s |
 
-İlk koşuda 4 FAIL vardı; ikisi modelde, ikisi test yazılımında hataydı (README'lerde ayrıntılı):
+İlk koşuda (2026-12-18) 4 FAIL vardı; ikisi modelde, ikisi test yazılımında hataydı (README'lerde ayrıntılı):
 1. **Model:** kesme işleyicisi iki kez çalışıyordu (timer 100/50, GPIO kenar 2/1). CPU, çevre birimine yazdıktan sonra quantum'unu sürdürüyor, kesmeyi temizleyen yazmayı istisna dönüşünde görmüyordu. Düzeltme: `cortex_m4f` `sync_on_periph_write` (varsayılan açık), test `test_periph_sync`.
 2. **Test yazılımı:** PWM 1 kHz testi 80 MHz'te LOAD = 79999 yazıyordu; PWM sayacı 16 bit, değer 14463'e düşüyor, 5.5 kHz çıkıyordu (gerçek kartta da). Düzeltme: PWM saati sistem saati / 2.
 3. **Test yazılımı:** µDMA testinde derleyici kontrol yapısını DMASWREQ yazmasından sonraya taşıyordu. Düzeltme: `volatile` + `dsb`.
 4. **Model:** yazılım resetinden sonra sysctl ve bellek modelleri aynı anda sonsuz döngüye giriyordu (1 ps'den yakın son tarih sıfıra yuvarlanıyordu). Düzeltme: `dt::common::time_until`, testi `test_common`.
+
+## 9. Gerçek kart ile karşılaştırma (2026-12-25)
+
+Kart: EK-TM4C123GXL, üzerinde kablo yok. Yazılım: sürüm 1.0, ana. Kayıt: `ek_tm4c123gxl/logs/kart_core_2026-12-25_v1.0.log`.
+
+İlk karşılaştırmada 27 fark vardı (2 test, 25 GOLD/REG). Düzeltmelerden sonra aynı ELF ikizde bütün GOLD/REG
+satırlarını kartla aynı veriyor (GOLDCRC 0xA31D680D) ve `wtimer0_64bit` kartta olduğu gibi FAIL oluyor.
+
+| Fark | Kart | Yapılan |
+|---|---|---|
+| DID0, DC2, DC3, DC4, SYSPROP, GPIOHBCTL | kayıttaki değerler | sysctl varsayılanları (A-7, A-16) |
+| PP4, 9, 11, 12, 18..21 | 0 | bus fault kaldırıldı (A-17) |
+| PE/PF DR2R ve CR, `gpio.cr_open` | 8 bit | GPIO (G-13) |
+| STK_CALIB | 0x9C40 | kart dosyası `mcu.systick_calib` |
+| FPCCR | 0xC0000000 | ayrı hata değil: PP okumalarının bus fault'u FP bağlamı itiyordu, onlar kalkınca düzeldi |
+| `mem.faulted` (flash'a düz yazma) | yok sayılıyor | bellek modeli (A-3) |
+| `i2c.mcs_nack` | 0xE | DATACK eklendi (I-13) |
+| WT0_PP, UART PeriphID0 | 0, 0x11 | timer (T-15), uart |
+| `timer.wtimer0_64bit` | üst kelime 0 | model (T-10) ve testin yazma sırası |
+| `qei.qei0_registers` | TIME yukarı sayıyor; POS 123'te kalmıyor | TIME düzeltildi (Q-13). **POS açık**: değer yazdırılmamıştı, sürüm 1.1 yazdırıyor |
+
+`logs/emu_*.log` dosyaları sürüm 1.1'dir; yeni kart kaydını `logs/emu_core.log` ile karşılaştırın.

@@ -15,7 +15,7 @@
 //    FCRIS.INVDRIS [TIH name "Invalid Data"]; the bit stays 0.
 //  - Program/erase of a block whose FMPPE bit is 0 is refused, FCRIS.ARIS set.
 //  - Erase = 1 KB block -> 0xFF. MERASE erases every unprotected block (A-5).
-//  - Direct bus writes to the flash array are refused (COMMAND_ERROR, A-3).
+//  - Direct bus writes to the flash array are ignored without a bus fault (A-3, seen on the board).
 #pragma once
 
 #include <array>

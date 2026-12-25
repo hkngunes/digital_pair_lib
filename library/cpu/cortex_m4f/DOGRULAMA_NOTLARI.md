@@ -27,8 +27,8 @@ modelini (NVIC, EXC_RETURN, yığınlama, tembel FP) sağlamıyor. Bunların hep
 | SystemC: TLM üzerinden (DMI açık/kapalı), IRQ zamanı ≤ 1 quantum, clk_hz değişimiyle SysTick | test_sc | geçiyor |
 
 ## Varsayımlar ve doğrulanmamış noktalar
-- **A-1** CLKSOURCE=0 iken SysTick saati PIOSC/4 = 4 MHz. TivaWare belgelerinde böyle; veri sayfası metni okunamadı. `systick_ref_hz` ile değiştirilebilir.
-- **A-2** STCALIB 0 okunur. Doğrulanmadı (`systick_calib`).
+- **A-1** CLKSOURCE=0 iken SysTick saati PIOSC/4 = 4 MHz. TM4C123 kartında STCALIB = 40000 okundu (2026-12-25); 4 MHz'te tam 10 ms, yani değerle tutarlı, ama saat doğrudan ölçülmedi. TivaWare belgelerinde böyle; veri sayfası metni okunamadı. `systick_ref_hz` ile değiştirilebilir.
+- **A-2** STCALIB çipe göre değişir (`systick_calib`, varsayılan 0). TM4C123'te 0x00009C40: **Kartta doğrulandı (2026-12-25)**, değer `boards/ek_tm4c123gxl.yaml` içinde.
 - **A-3** Reset saati 16 MHz PIOSC; asıl değer sistem kontrol (sysctl) bileşeninden `clk_hz` ile gelir.
 - **A-4** Store bus hataları kesin (precise) modellenir; gerçek M4 yazma tamponu nedeniyle IMPRECISERR verebilir.
 - **A-5** Çevrim sayıları TRM tablosundan yaklaşık (çoğu 1, yükleme +1, alınan dal +2, bölme 2..12, VDIV/VSQRT 14, istisna girişi 12 / dönüşü 10). Flash bekleme durumları bellek bileşeninin TLM gecikmesiyle eklenir.

@@ -16,10 +16,10 @@ TI veri sayfası PDF'i (SPMS376E, bölüm 16 "Inter-Integrated Circuit") bu orta
 | Taban, IRQ | I2C0 0x40020000 / 8, I2C1 0x40021000 / 37, I2C2 0x40022000 / 68, I2C3 0x40023000 / 69 | SVD |
 | MCS | Okuma: CLKTO 7, BUSBSY 6, IDLE 5, ARBLST 4, DATACK 3, ADRACK 2, ERROR 1, BUSY 0. Yazma: HS 4, ACK 3, STOP 2, START 1, RUN 0 | SVD |
 | SCSR | Okuma: OAR2SEL 3, FBR 2, TREQ 1, RREQ 0. Yazma: DA 0 | SVD |
-| Reset değerleri | MCS 0x20 (IDLE), MTPR 0x1, MBMON 0x3, PP 0x1, diğerleri 0 | MEM |
+| Reset değerleri | MCS 0x20 (IDLE), MTPR 0x1, MBMON 0x3, PP 0x1, diğerleri 0. **Kartta doğrulandı (2026-12-25)**: MCR, MTPR, PP | MEM, kart |
 | SCL | SCL_PERIOD = 2 x (1 + TPR) x (SCL_LP + SCL_HP) x CLK_PRD; SCL_LP = 6, SCL_HP = 4. 16 MHz, TPR 7 = 100 kHz; 80 MHz, TPR 39 = 100 kHz | MEM |
 | Komut tablosu | Boşta: START+RUN(+STOP)(+ACK). Gönderme durumunda: RUN, STOP+RUN, STOP, tekrarlanan START. Alma durumunda: RUN(+ACK), STOP+RUN, STOP, tekrarlanan START. TivaWare: SINGLE 0x7, BURST_*_START 0x3 / 0xB, *_CONT 0x1 / 0x9, *_FINISH 0x5, *_ERROR_STOP 0x4, HS_MASTER_CODE_SEND 0x13 | MEM |
-| Hata | Adres veya veri NACK'ında ERROR ve ADRACK/DATACK; komutta STOP varsa STOP gönderilir, yoksa yazılım ERROR_STOP (0x4) gönderir | MEM |
+| Hata | Adres NACK'ında ERROR, ADRACK ve DATACK (I-13), veri NACK'ında ERROR ve DATACK; komutta STOP varsa STOP gönderilir, yoksa yazılım ERROR_STOP (0x4) gönderir | MEM |
 | Kesme | Her komut bitince MRIS.RIS (hatalı da olsa) | MEM |
 | Slave | Alınan bayt: RREQ, ilk baytta FBR; SDR okunana kadar SCL tutulur. Master okuyunca: TREQ; SDR yazılana kadar SCL tutulur | MEM |
 | Adres | Yalnız 7 bit | MEM |
@@ -42,6 +42,7 @@ TI veri sayfası PDF'i (SPMS376E, bölüm 16 "Inter-Integrated Circuit") bu orta
 | I-10 | STOP gelince bekleyen TREQ temizlenir; SDR'a erken yazılan bayt bir sonraki TREQ'te kullanılmaz (TREQ beklenir) | |
 | I-11 | `scl_ok`/`sda_ok` false ise master'ın START'ı hatta çıkmaz, adres NACK görülür (`pins_not_routed`); slave de cevap vermez | Gerçek kartta hat boşta kalır, sonuç aynı: ADRACK |
 | I-12 | LPBK=1 iken master yalnız kendi slave'iyle konuşur, dış hat kullanılmaz; dışarıdan gelen START'a slave cevap vermez | |
+| I-13 | Adres NACK'ında DATACK da set olur (MCS = 0x2E) | **Kartta doğrulandı (2026-12-25)**, yazma yönünde (START+RUN+STOP, iç geri döngü). Okuma yönü aynı sayıldı |
 
 ## Modellenmeyenler
 

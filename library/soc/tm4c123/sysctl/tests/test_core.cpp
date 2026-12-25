@@ -45,6 +45,18 @@ TEST(reset_state_runs_on_piosc_16mhz) {
   CHECK_EQ(c.peek(reg::DID1) & 0x00FF0000u, 0x00A10000u);   // PRTNO TM4C123GH6PM [TW]
   CHECK_EQ(c.peek(reg::DID0) & 0x00FF0000u, 0x00050000u);   // CLASS TM4C123 [TW]
   CHECK_EQ(c.peek(reg::SYSPROP) & 1u, 1u);                   // FPU
+  // Values read from a real EK-TM4C123GXL (board log 2026-12-25) (A-7, A-16, A-17)
+  CHECK_EQ(c.peek(reg::DID0), 0x18050102u);
+  CHECK_EQ(c.peek(reg::DC2), 0x030FF337u);
+  CHECK_EQ(c.peek(reg::DC3), 0xBFFF8FFFu);
+  CHECK_EQ(c.peek(reg::DC4), 0x0004F03Fu);
+  CHECK_EQ(c.peek(reg::SYSPROP), 0x00001D31u);
+  CHECK_EQ(c.peek(reg::GPIOHBCTL), 0x00007E00u);
+  for (uint32_t w : {4u, 9u, 11u, 12u, 18u, 19u, 20u, 21u}) {
+    CHECK(c.is_mapped(reg::PP_BASE + 4 * w));
+    CHECK_EQ(c.peek(reg::PP_BASE + 4 * w), 0u);
+  }
+  CHECK(!c.is_mapped(reg::RCGC_BASE + 0x10));                // other blocks: not read on the board
   CHECK_EQ(c.peek(reg::PP_BASE + 0x08), 0x3Fu);              // PPGPIO: ports A-F
   CHECK_EQ(c.peek(reg::PP_BASE + 0x18), 0xFFu);              // PPUART: UART0-7
   CHECK_EQ(c.peek(reg::PR_BASE + 0x08), 0u);

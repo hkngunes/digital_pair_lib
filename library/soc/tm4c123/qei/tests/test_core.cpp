@@ -120,7 +120,7 @@ TEST(velocity_capture_and_timer_irq) {
   CHECK(f.irq);
   CHECK_EQ(f.c.read(SPEED, 10000 * US), 100u);
   CHECK_EQ(f.c.read(COUNT, 10000 * US), 0u);
-  CHECK_EQ(f.c.read(TIME, 10000 * US + 1000 * US), 160000u - 1 - 16000);
+  CHECK_EQ(f.c.read(TIME, 10000 * US + 1000 * US), 16000u);   // counts up [Q-13]
   // Pre-divider /4 (VELDIV = 2).
   f.c.write(ISC, INT_TIMER, 10001 * US);
   f.t = 10001 * US;

@@ -7,7 +7,7 @@ CROSS   ?= arm-none-eabi-
 CC      := $(CROSS)gcc
 OBJCOPY := $(CROSS)objcopy
 SIZE    := $(CROSS)size
-VERSION ?= 1.0
+VERSION ?= 1.1
 
 ARCH    := -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16
 CFLAGS  := $(ARCH) -O2 -g -ffp-contract=off -ffreestanding -fno-common -ffunction-sections -fdata-sections \

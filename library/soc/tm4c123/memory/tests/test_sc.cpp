@@ -107,7 +107,9 @@ int sc_main(int, char**) {
     CHECK(events["rom_api_call"] >= 1);
     CHECK_EQ(c.wr(kRomBase, 0), tlm::TLM_COMMAND_ERROR_RESPONSE);
     // 3. program flash through the controller, poll FMC
-    CHECK_EQ(c.wr(0x3FC00, 0), tlm::TLM_COMMAND_ERROR_RESPONSE);  // direct write refused
+    CHECK_EQ(c.wr(0x3FC00, 0), tlm::TLM_OK_RESPONSE);  // direct write: no fault, no effect (board log 2026-12-25)
+    CHECK_EQ(c.rd(0x3FC00), 0xFFFFFFFFu);
+    CHECK(events["flash_direct_write_ignored"] >= 1);
     c.wr(kFlashCtrlBase + fc::FMD, 0x0BADF00D);
     c.wr(kFlashCtrlBase + fc::FMA, 0x3FC00);
     c.wr(kFlashCtrlBase + fc::FMC, 0xA4420001u);

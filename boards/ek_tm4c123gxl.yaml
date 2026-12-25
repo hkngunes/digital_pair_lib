@@ -27,6 +27,7 @@ components:
       prio_bits: 3               # KESIN | MAN cortex_m4f (TI hw_nvic.h)
       fpu: true                  # KESIN | Makefile:12 -mfpu=fpv4-sp-d16
       systick_ref_hz: 4000000    # CIKARIM | MAN cortex_m4f A-1: SysTick CLKSOURCE=0 = PIOSC/4 (S-03)
+      systick_calib: 0x9C40      # KESIN | kart kaydı 2026-12-25 (STCALIB = 40000 = 4 MHz'te 10 ms; S-03'ü destekler)
   - id: mem
     type: tm4c123_memory         # 256 KB flash, 32 KB SRAM, 2 KB EEPROM, ROM | KESIN | link.ld:4-5
     params:

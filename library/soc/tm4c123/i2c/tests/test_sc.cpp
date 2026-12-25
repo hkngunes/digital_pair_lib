@@ -146,7 +146,7 @@ struct Bench : sc_module {
     CHECK_EQ(got[2], 0xBEu);
     // --- nobody at 0x51: address NACK, STOP still sent (SINGLE_SEND)
     cpu0.wr(I2CMSA, 0x51 << 1);
-    CHECK_EQ(cpu0.ctl(0x7), MCS_ERROR | MCS_ADRACK);
+    CHECK_EQ(cpu0.ctl(0x7), MCS_ERROR | MCS_ADRACK | MCS_DATACK);  // [I-13]
     CHECK(!busy.read());
     std::printf("  scenario 1 (register slave) done at %s\n", sc_time_stamp().to_string().c_str());
 

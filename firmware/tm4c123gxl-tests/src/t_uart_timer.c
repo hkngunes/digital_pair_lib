@@ -297,8 +297,10 @@ static void c_wtimer64(void)
     TM(WTIMER0, TM_CTL) = 0;
     TM(WTIMER0, TM_CFG) = 0; /* 64-bit */
     TM(WTIMER0, TM_TAMR) = 2;
-    TM(WTIMER0, TM_TAILR) = 0xFFFFFFFFu; /* low word of the 64-bit reload */
-    TM(WTIMER0, TM_TBILR) = 0x0000000Fu; /* high word */
+    /* High word first: the pair takes effect when TAILR is written (TivaWare TimerLoadSet64 order).
+     * Version 1.0 wrote TAILR first; on the board the high word then read 0 (2026-12-25). */
+    TM(WTIMER0, TM_TBILR) = 0x0000000Fu;
+    TM(WTIMER0, TM_TAILR) = 0xFFFFFFFFu;
     TM(WTIMER0, TM_CTL) = 1u;
     uint64_t s0 = tb_ticks();
     uint32_t a = TM(WTIMER0, TM_TAV), ah = TM(WTIMER0, TM_TBV);
@@ -310,6 +312,35 @@ static void c_wtimer64(void)
     uint32_t diff = td > sd ? td - sd : sd - td;
     t_val("ticks", "timer=%u systick=%u high=%u->%u", td, sd, ah, bh);
     t_check(diff < sd / 50u && ah == 0xFu && bh == 0xFu, "timer=%u systick=%u high=0x%x", td, sd, bh);
+}
+
+/* The wrong order on purpose (TAILR, then TBILR): shows how the chip treats a lone high word.
+ * Expected high = 0, as the board gave on 2026-12-25; the other values are GOLD (board vs emulator). */
+static void c_wtimer64_order(void)
+{
+    SC(0x500 + 4 * P_WTIMER) |= 1u; /* start from the reset state */
+    delay_us(1);
+    SC(0x500 + 4 * P_WTIMER) &= ~1u;
+    if (!periph_on(P_WTIMER, 0)) {
+        t_fail("WTIMER0 clock");
+        return;
+    }
+    t_reg("WT0_TBILR", WTIMER0 + TM_TBILR);
+    TM(WTIMER0, TM_CFG) = 0;
+    TM(WTIMER0, TM_TAMR) = 2;
+    TM(WTIMER0, TM_TAILR) = 0xFFFFFFFFu;
+    uint32_t after_low = TM(WTIMER0, TM_TBILR);
+    TM(WTIMER0, TM_TBILR) = 0x0000000Fu;
+    uint32_t after_high = TM(WTIMER0, TM_TBILR);
+    TM(WTIMER0, TM_CTL) = 1u;
+    uint32_t high = TM(WTIMER0, TM_TBV);
+    uint32_t ris = TM(WTIMER0, TM_RIS); /* bit 16 = write update error */
+    TM(WTIMER0, TM_CTL) = 0;
+    TM(WTIMER0, TM_ICR) = 0xFFFFFFFFu;
+    t_gold("tbilr_after_low", after_low);
+    t_gold("tbilr_after_high", after_high);
+    t_gold("order_ris", ris);
+    t_check(high == 0, "high=0x%x expected 0 ris=0x%x", high, ris);
 }
 
 static volatile uint32_t wdt0_hits;
@@ -361,5 +392,6 @@ void suite_timer(void)
     run_case("timer0_oneshot", c_timer_oneshot);
     run_case("timer1_16bit_prescaler", c_timer_prescaler);
     run_case("wtimer0_64bit", c_wtimer64);
+    run_case("wtimer0_write_order", c_wtimer64_order);
     run_case("watchdog0_irq", c_watchdog0_irq);
 }

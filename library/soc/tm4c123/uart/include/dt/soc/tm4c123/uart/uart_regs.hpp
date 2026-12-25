@@ -62,7 +62,7 @@ constexpr uint32_t RESET_IFLS = 0x12;       // RX 1/2, TX 1/2 (TRM title "reset 
 constexpr uint32_t RESET_9BITAMASK = 0xFF;  // MEM: "by default UART9BITAMASK is 0xFF"
 constexpr uint32_t RESET_PP = 0x3;          // MEM: TM4C123GH6PM UARTs support smart card and 9-bit
 // ID register reset values (MEM; read-only, software rarely uses them).
-constexpr uint8_t kPeriphId[8] = {0x60, 0x00, 0x18, 0x01, 0x00, 0x00, 0x00, 0x00};  // ID0..ID3, ID4..ID7
+constexpr uint8_t kPeriphId[8] = {0x11, 0x00, 0x18, 0x01, 0x00, 0x00, 0x00, 0x00};  // ID0..ID3, ID4..ID7
 constexpr uint8_t kPCellId[4] = {0x0D, 0xF0, 0x05, 0xB1};
 
 constexpr unsigned kFifoDepth = 16;          // MEM: 16x8 TX, 16x12 RX

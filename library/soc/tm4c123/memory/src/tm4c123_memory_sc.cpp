@@ -276,9 +276,9 @@ void Tm4c123Memory::flash_b(tlm::tlm_generic_payload& gp, sc_time& d) {
   const uint32_t off = static_cast<uint32_t>(gp.get_address());
   const unsigned len = gp.get_data_length();
   const double t = now_s(d);
-  if (gp.is_write()) {  // A-3: the array is written only through the controller
-    pub_.emit(t, "flash_direct_write_refused", {{"addr", hex32(off)}, {"len", std::to_string(len)}}, dt::obs::Level::Warn);
-    gp.set_response_status(tlm::TLM_COMMAND_ERROR_RESPONSE);
+  if (gp.is_write()) {  // A-3: only the controller writes the array; a plain store is ignored, no fault
+    pub_.emit(t, "flash_direct_write_ignored", {{"addr", hex32(off)}, {"len", std::to_string(len)}}, dt::obs::Level::Warn);
+    gp.set_response_status(tlm::TLM_OK_RESPONSE);
     return;
   }
   if (!gp.is_read()) { gp.set_response_status(tlm::TLM_OK_RESPONSE); return; }

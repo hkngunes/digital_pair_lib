@@ -105,7 +105,7 @@ events:
   - flash_invalid_data
   - flash_access_violation
   - flash_read_protected
-  - flash_direct_write_refused
+  - flash_direct_write_ignored
   - fmc_bad_key
   - fmc_busy_ignored
   - boot_alias_cleared

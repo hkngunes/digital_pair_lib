@@ -83,7 +83,7 @@ registers:
     - { name: GPTMTBPS,     offset: 0x060, reset: 0, access: ro }
     - { name: GPTMTAPV,     offset: 0x064, reset: 0, access: ro }
     - { name: GPTMTBPV,     offset: 0x068, reset: 0, access: ro }
-    - { name: GPTMPP,       offset: 0xFC0, access: ro, doc: "0 = 16/32-bit, 1 = 32/64-bit geniş" }
+    - { name: GPTMPP,       offset: 0xFC0, access: ro, source: T-15, doc: "Geniş bloklarda da 0 okunur (kartta doğrulandı)" }
 
 test_hooks:
   - "core().read/peek/write(offset[, now_ps])   # SystemC'siz kullanım; peek yan etkisiz"

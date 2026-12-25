@@ -144,11 +144,12 @@ class Core {
   bool irq_level_[2] = {false, false};
   bool ccp_cache_[2] = {false, false};
   Ps last_ = 0;
-  // 64-bit write interlock (wide, concatenated): upper word staged until the lower word [T-10]
-  int staged_reg_ = -1;
+  // 64-bit write interlock (wide, concatenated): the upper word goes to a holding register and
+  // takes effect only when the lower word is written [T-10]
+  int staged_reg_ = -1;            // upper word written, lower word still missing
+  uint32_t hold_ilr_ = 0, hold_match_ = 0;
   int64_t b_override_ = -1;      // B started by A this step: cycles B still gets
   uint64_t remaining_ = 0;       // cycles left in the current advance step (WOT start offset)
-  uint32_t staged_val_ = 0;
 };
 
 }  // namespace dt::soc::tm4c123::timer

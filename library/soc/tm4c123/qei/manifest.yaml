@@ -42,7 +42,7 @@ registers:
     - { name: QEIPOS,    offset: 0x08, reset: 0, access: rw, source: HDR }
     - { name: QEIMAXPOS, offset: 0x0C, reset: 0, access: rw, source: HDR }
     - { name: QEILOAD,   offset: 0x10, reset: 0, access: rw, source: "HDR, DRV", doc: "Hız periyodu - 1 (sistem saati)" }
-    - { name: QEITIME,   offset: 0x14, reset: 0, access: ro, source: HDR }
+    - { name: QEITIME,   offset: 0x14, reset: 0, access: ro, source: "HDR, Q-13", doc: "Hız zamanlayıcısı: 0'dan LOAD'a yukarı sayar" }
     - { name: QEICOUNT,  offset: 0x18, reset: 0, access: ro, source: "HDR, Q-5" }
     - { name: QEISPEED,  offset: 0x1C, reset: 0, access: ro, source: HDR }
     - { name: QEIINTEN,  offset: 0x20, reset: 0, access: rw, source: HDR, doc: "ERROR 3, DIR 2, TIMER 1, INDEX 0" }

@@ -23,7 +23,7 @@ varsayımdır. Kodda `[K-n]` / `[V-n]` olarak geçer.
 | V-5 | Referans VDDA = 3.3 V, tam ölçek 0..VREF | 0 V ve 3.3 V uygula |
 | V-6 | ADC saati 16 MHz olmalı; dönüşüm süresi 16 MHz / saat oranında ölçeklenir. CS'nin 0/1 dışındaki değerleri 0 gibi | PIOSC ile ve PLL ile ölçüm süresi |
 | V-7 | Ayrılmış ofset varsayılan olarak 0 okunur / yazma yok sayılır | 0x02C okuma: fault mu |
-| V-8 | ADCPP = 0x00B020C7 (TS=1, RSL=12, SAR, DC=8, CH=12, MSR=1M). ADCPC.SR MSR'den büyük olamaz | PP oku |
+| V-8 | ADCPP = 0x00B020C7 (TS=1, RSL=12, SAR, DC=8, CH=12, MSR=1M). ADCPC.SR MSR'den büyük olamaz | PP **Kartta doğrulandı (2026-12-25)** (ADC0) |
 | V-9 | RCGCADC kapalıyken erişim bus fault (GENERIC_ERROR); reset tutulurken de. Saat durursa dizi durur, gelince kaldığı yerden sürer | RCGCADC=0 iken ADCACTSS oku |
 | V-10 | Sıcaklık sensörü: VTSENS = 2.7 - (T + 55) / 75; yazılım TEMP = 147.5 - 75 x VREF x kod / 4096 | Oda sıcaklığında oku (yaklaşık 2000..2050) |
 | V-11 | İdeal aktarım: kod = floor(V / VREF x 4096), 0..4095'e kırpılır. Ofset, kazanç, INL/DNL hatası yok | Doğrulama için ADC'yi bilinen gerilimlerle tara |

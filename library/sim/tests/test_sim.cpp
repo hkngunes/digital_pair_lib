@@ -161,7 +161,7 @@ connections:
     void go() {
       wait(sc_time(1, SC_US));
       bool ok = false;
-      CHECK(m.read32(0x400FE000, &ok) == 0x10050102u && ok);       // DID0 through the router
+      CHECK(m.read32(0x400FE000, &ok) == 0x18050102u && ok);       // DID0 through the router
       m.read32(0x40026000, &ok);
       CHECK(!ok);                                                    // unmapped -> error
       m.write32(0x400FE608, 1u << 5);                                // RCGCGPIO port F

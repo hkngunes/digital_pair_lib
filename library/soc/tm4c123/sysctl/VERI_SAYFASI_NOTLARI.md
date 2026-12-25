@@ -19,14 +19,14 @@ LaunchPad'i CCS veya OpenOCD ile bağlayıp reset sonrası şu adresleri okuyun 
 
 | Adres | Register | Model varsayılanı | Parametre |
 |---|---|---|---|
-| 0x400FE000 | DID0 | 0x10050102 | `did0` |
+| 0x400FE000 | DID0 | 0x18050102 (kart) | `did0` |
 | 0x400FE004 | DID1 | 0x10A1606E | `did1` |
-| 0x400FE008, 0x400FE010..0x400FE02C, 0x400FE190 | DC0..DC9 | DC0 0x007F007F, DC1 0x13332FFF, diğerleri 0 | `dc0`..`dc9` |
+| 0x400FE008, 0x400FE010..0x400FE02C, 0x400FE190 | DC0..DC9 | DC0 0x007F007F, DC1 0x13332FFF, DC2 0x030FF337, DC3 0xBFFF8FFF, DC4 0x0004F03F (kart); DC5..DC9 0 (okunmadı) | `dc0`..`dc9` |
 | 0x400FE05C | RESC (güç verdikten hemen sonra) | 0x00000002 | `resc_after_por` |
 | 0x400FE060 | RCC | 0x078E3AD1 | `rcc_reset` |
 | 0x400FE070 | RCC2 | 0x07C06810 | `rcc2_reset` |
 | 0x400FE144 | DSLPCLKCFG | 0x07800000 | `dslpclkcfg_reset` |
-| 0x400FE06C | GPIOHBCTL | 0x00000000 | `gpiohbctl_reset` |
+| 0x400FE06C | GPIOHBCTL | 0x00007E00 (kart) | `gpiohbctl_reset` |
 | 0x400FE160/164 | PLLFREQ0/1 (XTAL=16 MHz yazıldıktan sonra) | 0x00000032 / 0x00000001 | model hesaplar (A-6) |
 
 ## Doğrulanmış davranış (kaynağıyla)
@@ -45,13 +45,13 @@ LaunchPad'i CCS veya OpenOCD ile bağlayıp reset sonrası şu adresleri okuyun 
 
 | No | Konu | Model ne yapıyor | Neden / doğrulama |
 |---|---|---|---|
-| A-1 | Reset değerleri | RCC 0x078E3AD1, RCC2 0x07C06810, DSLPCLKCFG 0x07800000, GPIOHBCTL 0, güç açılışında RESC = POR | Hafızadan; SVD alan anlamlarıyla tutarlı (PIOSC, BYPASS, PWRDN, SYSDIV=0xF, RCC bit 12 = 1). Kartta okuyun |
+| A-1 | Reset değerleri | RCC 0x078E3AD1, RCC2 0x07C06810, DSLPCLKCFG 0x07800000, MOSCCTL 0, GPIOHBCTL 0x7E00, güç açılışında RESC = POR | **Kartta doğrulandı (2026-12-25)**, RESC dışında: kayıt RESET düğmesiyle alındı (RESC = EXT) |
 | A-2 | PLL kilidi | Güç, referans kaynağı veya XTAL değişince kilit düşer, `pll_lock_s` (100 µs) sonra LOCK=1 ve RIS.PLLLRIS=1. PLLLRIS yalnız MISC ile silinir. USB PLL MOSC'tan beslenir | Süre doğrulanmadı (DS Tablo 24-13) |
 | A-3 | Kilit öncesi PLL seçimi | BYPASS=0 ama kilit yoksa sistem PLL girişindeki osilatörle çalışır, `config_warning` olayı | Gerçek çip davranışı doğrulanmadı; normal firmware zaten kilidi bekliyor. MOSC açılış süresi `mosc_startup_s` (1 ms) yalnız MOSCPUPRIS'i geciktirir, saat hemen kullanılır |
 | A-4 | Eski register'lar | RCGC0-2, SCGC0-2, DCGC0-2, SRCR0-2 yeni RCGCxxx/SRxxx bitlerinin görünümü (iki yönde). RCGC0 ADCxSPD ve COMP1 bitleri yalnız saklanır | DS bunları uyumluluk için tutar; COMP1'in karşılığı yok (tek ACMP modülü) |
 | A-5 | PR gecikmesi | RCGC biti 1 → `pr_delay_cycles` (3) sistem saati sonra PR=1. RCGC 0 veya SR 1 → PR hemen 0. PR uyku kapılarını değil RCGC'yi izler | Çevrim sayısı doğrulanmadı |
-| A-6 | PLLFREQ değerleri | 16 MHz için MINT=50, N=1 (yaygın bilinen değer). Diğer kristaller için N = ceil(fXTAL/8 MHz)−1, MINT/MFRAC 400 MHz'i verecek şekilde. XTAL kodu 0x06'dan küçükse PLL kilitlenmez | DS bölüm 5 PLL tablosu ile karşılaştırılmalı |
-| A-7 | Kimlik ve yetenek register'ları | DID0 rev alanları, DID1 alt alanları, DC0, DC1 hafızadan; DC2..DC9, NVMSTAT = 0 | DID0 CLASS=0x05 ve DID1 PRTNO=0xA1 TW ile doğru. DC1.MINSYSDIV=2 olduğu için TivaWare `SysCtlClockGet()` 80 MHz'de 66666666 döner (TivaWare'in TM4C123'te bilinen davranışı olarak hatırlanıyor, doğrulanmadı) |
+| A-6 | PLLFREQ değerleri | 16 MHz için MINT=50, N=1 (yaygın bilinen değer). Diğer kristaller için N = ceil(fXTAL/8 MHz)−1, MINT/MFRAC 400 MHz'i verecek şekilde. XTAL kodu 0x06'dan küçükse PLL kilitlenmez | 16 MHz satırı **Kartta doğrulandı (2026-12-25)** (PLLFREQ0 0x32, PLLFREQ1 0x1). Diğer kristaller DS bölüm 5 PLL tablosu ile karşılaştırılmalı |
+| A-7 | Kimlik ve yetenek register'ları | DID0, DID1, DC0..DC4 ve SYSPROP karttan; DC5..DC9, NVMSTAT = 0 | DID0, DID1, DC0..DC4, SYSPROP **Kartta doğrulandı (2026-12-25)**; DC5..DC9 ve NVMSTAT okunmadı. DID0'ın revizyon alanı (1.2) ilk sürümle aynıydı, fark bit 27'de; bu yüzden değerler kart dosyasında değil modelin varsayılanında. DID0 CLASS=0x05 ve DID1 PRTNO=0xA1 TW ile doğru. DC1.MINSYSDIV=2 olduğu için TivaWare `SysCtlClockGet()` 80 MHz'de 66666666 döner (TivaWare'in TM4C123'te bilinen davranışı olarak hatırlanıyor, doğrulanmadı) |
 | A-8 | LFIOSC | Sabit 30 kHz | Gerçekte geniş tolerans; TW ±%30 diyor |
 | A-9 | PIOSC kalibrasyonu | PIOSCCAL.CAL → 32.768 kHz varsa PIOSCSTAT.CR = geçti, yoksa başarısız; DT = 0x40. Frekans değişmez | Modelin sadeleştirmesi |
 | A-10 | MOSC doğrulama hatası | MOSCCTL.CVAL=1 iken kristal yok/durdu → RIS.MOFRIS. MOSCIM=0 → RESC.MOSCFAIL ile sistem reseti; MOSCIM=1 → kesme ve MOSC yerine PIOSC | DS'deki tam sıra doğrulanmadı |
@@ -60,6 +60,8 @@ LaunchPad'i CCS veya OpenOCD ile bağlayıp reset sonrası şu adresleri okuyun 
 | A-13 | Kesme numarası | Sistem kontrol kesmesi NVIC girişi 28 | Hafızadan; DS Tablo 2-9 ile doğrulanmalı |
 | A-14 | Erişim genişliği | 8/16/32 bit erişim (RegTarget varsayılanı); ayrılmış ofsetler bus fault (`reserved_reads_zero` ile değiştirilebilir) | DS'de ayrılmış alan davranışı okunmadı |
 | A-15 | Yalnız saklanan register'lar | PBORCTL, SLPPWRCFG, DSLPPWRCFG, LDOSPCTL, LDODPCTL değer tutar, etkisi yok. BOR ve VDDA olayları modellenmez | Kapsam dışı (güç) |
+| A-16 | GPIOHBCTL üst bitleri | Reset değeri 0x7E00; bit 5:0 yazılabilir, üst bitler salt okunur sayılır | Reset değeri **Kartta doğrulandı (2026-12-25)**; üst bitlerin yazmaya tepkisi bakılmadı |
+| A-17 | PP bloğundaki boşluklar | 0x300..0x35C arasında bu çipte olmayan modüllerin PP adresleri (PP4, 9, 11, 12, 18..21) 0 okunur, bus fault yok | **Kartta doğrulandı (2026-12-25)**. Öteki bloklardaki (SR, RCGC, PR ...) ayrılmış adresler hâlâ A-14 |
 
 ## Bilinen sınırlar
 

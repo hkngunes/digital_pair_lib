@@ -32,7 +32,7 @@ TEST(reset_values) {
   CHECK_EQ(t.peek(reg::TAV), 0xFFFFFFFFu);
   CHECK_EQ(t.peek(reg::RTCPD), 0x7FFFu);
   CHECK_EQ(t.peek(reg::PP), 0u);
-  CHECK_EQ(w.peek(reg::PP), 1u);
+  CHECK_EQ(w.peek(reg::PP), 0u);  // board log 2026-12-25 [T-15]
   CHECK_EQ(w.peek(reg::TBILR), 0xFFFFFFFFu);
   CHECK(t.has_register(reg::SYNC));
   CHECK(!make(1).has_register(reg::SYNC));
@@ -226,6 +226,20 @@ TEST(wide_64bit_concatenated) {
   w.write(reg::TBILR, 5, w.now());
   w.write(reg::IMR, INT_WUE, w.now());
   CHECK_EQ(w.ris() & INT_WUE, INT_WUE);
+  CHECK_EQ(w.peek(reg::TBILR), 1u);    // the lone upper word had no effect
+}
+
+// Board log 2026-12-25: TAILR written before TBILR, then CTL -> the upper word reads 0, not 0xF [T-10]
+TEST(wide_64bit_wrong_write_order) {
+  Core w = make(6);
+  w.write(reg::CFG, CFG_CONCAT, 0);
+  w.write(reg::TAMR, MR_PERIODIC, 0);
+  w.write(reg::TAILR, 0xFFFFFFFF, 0);
+  w.write(reg::TBILR, 0xF, 0);
+  w.write(reg::CTL, CTL_TAEN, 0);
+  w.advance(S / 100);
+  CHECK_EQ(w.peek(reg::TBV), 0u);
+  CHECK_EQ(w.peek(reg::TAV), 0xFFFFFFFFu - 800000u);
 }
 
 TEST(wide_split_32bit_with_16bit_prescaler) {

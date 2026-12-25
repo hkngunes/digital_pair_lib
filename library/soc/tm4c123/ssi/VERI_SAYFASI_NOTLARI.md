@@ -34,7 +34,7 @@ TI veri sayfası PDF'i (SPMS376E, bölüm 15 "Synchronous Serial Interface") bu 
 |---|---|---|
 | S-1 | Ayrılmış ofsetler 0 okunur, yazma yok sayılır (`reserved_access: fault` ile bus fault) | GPIO/UART kararıyla aynı |
 | S-2 | SOD bit 3'te, slave modda MISO'yu sürmeyi keser (hat 1 okunur) | SVD'de yok |
-| S-3 | PeriphID0..3 = 0x22, 0x00, 0x18, 0x01; PCellID = 0x0D, 0xF0, 0x05, 0xB1 | PL022 değerleri, doğrulanmadı |
+| S-3 | PeriphID0..3 = 0x22, 0x00, 0x18, 0x01; PCellID = 0x0D, 0xF0, 0x05, 0xB1 | PL022 değerleri. PeriphID0 = 0x22 **Kartta doğrulandı (2026-12-25)**; diğerleri okunmadı |
 | S-4 | CPSR bit 0 hep 0 okunur; tek değer yazılırsa bir alt çift sayı kullanılır. 0 veya 1 = geçersiz, aktarım başlamaz (`invalid_prescale`) | Veri sayfası "bit 0 sabit 0" diyor diye hatırlanıyor |
 | S-5 | Boş RX FIFO'dan DR okuması 0 döner | Tanımsız olabilir |
 | S-6 | FIFO kesmeleri seviye tabanlı. Zaman aşımı 32 SSIClk süresi (bit hızıyla), her yeni veri ve her okumada yeniden başlar; yalnız ICR temizler | PL022'ye dayanır |
