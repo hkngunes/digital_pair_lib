@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "dt/library/common/manifest.schema.json",
+  "$id": "https://dt.invalid/library/common/manifest.schema.json",
   "title": "Dijital ikiz bileşen manifesti (manifest.yaml)",
   "description": "Every component folder has a manifest.yaml that validates against this schema (YAML is parsed to JSON first). Architecture doc section 4.",
   "type": "object",

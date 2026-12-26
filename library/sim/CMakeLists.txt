@@ -10,6 +10,19 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 get_filename_component(DT_LIB ${CMAKE_CURRENT_LIST_DIR}/.. ABSOLUTE)
+
+# Use the system Python and libraries only: an active conda shell must not leak into the build.
+if(DEFINED ENV{CONDA_PREFIX})
+  list(APPEND CMAKE_IGNORE_PREFIX_PATH "$ENV{CONDA_PREFIX}")
+endif()
+if(DEFINED ENV{CONDA_EXE})
+  get_filename_component(DT_CONDA_BASE "$ENV{CONDA_EXE}/../.." ABSOLUTE)
+  list(APPEND CMAKE_IGNORE_PREFIX_PATH "${DT_CONDA_BASE}")
+endif()
+if(EXISTS /usr/bin/python3)
+  set(Python3_EXECUTABLE /usr/bin/python3 CACHE FILEPATH "Python 3 interpreter")
+endif()
+
 find_path(SYSTEMC_INCLUDE_DIR systemc HINTS $ENV{SYSTEMC_HOME}/include)
 find_library(SYSTEMC_LIBRARY systemc HINTS $ENV{SYSTEMC_HOME}/lib $ENV{SYSTEMC_HOME}/lib-linux64)
 find_package(yaml-cpp REQUIRED)

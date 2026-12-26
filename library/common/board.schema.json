@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "dt/board.schema.json",
+  "$id": "https://dt.invalid/board.schema.json",
   "title": "Dijital ikiz kart dosyası (boards/<kart>.yaml)",
   "description": "Dört bölüm: board, components, connections, flash. Anlam kontrolü (tip, parametre, port, yön, adres çakışması) tools/validate_board.py içindedir. 2026-12-18, kart entegrasyonu.",
   "type": "object",
