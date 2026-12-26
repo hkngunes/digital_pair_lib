@@ -25,8 +25,8 @@ enc.set_speed_rpm(600);
 ```
 cmake -S . -B build && cmake --build build && (cd build && ctest)
 ```
-Testler: 10 çekirdek testi ve SystemC senaryosu (1024 satırlık enkoder -> QEI0: konum, indeks,
+Testler: 11 çekirdek testi ve SystemC senaryosu (1024 satırlık enkoder -> QEI0: konum, indeks,
 hız, yön kesmesi, saat kapısı).
 
 ## Doğrulanmamış noktalar
-Adres ve bitler TivaWare başlıklarından; davranış varsayımları `VERI_SAYFASI_NOTLARI.md` (Q-1..Q-12).
+Adres ve bitler TivaWare başlıklarından; davranış varsayımları `VERI_SAYFASI_NOTLARI.md` (Q-1..Q-14; Q-13 ve Q-14 kartta doğrulandı).

@@ -19,7 +19,7 @@ kontrol edilmeli.
 ## Varsayımlar (veri sayfasıyla doğrulanmalı)
 | No | Konu | Modeldeki davranış |
 |---|---|---|
-| T-1 | Sıfırlama değerleri | TAILR/TAMATCHR/TAR/TAV 0xFFFFFFFF; TB* 0xFFFF (16/32) veya 0xFFFFFFFF (geniş); RTCPD 0x7FFF; diğerleri 0. **Kartta doğrulandı (2026-12-25)**: Timer0 CFG, TAMR, CTL, TAILR, TBILR, TAR ve WTimer0 TAILR. Ötekiler okunmadı |
+| T-1 | Sıfırlama değerleri | TAILR/TAMATCHR/TAR/TAV 0xFFFFFFFF; TB* 0xFFFF (16/32) veya 0xFFFFFFFF (geniş); RTCPD 0x7FFF; diğerleri 0. **Kartta doğrulandı (2026-12-25)**: Timer0 CFG, TAMR, CTL, TAILR, TBILR, TAR ve WTimer0 TAILR, TBILR (2026-12-26). Ötekiler okunmadı |
 | T-2 | Ön bölücü | Tek atış/periyodik **aşağı** sayımda gerçek bölücü (periyot = (ILR+1)*(PR+1)); yukarı sayım, kenar, PWM modlarında sayacın üst bitleri (uzatma). TnILD=0 iken aşağı sayımda ILR yazımı sayacı hemen yükler; TnILD=1 iken sonraki zaman aşımında |
 | T-3 | TnR / TnV biçimi | 16-bit modda bit 23:16 = ön bölücü, 15:0 = sayaç; geniş bölünmüş modda TnR/TnV 32-bit sayaç, ön bölücü TnPV'de. TnV yazmak sayacı yükler. TnSNAPS: zaman aşımı anındaki değer TnR'ye kilitlenir. Birleşik 16/32'de TBR = sayacın üst 16 biti |
 | T-4 | TnEVENT = 2 | Ayrılmış; pozitif kenar gibi davranır |
@@ -28,7 +28,7 @@ kontrol edilmeli.
 | T-7 | RTC saati | 32.768 kHz kare dalganın çift CCP pininden geldiği varsayılır; `rtc_clk_hz` saat portu olarak modellendi (pin seviyesinde değil) |
 | T-8 | PWM | Aşağı sayım, yeniden yüklemede çıkış 1, MATCH'e girişte 0. MATCH = ILR: hep 0. MATCH > ILR: TnPLO=1 ise hep 1, değilse hep 0. TnPWML çıkışı tersler. TnPWMIE: TnEVENT'e uyan PWM kenarında CnERIS. Devre dışıyken ya da PWM dışı modda çıkış 0 |
 | T-9 | Tetik bekleme / papatya zinciri | TnWOT=1: TnEN sonrası tetik beklenir. B, aynı bloğun A zaman aşımıyla; A, `trig_in` (önceki bloğun `trig_out`) ile başlar. `trig_out`: bölünmüşte B, birleşikte A zaman aşımı |
-| T-10 | 64-bit yazma kilidi | Geniş birleşik modda TBILR/TBMATCHR yazımı bir tutma register'ına gider, ancak TAILR/TAMATCHR yazılınca uygulanır; arada başka register yazılırsa WUERIS set olur ve üst kelime uygulanmaz. **Kartta doğrulandı (2026-12-25)**: TAILR, TBILR, CTL sırasında üst kelime 0 okundu (0xF değil). Bundan çıkarılan: tutma register'ı resetten sonra 0'dır ve tek başına TAILR yazımı da onu uygular. Kartta henüz görülmedi: WUERIS, TBILR'nin ara okumaları (test yazılımı 1.1 `timer.wtimer0_write_order` yazdırıyor), eşleşme (TxMATCHR) tarafı |
+| T-10 | 64-bit yazma kilidi | Geniş birleşik modda TBILR/TBMATCHR yazımı bir tutma register'ına gider, ancak TAILR/TAMATCHR yazılınca uygulanır; arada başka register yazılırsa WUERIS set olur ve üst kelime uygulanmaz. **Kartta doğrulandı (2026-12-25)**: TAILR, TBILR, CTL sırasında üst kelime 0 okundu (0xF değil). 2026-12-26 kaydı (`timer.wtimer0_write_order`) ayrıntıyı da doğruladı: resetten sonra 0xFFFFFFFF olan TBILR, tek başına TAILR yazılınca 0 okunuyor (tutma register'ı 0), ardından yazılan TBILR geri okunmuyor ve WUERIS set oluyor. Kartta bakılmadı: eşleşme (TxMATCHR) tarafı |
 | T-11 | WUE kesmesi | A hattına (irq_a) bağlı |
 | T-12 | µDMA isteği | Her ham olayda (RIS biti set edilen her an) ilgili yarının `dma_req` darbesi; TM4C123'te ayrı DMA olay maskesi yok |
 | T-13 | GPTMSYNC | Okuma 0. Seçili yarıda kesmesiz zaman aşımı eylemi: tek atış/periyodik/kenar modlarında sayaç başlangıç değerine yüklenir; PWM'de sayaç yüklenir, çıkış değişmez; RTC'de değişmez |

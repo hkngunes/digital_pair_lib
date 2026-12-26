@@ -175,9 +175,9 @@ Emülatörde aynı testleri açmak için kart dosyasında bu pinleri birbirine b
 
 ## Doğrulanmamış noktalar
 
-- Sürüm 1.0 (ana) 2026-12-25'te gerçek kartta koştu: 65 PASS / 2 FAIL / 2 SKIP
-  (`boards/ek_tm4c123gxl/logs/kart_core_2026-12-25_v1.0.log`). Sürüm 1.1 henüz kartta koşmadı; tam ve
-  `RESET_TESTS=1` sürümleri de. Dijital ikizde (`dt_board_sim`) sürüm 1.1: ana 68 PASS / 0 FAIL / 2 SKIP,
+- Ana sürüm gerçek kartta koştu: 1.0 (2026-12-25) 65 PASS / 2 FAIL / 2 SKIP, 1.1 (2026-12-26)
+  68 PASS / 0 FAIL / 2 SKIP (`boards/ek_tm4c123gxl/logs/kart_core_*.log`). İki sürümde de düzeltilen ikiz
+  bütün TEST, GOLD ve REG satırlarında kartla aynı. Tam ve `RESET_TESTS=1` sürümleri kartta koşmadı. Dijital ikizde (`dt_board_sim`) sürüm 1.1: ana 68 PASS / 0 FAIL / 2 SKIP,
   tam 73/0/2, `RESET_TESTS=1` 69/0/2, PE1-PC5 ve PE2-PC6 kablolu 70/0/0. Loglar:
   `boards/ek_tm4c123gxl/logs/`. Çekirdek ve FPU testleri QEMU'da (Cortex-M4F) 15/15 geçmişti.
 - Altın değerler (`include/golden_expected.h`) QEMU'dan alındı. Kartta farklı çıkarsa doğru olan
@@ -207,7 +207,9 @@ Emülatörde aynı testleri açmak için kart dosyasında bu pinleri birbirine b
   Artık değer yazdırılıyor ve GOLD: ikizden farklı çıkarsa karşılaştırmada görünür. PASS ölçütü, birim
   çalışırken yeniden yazılan konumun yerinde kalması.
 - Sürüm 1.0'ın ELF'i düzeltilen ikizde koşturulunca bütün GOLD ve REG satırları kartla aynı
-  (GOLDCRC 0xA31D680D); tek fark `qei.qei0_registers`.
+  (GOLDCRC 0xA31D680D).
+- 2026-12-26 kart kaydı QEI sorusunu kapattı: ENABLE konumu 0'a siliyor, girişte sayım yok. İkiz buna göre
+  düzeltildi; yazılımın kodu değişmedi (GOLDCRC kartta ve ikizde 0x4C67B25C).
 
 ## Yeni test eklemek
 

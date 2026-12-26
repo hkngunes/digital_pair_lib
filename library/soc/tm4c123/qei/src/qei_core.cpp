@@ -202,8 +202,13 @@ void Core::write(uint32_t off, uint32_t v, Ps now) {
   advance(now);
   switch (off) {
     case CTL: {
-      const bool vel_before = vel_on();
+      const bool vel_before = vel_on(), en_before = enabled();
       ctl_ = v & CTL_MASK;
+      if (enabled() && !en_before && pos_ != 0) {  // ENABLE 0 -> 1 clears POS (board log 2026-12-26) [Q-14]
+        emit(now, "position_cleared", {{"pos", std::to_string(pos_)},
+                                       {"hint", "write QEIPOS after setting ENABLE"}});
+        pos_ = 0;
+      }
       logical(sa_, sb_, si_);   // inversion/swap change: no edge is counted [Q-9]
       if (!(ctl_ & CTL_FILTEN))
         for (int k = 0; k < 3; ++k) { acc_[k] = raw_[k]; due_[k] = kNever; }

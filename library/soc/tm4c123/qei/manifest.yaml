@@ -39,7 +39,7 @@ registers:
   list:
     - { name: QEICTL,    offset: 0x00, reset: 0, access: rw, source: HDR, doc: "FILTCNT 19:16, FILTEN 13, STALLEN 12, INVI 11, INVB 10, INVA 9, VELDIV 8:6, VELEN 5, RESMODE 4, CAPMODE 3, SIGMODE 2, SWAP 1, ENABLE 0" }
     - { name: QEISTAT,   offset: 0x04, reset: 0, access: ro, source: "HDR, Q-2, Q-6", doc: "DIRECTION 1 (1 = geri), ERROR 0" }
-    - { name: QEIPOS,    offset: 0x08, reset: 0, access: rw, source: HDR }
+    - { name: QEIPOS,    offset: 0x08, reset: 0, access: rw, source: "HDR, Q-14", doc: "ENABLE 0'dan 1'e geçince 0 olur; başlangıç konumu ENABLE'dan sonra yazılmalı" }
     - { name: QEIMAXPOS, offset: 0x0C, reset: 0, access: rw, source: HDR }
     - { name: QEILOAD,   offset: 0x10, reset: 0, access: rw, source: "HDR, DRV", doc: "Hız periyodu - 1 (sistem saati)" }
     - { name: QEITIME,   offset: 0x14, reset: 0, access: ro, source: "HDR, Q-13", doc: "Hız zamanlayıcısı: 0'dan LOAD'a yukarı sayar" }
@@ -57,6 +57,7 @@ events:
   - velocity          # Debug {speed, direction}
   - irq_change        # Debug
   - config            # Debug
+  - position_cleared  # Info {pos}: ENABLE, önceden yazılmış konumu sildi (Q-14)
   - access_clock_gated
 
 test_hooks:
@@ -66,8 +67,8 @@ test_hooks:
 
 verification:
   sources: "TivaWare tm4c123gh6pm.h, hw_qei.h, driverlib/qei.c, pin_map.h. Veri sayfası PDF'i okunamadı"
-  tests: "10 çekirdek testi + SystemC senaryosu (1024 satırlık enkoder -> QEI0, konum, indeks, hız, yön kesmesi, saat kapısı)"
-  open: "Q-1..Q-12 veri sayfası (SPMS376E bölüm 22) ya da kartta ölçümle doğrulanmalı"
+  tests: "11 çekirdek testi + SystemC senaryosu (1024 satırlık enkoder -> QEI0, konum, indeks, hız, yön kesmesi, saat kapısı)"
+  open: "Q-2..Q-12 veri sayfası (SPMS376E bölüm 22) ya da kartta ölçümle doğrulanmalı"
 
 example: |
   components:

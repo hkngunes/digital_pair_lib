@@ -23,12 +23,7 @@
 | Q-11 | STALLEN (hata ayıklayıcı durdurması) modellenmedi. |
 | Q-12 | TIMER kesmesi periyot sonunda, SPEED güncellendiği anda kurulur. |
 | Q-13 | TIME 0'dan LOAD'a **yukarı** sayar. **Kartta doğrulandı (2026-12-25)**: 80 MHz'te 50 µs'de 1 -> 4064 (ilk sürüm aşağı sayıyordu). Zamanlayıcı kapalıyken modelde 0 okunur; kartta bakılmadı. |
-
-## Açık: ENABLE anında konum
-Kartta QEI0, girişleri hiçbir bacağa bağlanmadan açıldığında POS 123'te kalmadı (kayıt: `boards/ek_tm4c123gxl/logs/kart_core_2026-12-25_v1.0.log`).
-Test yazılımı 1.0 yeni değeri yazdırmıyordu; tek mi adım, sürekli sayım mı bilinmiyor. Modelde POS 123'te kalıyor ve
-**tahmine göre değiştirilmedi**. Sürüm 1.1 POS, STAT ve RIS değerlerini `qei.pos_enable`, `qei.stat_enable`,
-`qei.ris_enable` olarak yazdırıyor; yeni kart kaydı gelince bu madde kapanır.
+| Q-14 | ENABLE 0'dan 1'e geçince POS **0 olur**. **Kartta doğrulandı (2026-12-26)**: ENABLE'dan önce yazılan 123, hemen sonra ve 50/100 µs sonra 0 okundu; STAT, RIS, COUNT 0 kaldı, yani sayım, hata ya da indeks değil. ENABLE'dan sonra yazılan 123 yerinde kaldı. Kayıt: `boards/ek_tm4c123gxl/logs/kart_core_2026-12-26_v1.1.log`. ENABLE zaten 1 iken CTL'ye yeniden yazmanın POS'u koruduğu varsayıldı; kartta bakılmadı. |
 
 ## Kartta doğrulama önerisi
 LaunchPad'de PD6/PD7'ye bir enkoder (ya da iki GPIO çıkışından üretilen kuadratür) bağlayıp

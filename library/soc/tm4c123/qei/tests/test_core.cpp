@@ -153,7 +153,22 @@ TEST(disabled_does_not_count) {
   f.c.write(POS, 42, f.t);
   f.cfg(CTL_ENABLE | CTL_CAPMODE);
   f.fwd_cycle(1);
-  CHECK_EQ(f.c.read(POS, f.t), 46u);
+  CHECK_EQ(f.c.read(POS, f.t), 4u);   // ENABLE cleared the 42 [Q-14]
+}
+
+// Board log 2026-12-26: POS 123 written before ENABLE reads 0 afterwards; written again it stays [Q-14]
+TEST(enable_clears_position) {
+  Core c;
+  c.write(MAXPOS, 999, 0);
+  c.write(POS, 123, 0);
+  CHECK_EQ(c.read(POS, 0), 123u);
+  c.write(CTL, CTL_ENABLE | CTL_VELEN, 0);
+  CHECK_EQ(c.read(POS, 0), 0u);
+  CHECK_EQ(c.read(STAT, 0), 0u);
+  CHECK_EQ(c.read(RIS, 0), 0u);
+  c.write(POS, 123, 1 * US);
+  c.write(CTL, CTL_ENABLE | CTL_VELEN | CTL_CAPMODE, 2 * US);   // still enabled: POS is kept
+  CHECK_EQ(c.read(POS, 50 * US), 123u);
 }
 
 int main() { return mt::run_all(); }

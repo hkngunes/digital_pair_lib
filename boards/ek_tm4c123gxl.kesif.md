@@ -12,7 +12,7 @@ rehberle ilgili gözlemler ayrı dosyada: `kart-kesif-rehberi-geribildirim.md`.
 | Durum | **HAZIR**: ENGELLEYİCİ soru yok |
 | Doğrulama | `validate_board.py`: OK (56 bileşen, 414 bağlantı). `dt_board_sim` ile çalışıyor |
 | Test yazılımı 1.1 (ikizde) | ana 68 PASS / 0 FAIL / 2 SKIP; tam 73/0/2; reset 69/0/2; kablolu 70/0/0 (bkz. bölüm 8) |
-| Gerçek kart | sürüm 1.0, 2026-12-25: 65/2/2 (bkz. bölüm 9) |
+| Gerçek kart | sürüm 1.0, 2026-12-25: 65/2/2; sürüm 1.1, 2026-12-26: 68/0/2 (bkz. bölüm 9) |
 | Açık soru | ENGELLEYİCİ 0, ÖNEMLİ 5, AYRINTI 8 |
 
 ## 2. Kaynak envanteri (adım 0)
@@ -178,7 +178,7 @@ VARSAYILAN (ROM içeriği yok, S-05). `icdi.mode: test` simülatörün kendi aya
 3. **Test yazılımı:** µDMA testinde derleyici kontrol yapısını DMASWREQ yazmasından sonraya taşıyordu. Düzeltme: `volatile` + `dsb`.
 4. **Model:** yazılım resetinden sonra sysctl ve bellek modelleri aynı anda sonsuz döngüye giriyordu (1 ps'den yakın son tarih sıfıra yuvarlanıyordu). Düzeltme: `dt::common::time_until`, testi `test_common`.
 
-## 9. Gerçek kart ile karşılaştırma (2026-12-25)
+## 9. Gerçek kart ile karşılaştırma (2026-12-25 ve 2026-12-26)
 
 Kart: EK-TM4C123GXL, üzerinde kablo yok. Yazılım: sürüm 1.0, ana. Kayıt: `ek_tm4c123gxl/logs/kart_core_2026-12-25_v1.0.log`.
 
@@ -196,6 +196,9 @@ satırlarını kartla aynı veriyor (GOLDCRC 0xA31D680D) ve `wtimer0_64bit` kart
 | `i2c.mcs_nack` | 0xE | DATACK eklendi (I-13) |
 | WT0_PP, UART PeriphID0 | 0, 0x11 | timer (T-15), uart |
 | `timer.wtimer0_64bit` | üst kelime 0 | model (T-10) ve testin yazma sırası |
-| `qei.qei0_registers` | TIME yukarı sayıyor; POS 123'te kalmıyor | TIME düzeltildi (Q-13). **POS açık**: değer yazdırılmamıştı, sürüm 1.1 yazdırıyor |
+| `qei.qei0_registers` | TIME yukarı sayıyor; POS 123'te kalmıyor | TIME düzeltildi (Q-13). Sürüm 1.1 kaydı: ENABLE konumu 0'a siliyor; model düzeltildi (Q-14) |
+
+İkinci kayıt (sürüm 1.1, `ek_tm4c123gxl/logs/kart_core_2026-12-26_v1.1.log`): kartta 68 PASS / 0 FAIL / 2 SKIP. Q-14 düzeltmesinden
+sonra iki kaydın ikisi de ikizle farksız (GOLDCRC 0xA31D680D ve 0x4C67B25C).
 
 `logs/emu_*.log` dosyaları sürüm 1.1'dir; yeni kart kaydını `logs/emu_core.log` ile karşılaştırın.

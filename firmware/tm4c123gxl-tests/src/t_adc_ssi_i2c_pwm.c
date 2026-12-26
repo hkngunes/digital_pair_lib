@@ -363,10 +363,10 @@ static void c_qei_regs(void)
     uint32_t stat = QE(QEI0, QE_STAT), ris = QE(QEI0, QE_RIS), count = QE(QEI0, QE_COUNT);
     delay_us(50);
     uint32_t p2 = QE(QEI0, QE_POS);
-    /* The PhA/PhB/IDX inputs are not routed to pins. On the board (2026-12-25, version 1.0) the
-     * position did not stay at 123 after ENABLE, and that version did not print it. What happens at
-     * ENABLE is therefore GOLD (board vs emulator). The PASS condition is that the position holds
-     * still once it is written again with the module running. */
+    /* The PhA/PhB/IDX inputs are not routed to pins. On the board (2026-12-26, version 1.1) setting
+     * ENABLE clears the position: 123 written before reads 0 after, with STAT, RIS and COUNT 0.
+     * What happens at ENABLE is GOLD (board vs emulator). The PASS condition is that the position
+     * holds still once it is written again with the module running. */
     QE(QEI0, QE_POS) = 123;
     delay_us(50);
     uint32_t p3 = QE(QEI0, QE_POS);

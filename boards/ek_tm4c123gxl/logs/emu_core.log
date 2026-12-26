@@ -361,11 +361,11 @@ REG qei.CTL_reset 0x4002C000 0x00000000
 REG qei.MAXPOS_reset 0x4002C00C 0x00000000
 REG qei.LOAD_reset 0x4002C010 0x00000000
 GOLD qei.pos_readback 0x0000007B
-GOLD qei.pos_enable 0x0000007B
+GOLD qei.pos_enable 0x00000000
 GOLD qei.stat_enable 0x00000000
 GOLD qei.ris_enable 0x00000000
-VAL qei.pos_after_enable 123, 50 us 123, 100 us 123, rewritten 123 count=0
-TEST qei.qei0_registers PASS pos=123 max=999 time 2->4010 pos_enable=123,123,123 pos_rewritten=123
+VAL qei.pos_after_enable 0, 50 us 0, 100 us 0, rewritten 123 count=0
+TEST qei.qei0_registers PASS pos=123 max=999 time 2->4010 pos_enable=0,0,0 pos_rewritten=123
 TEST qei.qei1_jumper_quadrature SKIP no jumpers PE1-PC5 / PE2-PC6 (optional)
 SUITE interactive
 PROMPT press SW1 (left, PF4) within 4 s
@@ -373,5 +373,5 @@ TEST interactive.sw1_press PASS pressed
 PROMPT press SW2 (right, PF0) within 4 s
 TEST interactive.sw2_press PASS pressed
 SUMMARY pass=68 fail=0 skip=2 gold=263 unexpected_irq=0
-GOLDCRC 0x028D9A47
+GOLDCRC 0x4C67B25C
 END PASS
