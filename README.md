@@ -217,3 +217,76 @@ Ayar değiştirme, yeni LED ekleme gibi başka örnekler: [KILAVUZ.md bölüm 7]
 
 Desteklenen ortam: Ubuntu 24.04 ve WSL2 içindeki Ubuntu. Doğrudan Windows (WSL'siz) bugün
 çalışmıyor; macOS denenmedi.
+
+## Gerçek karta yükleme ve seri portu dinleme (Linux / WSL2)
+
+EK-TM4C123GXL içindir. Kartın güç anahtarı DEBUG konumunda, USB kablosu DEBUG portunda olmalı.
+WSL2 USB aygıtlarını kendiliğinden görmez; kart Windows'tan `usbipd` ile aktarılır. Doğrudan Ubuntu
+kullanıyorsanız `usbipd` ile ilgili adımları atlayın.
+
+### Hazırlık (bir kez)
+
+Ubuntu'da:
+
+```sh
+sudo apt install lm4flash usbutils picocom
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="1cbe", ATTR{idProduct}=="00fd", MODE="0660", GROUP="plugdev"' | sudo tee /etc/udev/rules.d/61-ti-icdi.rules
+sudo udevadm control --reload-rules
+sudo usermod -aG dialout,plugdev $USER
+```
+
+Grup üyeliğinin etkinleşmesi için oturumu kapatıp açın (WSL2'de PowerShell'den `wsl --shutdown`).
+
+WSL2 için ayrıca Windows'ta, yönetici PowerShell'de:
+
+```powershell
+winget install usbipd            # sonra PowerShell'i kapatıp yeniden açın
+usbipd list                      # 1cbe:00fd satırındaki BUSID'yi bulun, ör. 2-2
+usbipd bind --busid 2-2
+```
+
+Aşağıdaki `2-2` yerine kendi BUSID'nizi yazın; kartı başka bir USB portuna takarsanız değişir.
+
+### Kartı bağlama (WSL2'de kartı her taktığınızda)
+
+Kart, WSL'e bağlanırken seri porta yazıyorsa üzerindeki USB-seri köprüsü (ICDI) takılır ve seri
+porttan hiç yazı gelmez. RESET basılıyken kart sustuğu için sıra önemlidir:
+
+1. PowerShell'de şu komutu çalıştırın, pencere açık kalsın:
+   ```powershell
+   usbipd attach --wsl --busid 2-2 --auto-attach
+   ```
+2. Kart takılıysa USB kablosunu çıkarın, 5 saniye bekleyin.
+3. WSL'de şunu çalıştırın; kart gelince seri portu kendisi açar:
+   ```sh
+   until [ -w /dev/ttyACM0 ]; do sleep 0.1; done; picocom -b 115200 /dev/ttyACM0
+   ```
+4. Karttaki **RESET düğmesini basılı tutarak** kabloyu takın.
+5. `Terminal ready` yazısından 1-2 saniye sonra RESET'i bırakın. Kartın yazıları akmaya başlar.
+
+Doğrudan Ubuntu'da `picocom -b 115200 /dev/ttyACM0` yeterlidir. `picocom`'dan çıkmak için Ctrl+A,
+ardından Ctrl+X.
+
+### Yükleme
+
+`picocom` açık kalsın; ikinci bir terminalde:
+
+```sh
+lm4flash -v firmware/tm4c123gxl-demo/out/tm4c123gxl_demo.bin      # demo
+lm4flash -v firmware/tm4c123gxl-tests/out/tm4c123gxl_tests.bin    # test yazılımı
+```
+
+`-v` yazılanı doğrular. Yükleme bitince program başlar, çıktısı `picocom`'da görünür. `lm4flash`
+yalnız `.bin` kabul eder; kendi programınızı önce çevirin (`binutils-arm-none-eabi` paketi gerekir):
+
+```sh
+arm-none-eabi-objcopy -O binary projem.out projem.bin
+```
+
+### Sorun giderme
+
+| Belirti | Çözüm |
+|---|---|
+| `lsusb` çıktısında `1cbe:00fd` yok | Kart WSL'e bağlı değil: `usbipd attach` komutunun çalıştığını denetleyin |
+| `Terminal ready` yazıyor ama akış yok | Önce RESET'e basın (test yazılımı bir kez yazıp susar). Yine yoksa köprü takılmıştır: "Kartı bağlama" adımlarını baştan yapın. Köprüyü yalnız USB kablosunu çıkarmak düzeltir |
+| Windows'ta COM portu ya da UniFlash kartı görmüyor | Kart WSL'e bağlıdır: `--auto-attach` penceresini kapatın, `usbipd detach --busid 2-2` yazın, kabloyu çıkarıp takın |
